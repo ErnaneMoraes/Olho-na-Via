@@ -128,6 +128,7 @@ export function MapHomeScreen({
   const lastFetchedZoomRef = useRef(16);
   const lastFetchedKeyRef = useRef('');
   const regionDebounceRef = useRef(null);
+  const postSubmitTimerRef = useRef(null);
   const isDemoRef = useRef(Boolean(session?.isDemo));
 
   const [gpsStatus, setGpsStatus] = useState('loading'); // 'loading' | 'granted' | 'denied' | 'error'
@@ -155,6 +156,7 @@ export function MapHomeScreen({
   const [newReportModalVisible, setNewReportModalVisible] = useState(false);
   const [draftMedia, setDraftMedia] = useState(null);
   const [pendingVerificationDraft, setPendingVerificationDraft] = useState(null);
+  const [postSubmitModalVisible, setPostSubmitModalVisible] = useState(false);
 
   const refreshNotifications = useCallback(async () => {
     if (!session?.userId || session?.isDemo) {
@@ -379,6 +381,9 @@ export function MapHomeScreen({
     return () => {
       if (regionDebounceRef.current) {
         clearTimeout(regionDebounceRef.current);
+      }
+      if (postSubmitTimerRef.current) {
+        clearTimeout(postSubmitTimerRef.current);
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -605,13 +610,38 @@ export function MapHomeScreen({
 
   const handleReportPublished = useCallback((newReport) => {
     setNewReportModalVisible(false);
+    setCameraModalVisible(false);
     setDraftMedia(null);
     setPotholes((prev) => [newReport, ...prev]);
-    setSelectedPothole(newReport);
+    setSelectedPothole(null);
     setPendingVerificationDraft(null);
-    setDetailModalVisible(true);
+    setDetailModalVisible(false);
     leafletMapRef.current?.centerOn(newReport.latitude, newReport.longitude, 17);
+    if (postSubmitTimerRef.current) {
+      clearTimeout(postSubmitTimerRef.current);
+    }
+    postSubmitTimerRef.current = setTimeout(() => {
+      setPostSubmitModalVisible(true);
+    }, Platform.OS === 'web' ? 40 : 180);
   }, []);
+
+  const handlePostSubmitBackToMap = useCallback(() => {
+    if (postSubmitTimerRef.current) {
+      clearTimeout(postSubmitTimerRef.current);
+      postSubmitTimerRef.current = null;
+    }
+    setPostSubmitModalVisible(false);
+  }, []);
+
+  const handlePostSubmitNewReport = useCallback(() => {
+    setPostSubmitModalVisible(false);
+    if (postSubmitTimerRef.current) {
+      clearTimeout(postSubmitTimerRef.current);
+    }
+    postSubmitTimerRef.current = setTimeout(() => {
+      handleOpenReportCamera();
+    }, Platform.OS === 'web' ? 40 : 180);
+  }, [handleOpenReportCamera]);
 
   const handleVerificationSaved = useCallback(
     (updatedPothole) => {
@@ -1309,6 +1339,52 @@ export function MapHomeScreen({
       />
 
       <Modal
+        visible={postSubmitModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={handlePostSubmitBackToMap}
+      >
+        <View style={[styles.webNoticeOverlay, { backgroundColor: colors.overlay }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={handlePostSubmitBackToMap} />
+          <View
+            style={[
+              SharedStyles.contentContainer,
+              styles.postSubmitCard,
+              cardShadow,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                borderWidth,
+                borderRadius: radiusCard,
+              },
+            ]}
+          >
+            <View style={[styles.webNoticeIcon, { backgroundColor: colors.successSoft }]}>
+              <FontAwesome6 name="circle-check" size={28} color={colors.success} />
+            </View>
+            <Text style={[styles.webNoticeTitle, { color: colors.text }]}>
+              Relato Publicado com Sucesso!
+            </Text>
+            <Text style={[styles.webNoticeBody, { color: colors.textSecondary }]}>
+              Sua ocorrência já está visível no mapa. Deseja registrar outro buraco agora?
+            </Text>
+            <View style={styles.postSubmitActions}>
+              <PrimaryButton
+                label="Registrar Novo Relato"
+                icon="camera"
+                onPress={handlePostSubmitNewReport}
+              />
+              <SecondaryButton
+                label="Voltar ao Mapa"
+                icon="map-location-dot"
+                onPress={handlePostSubmitBackToMap}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
         visible={notificationsVisible}
         transparent
         animationType="fade"
@@ -1764,6 +1840,18 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     fontWeight: '700',
     textAlign: 'center',
+  },
+  postSubmitCard: {
+    width: '100%',
+    maxWidth: 440,
+    padding: 24,
+    alignItems: 'center',
+    gap: 12,
+  },
+  postSubmitActions: {
+    width: '100%',
+    gap: 10,
+    marginTop: 6,
   },
 });
 

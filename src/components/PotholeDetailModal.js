@@ -1549,6 +1549,23 @@ export function PotholeDetailModal({
                       style={styles.flexOne}
                     />
                   </View>
+
+                  <View
+                    style={[
+                      styles.updateScopeHintBox,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                        borderRadius: radiusInput,
+                      },
+                    ]}
+                  >
+                    <FontAwesome6 name="circle-info" size={12} color={colors.textMuted} />
+                    <Text style={[styles.updateScopeHintText, { color: colors.textSecondary }]}>
+                      Use esta opção apenas para atualizar este mesmo buraco. Para outro local,
+                      toque em + na tela do mapa.
+                    </Text>
+                  </View>
                 </View>
               )}
 
@@ -2421,6 +2438,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 10,
+  },
+  updateScopeHintBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: 1,
+    marginTop: 2,
+  },
+  updateScopeHintText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
   },
 });
 

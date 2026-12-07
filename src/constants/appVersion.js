@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.7.8';
-export const APP_BUILD_TAG = '2026.11.28-admin-master-detail-panel';
+export const APP_VERSION = '1.7.9';
+export const APP_BUILD_TAG = '2026.12.07-post-submit-new-report-prompt';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.7.9',
+    date: '07/12/2026',
+    title: 'Confirmação Pós-Publicação para Registrar Novo Relato ou Voltar ao Mapa',
+    highlights: [
+      'Após publicar um novo buraco, o mapa é centralizado no pino criado e exibe o diálogo "Relato Publicado com Sucesso!" com as opções diretas "Registrar Novo Relato" e "Voltar ao Mapa", evitando abrir imediatamente os detalhes do relato.',
+      'Adicionada orientação discreta no cartão "Atualizar Situação da Via" dentro dos detalhes do relato esclarecendo que os botões atualizam o mesmo buraco e indicando o botão + no mapa para novos locais.',
+    ],
+  },
   {
     version: '1.7.8',
     date: '28/11/2026',
