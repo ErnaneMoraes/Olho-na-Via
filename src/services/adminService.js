@@ -10,15 +10,24 @@ function createAdminError(message) {
   return err;
 }
 
-function isMissingRpcError(error) {
+function isMissingRpcError(error, rpcName = '') {
   const code = String(error?.code || '').toUpperCase();
   const msg = String(error?.message || '').toLowerCase();
-  return (
-    code === '42883' ||
-    code === 'PGRST202' ||
-    msg.includes('could not find the function') ||
-    msg.includes('does not exist')
-  );
+  const normalizedRpc = String(rpcName || '').trim().toLowerCase();
+
+  if (code === 'PGRST202') {
+    return true;
+  }
+
+  if (msg.includes('could not find the function')) {
+    return !normalizedRpc || msg.includes(normalizedRpc);
+  }
+
+  if (code === '42883' && normalizedRpc) {
+    return msg.includes(normalizedRpc);
+  }
+
+  return !normalizedRpc && code === '42883' && msg.includes('does not exist');
 }
 
 /**
@@ -300,7 +309,7 @@ export async function adminSetUserAdminRole(targetUserId, makeAdmin) {
   });
 
   if (error) {
-    if (isMissingRpcError(error)) {
+    if (isMissingRpcError(error, 'admin_set_admin_role')) {
       throw createAdminError(
         'Função admin_set_admin_role não encontrada no Supabase. Execute o script atualizado supabase/schema.sql no SQL Editor.'
       );
@@ -332,7 +341,7 @@ export async function adminSetUserBlocked(targetUserId, blocked) {
   });
 
   if (error) {
-    if (isMissingRpcError(error)) {
+    if (isMissingRpcError(error, 'admin_set_user_blocked')) {
       throw createAdminError(
         'Função admin_set_user_blocked não encontrada no Supabase. Execute o script atualizado supabase/schema.sql no SQL Editor.'
       );
@@ -553,7 +562,7 @@ export async function adminPromoteUpdateToPothole({
   });
 
   if (error) {
-    if (isMissingRpcError(error)) {
+    if (isMissingRpcError(error, 'admin_promote_update_to_pothole')) {
       throw createAdminError(
         'Função admin_promote_update_to_pothole não encontrada no Supabase. Execute o script atualizado supabase/schema.sql no SQL Editor.'
       );

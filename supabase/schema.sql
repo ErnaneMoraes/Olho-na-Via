@@ -591,7 +591,9 @@ declare
   v_final_comment text;
   v_remaining_updates integer := 0;
 begin
-  if not public.is_app_admin() then
+  if auth.uid() is null or not exists (
+    select 1 from public.app_admins where user_id = auth.uid()
+  ) then
     raise exception 'Acesso negado: somente administradores podem promover atualizações.';
   end if;
 
@@ -686,5 +688,7 @@ begin
 end;
 $$;
 
-revoke all on function public.admin_promote_update_to_pothole(uuid, double precision, double precision, text, text, text) from public;
+revoke all on function public.admin_promote_update_to_pothole(uuid, double precision, double precision, text, text, text) from public, anon;
 grant execute on function public.admin_promote_update_to_pothole(uuid, double precision, double precision, text, text, text) to authenticated;
+
+notify pgrst, 'reload schema';
