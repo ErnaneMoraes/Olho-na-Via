@@ -30,11 +30,14 @@ import {
   adminDeletePotholeUpdate,
   adminDeleteProfile,
   adminResetUserPassword,
+  adminRestorePotholeOriginalPhoto,
   adminSetUserAdminRole,
   adminSetUserBlocked,
   fetchAdminPanelSnapshot,
+  findRecoveredOriginalPhotoForPothole,
   formatAdminRealAuthorLabel,
 } from '../services/adminService';
+import { AdminPromoteUpdateModal } from './AdminPromoteUpdateModal';
 import { submitAdminStatusModeration } from '../services/notificationService';
 import { formatDateTimePtBr } from '../services/potholeSeedService';
 
@@ -103,6 +106,8 @@ function translateAuditAction(action) {
     REVOKE_ADMIN: 'Remoção de Privilégio Admin',
     BLOCK_USER: 'Bloqueio de Usuário',
     UNBLOCK_USER: 'Desbloqueio de Usuário',
+    PROMOTE_UPDATE_TO_POTHOLE: 'Promoção de Atualização para Novo Relato',
+    RESTORE_POTHOLE_PHOTO: 'Restauração de Foto Original do Relato',
   };
   return map[action] || action;
 }
@@ -150,6 +155,9 @@ export function AdminPanelModal({
 
   const [zoomMedia, setZoomMedia] = useState(null);
   const [zoomFullStatus, setZoomFullStatus] = useState('idle');
+  const [promoteTarget, setPromoteTarget] = useState(null);
+  const [recoveredParentPhoto, setRecoveredParentPhoto] = useState(null);
+  const [restoringPhoto, setRestoringPhoto] = useState(false);
 
   const { width: windowWidth } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
@@ -200,6 +208,8 @@ export function AdminPanelModal({
       setResetError('');
       setZoomMedia(null);
       setZoomFullStatus('idle');
+      setPromoteTarget(null);
+      setRecoveredParentPhoto(null);
     }
   }, [visible, isAdmin, loadSnapshot]);
 
@@ -283,6 +293,67 @@ export function AdminPanelModal({
     () => potholes.find((p) => p.id === selectedPotholeId) || null,
     [potholes, selectedPotholeId]
   );
+
+  useEffect(() => {
+    setRecoveredParentPhoto(null);
+    if (!visible || !selectedPothole?.id) return;
+
+    let active = true;
+    findRecoveredOriginalPhotoForPothole(selectedPothole, potholes, updates)
+      .then((found) => {
+        if (active) setRecoveredParentPhoto(found || null);
+      })
+      .catch(() => {
+        if (active) setRecoveredParentPhoto(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [visible, selectedPothole, potholes, updates]);
+
+  const handleRestoreOriginalPhoto = (potholeItem, recovered) => {
+    if (!potholeItem?.id || !recovered?.thumbUrl || !recovered?.fullUrl || restoringPhoto) return;
+    const remainingCount = (updatesByPotholeId[potholeItem.id] || []).length;
+    confirmSingle(
+      'Restaurar Foto Original?',
+      'A foto inicial preservada no Storage substituirá a imagem atual deste relato e o status voltará para Buraco Aberto.',
+      'Restaurar Agora',
+      async () => {
+        setRestoringPhoto(true);
+        try {
+          await adminRestorePotholeOriginalPhoto(potholeItem.id, {
+            thumbUrl: recovered.thumbUrl,
+            fullUrl: recovered.fullUrl,
+            resetStatusOpen: true,
+            remainingUpdatesCount: remainingCount,
+          });
+          setPotholes((prev) =>
+            prev.map((p) =>
+              p.id === potholeItem.id
+                ? {
+                    ...p,
+                    thumb_url: recovered.thumbUrl,
+                    full_url: recovered.fullUrl,
+                    status: 'open',
+                    confirmations: Math.max(1, 1 + remainingCount),
+                  }
+                : p
+            )
+          );
+          setRecoveredParentPhoto(null);
+          notifyDataRestored();
+          onModerationChange?.();
+          loadSnapshot();
+          notifyAdminInfo('Foto Restaurada', 'A foto original do relato pai foi restaurada com sucesso.');
+        } catch (err) {
+          notifyAdminError('Erro', err?.message || 'Não foi possível restaurar a foto original.');
+        } finally {
+          setRestoringPhoto(false);
+        }
+      }
+    );
+  };
 
   const handleTabPress = (tabId) => {
     setActiveTab(tabId);
@@ -544,6 +615,10 @@ export function AdminPanelModal({
   const handleRequestClose = () => {
     if (zoomMedia) {
       closeZoomViewer();
+      return;
+    }
+    if (promoteTarget) {
+      setPromoteTarget(null);
       return;
     }
     if (passwordTargetProfile) {
@@ -1227,6 +1302,63 @@ export function AdminPanelModal({
             />
           </View>
 
+          {recoveredParentPhoto ? (
+            <View
+              style={[
+                styles.itemCard,
+                cardShadow,
+                {
+                  backgroundColor: colors.accentSoft,
+                  borderColor: colors.primary,
+                  borderWidth: 1.5,
+                  borderRadius: radiusCard,
+                },
+              ]}
+            >
+              <View style={styles.sectionHeaderRow}>
+                <FontAwesome6 name="clock-rotate-left" size={13} color={colors.primary} />
+                <Text style={[styles.sectionHeading, { color: colors.text }]}>
+                  Foto Original Encontrada no Storage
+                </Text>
+              </View>
+              <Text style={[styles.itemMeta, { color: colors.textSecondary }]}>
+                Uma foto enviada no momento exato da criação deste relato foi preservada no bucket
+                (capturada em {formatDateTimePtBr(recoveredParentPhoto.createdAt)}).
+              </Text>
+              <View style={styles.linkedUpdateRow}>
+                <Pressable
+                  onPress={() =>
+                    openZoomViewer({
+                      thumbUri: recoveredParentPhoto.thumbUrl,
+                      fullUri: recoveredParentPhoto.fullUrl,
+                    })
+                  }
+                  style={[
+                    styles.linkedThumbWrap,
+                    { borderColor: colors.primary, borderRadius: radiusInput },
+                    isWeb ? styles.webPointer : null,
+                  ]}
+                >
+                  <Image
+                    source={{ uri: recoveredParentPhoto.thumbUrl }}
+                    style={styles.fullImg}
+                    resizeMode="cover"
+                  />
+                </Pressable>
+                <View style={styles.flexOne}>
+                  <PrimaryButton
+                    compact
+                    label={restoringPhoto ? 'Restaurando...' : 'Restaurar Foto Original'}
+                    icon="clock-rotate-left"
+                    loading={restoringPhoto}
+                    disabled={restoringPhoto || isRowBusy}
+                    onPress={() => handleRestoreOriginalPhoto(selectedPothole, recoveredParentPhoto)}
+                  />
+                </View>
+              </View>
+            </View>
+          ) : null}
+
           <View
             style={[
               styles.itemCard,
@@ -1381,6 +1513,18 @@ export function AdminPanelModal({
                           )}
                         </Pressable>
                       </View>
+
+                      {updThumb ? (
+                        <SecondaryButton
+                          compact
+                          label="Promover para Novo Relato"
+                          icon="location-dot"
+                          disabled={Boolean(busyId) || moderationBusy}
+                          onPress={() =>
+                            setPromoteTarget({ update: upd, parentPothole: selectedPothole })
+                          }
+                        />
+                      ) : null}
                     </View>
                   );
                 })}
@@ -1799,6 +1943,26 @@ export function AdminPanelModal({
             </View>
           </View>
         </View>
+      ) : null}
+
+      {promoteTarget ? (
+        <AdminPromoteUpdateModal
+          update={promoteTarget.update}
+          parentPothole={promoteTarget.parentPothole}
+          referencePotholes={potholes}
+          onClose={() => setPromoteTarget(null)}
+          onZoomPhoto={openZoomViewer}
+          onPromoted={async () => {
+            setPromoteTarget(null);
+            notifyDataRestored();
+            onModerationChange?.();
+            await loadSnapshot();
+            notifyAdminInfo(
+              'Relato Criado',
+              'A atualização foi promovida para um relato independente no mapa.'
+            );
+          }}
+        />
       ) : null}
 
       {zoomMedia ? (

@@ -567,3 +567,124 @@ $$;
 
 revoke all on function public.record_pothole_view(uuid, text) from public;
 grant execute on function public.record_pothole_view(uuid, text) to anon, authenticated;
+
+-- 9. Promoção Administrativa de Atualização para Novo Relato Independente
+create or replace function public.admin_promote_update_to_pothole(
+  target_update_id uuid,
+  new_latitude double precision,
+  new_longitude double precision,
+  new_street_address text,
+  new_status text default 'open',
+  new_comment text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  v_update public.pothole_updates%rowtype;
+  v_parent public.potholes%rowtype;
+  v_new_id uuid;
+  v_final_status text;
+  v_final_street text;
+  v_final_comment text;
+  v_remaining_updates integer := 0;
+begin
+  if not public.is_app_admin() then
+    raise exception 'Acesso negado: somente administradores podem promover atualizações.';
+  end if;
+
+  if target_update_id is null then
+    raise exception 'ID da atualização inválido.';
+  end if;
+
+  if new_latitude is null or new_longitude is null
+     or new_latitude < -90 or new_latitude > 90
+     or new_longitude < -180 or new_longitude > 180 then
+    raise exception 'Coordenadas GPS inválidas para o novo relato.';
+  end if;
+
+  select * into v_update from public.pothole_updates where id = target_update_id;
+  if not found then
+    raise exception 'Atualização não encontrada ou já removida.';
+  end if;
+
+  if coalesce(v_update.thumb_url, v_update.full_url) is null then
+    raise exception 'Esta atualização não possui foto para ser promovida a um novo relato.';
+  end if;
+
+  select * into v_parent from public.potholes where id = v_update.pothole_id;
+
+  v_final_status := case when new_status = 'fixed' then 'fixed' else 'open' end;
+  v_final_street := coalesce(nullif(trim(new_street_address), ''), v_parent.street_address, 'Via localizada por GPS');
+  v_final_comment := left(coalesce(new_comment, v_update.note, ''), 280);
+
+  insert into public.potholes (
+    user_id,
+    author_nickname,
+    is_anonymous,
+    latitude,
+    longitude,
+    street_address,
+    comment,
+    status,
+    thumb_url,
+    full_url,
+    confirmations,
+    view_count,
+    created_at
+  ) values (
+    v_update.user_id,
+    v_update.author_nickname,
+    coalesce(v_update.is_anonymous, false),
+    new_latitude,
+    new_longitude,
+    v_final_street,
+    v_final_comment,
+    v_final_status,
+    coalesce(v_update.thumb_url, v_update.full_url),
+    coalesce(v_update.full_url, v_update.thumb_url),
+    1,
+    0,
+    v_update.created_at
+  )
+  returning id into v_new_id;
+
+  delete from public.user_notifications
+   where pothole_update_id = target_update_id;
+
+  delete from public.pothole_updates
+   where id = target_update_id;
+
+  if v_parent.id is not null then
+    select count(*) into v_remaining_updates
+      from public.pothole_updates
+     where pothole_id = v_parent.id;
+
+    update public.potholes
+       set confirmations = greatest(1, 1 + coalesce(v_remaining_updates, 0))
+     where id = v_parent.id;
+  end if;
+
+  insert into public.admin_audit_logs (admin_user_id, action, target_type, target_id, details)
+  values (
+    auth.uid(),
+    'PROMOTE_UPDATE_TO_POTHOLE',
+    'pothole',
+    v_new_id::text,
+    jsonb_build_object(
+      'source_update_id', target_update_id,
+      'source_pothole_id', v_update.pothole_id,
+      'latitude', new_latitude,
+      'longitude', new_longitude,
+      'status', v_final_status
+    )
+  );
+
+  return v_new_id;
+end;
+$$;
+
+revoke all on function public.admin_promote_update_to_pothole(uuid, double precision, double precision, text, text, text) from public;
+grant execute on function public.admin_promote_update_to_pothole(uuid, double precision, double precision, text, text, text) to authenticated;

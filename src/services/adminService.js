@@ -412,7 +412,7 @@ export async function fetchAdminPotholes(limit = 100) {
     supabase
       .from('potholes')
       .select(
-        'id, user_id, author_nickname, is_anonymous, street_address, comment, status, thumb_url, full_url, confirmations, created_at'
+        'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, created_at'
       )
       .order('created_at', { ascending: false })
       .limit(limit),
@@ -523,4 +523,161 @@ export async function fetchAdminPanelSnapshot() {
     fetchAdminAuditLogs(50),
   ]);
   return { profiles, potholes, updates, auditLogs };
+}
+
+/**
+ * Promove uma atualização comunitária (`pothole_updates`) para um relato independente em `public.potholes`.
+ */
+export async function adminPromoteUpdateToPothole({
+  updateId,
+  latitude,
+  longitude,
+  streetAddress,
+  status = 'open',
+  comment = '',
+}) {
+  if (!updateId) throw createAdminError('ID da atualização inválido.');
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    throw createAdminError('Selecione um ponto válido no mapa para promover a foto.');
+  }
+
+  await requireAdminSession();
+
+  const { data, error } = await supabase.rpc('admin_promote_update_to_pothole', {
+    target_update_id: updateId,
+    new_latitude: Number(latitude),
+    new_longitude: Number(longitude),
+    new_street_address: String(streetAddress || '').trim(),
+    new_status: status === 'fixed' ? 'fixed' : 'open',
+    new_comment: String(comment || '').trim(),
+  });
+
+  if (error) {
+    if (isMissingRpcError(error)) {
+      throw createAdminError(
+        'Função admin_promote_update_to_pothole não encontrada no Supabase. Execute o script atualizado supabase/schema.sql no SQL Editor.'
+      );
+    }
+    throw createAdminError(`Falha ao promover atualização: ${error.message}`);
+  }
+
+  await recordDiagnosticEvent('ADMIN', 'Atualização promovida para novo relato independente', {
+    newPotholeId: data || null,
+  });
+
+  return { newPotholeId: data || null };
+}
+
+/**
+ * Busca no Storage (`originals/`) uma foto órfã cujo horário coincide com a criação do relato pai
+ * (útil quando atualizações posteriores sobrescreveram `thumb_url`/`full_url` do relato original).
+ */
+export async function findRecoveredOriginalPhotoForPothole(
+  pothole,
+  allPotholes = [],
+  allUpdates = []
+) {
+  if (!pothole?.id || !pothole?.created_at || !isSupabaseConfigured() || !supabase) {
+    return null;
+  }
+
+  const targetTs = Date.parse(pothole.created_at);
+  if (!Number.isFinite(targetTs)) return null;
+
+  try {
+    const { data: files, error } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .list('originals', { limit: 300, sortBy: { column: 'created_at', order: 'desc' } });
+
+    if (error || !Array.isArray(files) || files.length === 0) {
+      return null;
+    }
+
+    const usedNames = new Set();
+    for (const item of allPotholes) {
+      const path = extractStoragePathFromUrl(item?.full_url);
+      const name = path ? path.split('/').pop() : null;
+      if (name) usedNames.add(name);
+    }
+    for (const upd of allUpdates) {
+      const path = extractStoragePathFromUrl(upd?.full_url);
+      const name = path ? path.split('/').pop() : null;
+      if (name) usedNames.add(name);
+    }
+
+    let bestMatch = null;
+    let bestDiff = Infinity;
+    const MAX_WINDOW_MS = 15000;
+
+    for (const f of files) {
+      if (!f?.name || usedNames.has(f.name) || !f.created_at) continue;
+      const fTs = Date.parse(f.created_at);
+      if (!Number.isFinite(fTs)) continue;
+      const diff = Math.abs(fTs - targetTs);
+      if (diff <= MAX_WINDOW_MS && diff < bestDiff) {
+        bestDiff = diff;
+        bestMatch = f;
+      }
+    }
+
+    if (!bestMatch) return null;
+
+    const { data: thumbPub } = supabase.storage
+      .from(STORAGE_BUCKET)
+      .getPublicUrl(`thumbs/${bestMatch.name}`);
+    const { data: fullPub } = supabase.storage
+      .from(STORAGE_BUCKET)
+      .getPublicUrl(`originals/${bestMatch.name}`);
+
+    if (!thumbPub?.publicUrl || !fullPub?.publicUrl) return null;
+
+    return {
+      fileName: bestMatch.name,
+      thumbUrl: thumbPub.publicUrl,
+      fullUrl: fullPub.publicUrl,
+      createdAt: bestMatch.created_at,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Restaura a foto original (pré-sobrescrita) em `public.potholes` e opcionalmente redefine status/confirmações.
+ */
+export async function adminRestorePotholeOriginalPhoto(
+  potholeId,
+  { thumbUrl, fullUrl, resetStatusOpen = true, remainingUpdatesCount = null }
+) {
+  if (!potholeId) throw createAdminError('ID do registro inválido.');
+  if (!thumbUrl || !fullUrl) {
+    throw createAdminError('URLs da foto original inválidas.');
+  }
+
+  const adminUser = await requireAdminSession();
+
+  const patch = {
+    thumb_url: thumbUrl,
+    full_url: fullUrl,
+  };
+  if (resetStatusOpen) {
+    patch.status = 'open';
+  }
+  if (remainingUpdatesCount !== null && Number.isFinite(Number(remainingUpdatesCount))) {
+    patch.confirmations = Math.max(1, 1 + Number(remainingUpdatesCount));
+  }
+
+  const { error } = await supabase.from('potholes').update(patch).eq('id', potholeId);
+  if (error) {
+    throw createAdminError(`Falha ao restaurar foto original: ${error.message}`);
+  }
+
+  await writeAdminAuditLog(adminUser.id, 'RESTORE_POTHOLE_PHOTO', 'pothole', potholeId, {
+    thumbUrl,
+    fullUrl,
+    resetStatusOpen,
+  });
+  await recordDiagnosticEvent('ADMIN', 'Foto original restaurada no relato pai');
+
+  return true;
 }

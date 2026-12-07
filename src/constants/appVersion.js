@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.7.9';
-export const APP_BUILD_TAG = '2026.12.07-post-submit-new-report-prompt';
+export const APP_VERSION = '1.8.0';
+export const APP_BUILD_TAG = '2026.12.07-admin-promote-update-to-report';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.8.0',
+    date: '07/12/2026',
+    title: 'Promoção Administrativa de Atualizações para Novos Relatos e Restauração de Foto Original',
+    highlights: [
+      'Adicionado seletor interativo em mapa (Satélite + Ruas, OSM e Esri) dentro do Painel Administrativo para converter qualquer atualização vinculada com foto em um relato independente no mapa.',
+      'Adicionada detecção automática no Storage e botão de restauração da foto original do relato pai quando atualizações posteriores sobrescreveram a miniatura inicial.',
+      'Nova RPC transacional admin_promote_update_to_pothole no Supabase com atualização automática de confirmações e registro em trilha de auditoria.',
+    ],
+  },
   {
     version: '1.7.9',
     date: '07/12/2026',
