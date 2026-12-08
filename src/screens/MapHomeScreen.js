@@ -671,77 +671,75 @@ export function MapHomeScreen({
           borderColor: colors.border,
           borderWidth,
           borderRadius: radiusCard,
-          gap: compactTopControls ? 6 : 10,
         },
       ]}
     >
-      <View style={styles.topBarLeft}>
-        <Pressable
-          onPress={
-            session?.isDemo
-              ? undefined
-              : () => {
-                  setRadiusMenuOpen(false);
-                  handleRequestToggleAnonymous();
-                }
-          }
-          disabled={Boolean(session?.isDemo)}
-          accessibilityRole={session?.isDemo ? undefined : 'button'}
-          accessibilityLabel={
-            session?.isDemo
-              ? 'Modo Demonstração'
+      <Pressable
+        onPress={
+          session?.isDemo
+            ? undefined
+            : () => {
+                setRadiusMenuOpen(false);
+                handleRequestToggleAnonymous();
+              }
+        }
+        disabled={Boolean(session?.isDemo)}
+        accessibilityRole={session?.isDemo ? undefined : 'button'}
+        accessibilityLabel={
+          session?.isDemo
+            ? 'Modo Demonstração'
+            : isAnonymousActive
+              ? 'Alternar para Modo Identificado'
+              : 'Alternar para Modo Anônimo'
+        }
+        android_ripple={session?.isDemo ? undefined : { color: colors.accentSoft }}
+        style={({ pressed, hovered }) => [
+          styles.identityPill,
+          Platform.OS === 'web' && !session?.isDemo ? styles.webPointer : null,
+          {
+            backgroundColor: session?.isDemo
+              ? colors.surfaceMuted
               : isAnonymousActive
-                ? 'Alternar para Modo Identificado'
-                : 'Alternar para Modo Anônimo'
-          }
-          android_ripple={session?.isDemo ? undefined : { color: colors.accentSoft }}
-          style={({ pressed, hovered }) => [
-            styles.identityPill,
-            Platform.OS === 'web' && !session?.isDemo ? styles.webPointer : null,
-            {
-              maxWidth: isDesktopWeb ? 148 : 118,
-              backgroundColor: session?.isDemo
                 ? colors.surfaceMuted
+                : colors.accentSoft,
+            borderRadius: radiusButton,
+            opacity: pressed ? 0.85 : hovered && !session?.isDemo ? 0.92 : 1,
+          },
+        ]}
+      >
+        <FontAwesome6
+          name={
+            session?.isDemo ? 'eye' : isAnonymousActive ? 'user-secret' : 'user-check'
+          }
+          size={13}
+          color={
+            session?.isDemo
+              ? colors.textSecondary
+              : isAnonymousActive
+                ? colors.textSecondary
+                : colors.primary
+          }
+        />
+        <Text
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          style={[
+            styles.identityText,
+            {
+              fontSize: compactTopControls ? 13 : 14,
+              color: session?.isDemo
+                ? colors.text
                 : isAnonymousActive
-                  ? colors.surfaceMuted
-                  : colors.accentSoft,
-              borderRadius: radiusButton,
-              opacity: pressed ? 0.85 : hovered && !session?.isDemo ? 0.92 : 1,
+                  ? colors.text
+                  : colors.primary,
             },
           ]}
         >
-          <FontAwesome6
-            name={
-              session?.isDemo ? 'eye' : isAnonymousActive ? 'user-secret' : 'user-check'
-            }
-            size={13}
-            color={
-              session?.isDemo
-                ? colors.textSecondary
-                : isAnonymousActive
-                  ? colors.textSecondary
-                  : colors.primary
-            }
-          />
-          <Text
-            numberOfLines={1}
-            ellipsizeMode="tail"
-            style={[
-              styles.identityText,
-              {
-                fontSize: compactTopControls ? 13 : 14,
-                color: session?.isDemo
-                  ? colors.text
-                  : isAnonymousActive
-                    ? colors.text
-                    : colors.primary,
-              },
-            ]}
-          >
-            {session?.isDemo ? 'Demonstração' : activeAuthorLabel}
-          </Text>
-        </Pressable>
+          {session?.isDemo ? 'Demonstração' : activeAuthorLabel}
+        </Text>
+      </Pressable>
 
+      <View style={styles.topActions}>
         {gpsStatus === 'granted' ? (
           <View style={styles.radiusControlWrap}>
             <Pressable
@@ -851,9 +849,7 @@ export function MapHomeScreen({
             ) : null}
           </View>
         ) : null}
-      </View>
 
-      <View style={[styles.topActions, { gap: compactTopControls ? 5 : 8 }]}>
         {gpsStatus === 'granted' ? (
           <Pressable
             onPress={handleManualRefresh}
@@ -1358,7 +1354,7 @@ export function MapHomeScreen({
               { color: colors.primaryText, fontWeight: typography.labelWeight },
             ]}
           >
-            Reportar Problema
+            Novo Registro
           </Text>
         </Pressable>
       )}
@@ -1718,17 +1714,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 10,
     paddingVertical: 8,
+    gap: 8,
     overflow: 'visible',
   },
-  topBarLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minWidth: 0,
-  },
   identityPill: {
-    flexShrink: 1,
+    flex: 1,
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1752,6 +1742,7 @@ const styles = StyleSheet.create({
   topActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
     flexShrink: 0,
   },
   iconActionBtn: {
@@ -1761,8 +1752,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconActionBtnCompact: {
-    width: 33,
-    height: 33,
+    width: 32,
+    height: 32,
   },
   notifBadge: {
     position: 'absolute',
@@ -1895,7 +1886,7 @@ const styles = StyleSheet.create({
   radiusDropdownMenu: {
     position: 'absolute',
     top: 40,
-    left: 0,
+    right: 0,
     minWidth: 180,
     overflow: 'hidden',
     zIndex: 45,

@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.8.1';
-export const APP_BUILD_TAG = '2026.12.07-top-bar-radius-and-collapsible-update';
+export const APP_VERSION = '1.8.2';
+export const APP_BUILD_TAG = '2026.12.07-topbar-align-and-novo-registro';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.8.2',
+    date: '07/12/2026',
+    title: 'Alinhamento da Barra Superior e Botão Principal "Novo Registro"',
+    highlights: [
+      'Pílula de identificação expandida (flex: 1) à esquerda na barra superior e seletor de raio alinhado imediatamente ao lado dos botões circulares de ação à direita com espaçamento uniforme de 8px.',
+      'Botão flutuante principal no mapa renomeado para "Novo Registro" mantendo o ícone +.',
+    ],
+  },
   {
     version: '1.8.1',
     date: '07/12/2026',
