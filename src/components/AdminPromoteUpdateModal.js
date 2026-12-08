@@ -516,7 +516,7 @@ export function AdminPromoteUpdateModal({
             >
               {pickedCoords
                 ? `Ponto marcado: ${pickedCoords.latitude.toFixed(6)}, ${pickedCoords.longitude.toFixed(6)} (arraste para ajustar)`
-                : 'Toque no mapa abaixo para marcar o local exato deste buraco.'}
+                : 'Toque no mapa abaixo para marcar o local exato deste problema na via.'}
             </Text>
           </View>
 
@@ -588,7 +588,7 @@ export function AdminPromoteUpdateModal({
                     { color: status === 'open' ? colors.danger : colors.textSecondary },
                   ]}
                 >
-                  Buraco Aberto
+                  Problema na Via
                 </Text>
               </Pressable>
 
@@ -616,7 +616,7 @@ export function AdminPromoteUpdateModal({
                     { color: status === 'fixed' ? colors.success : colors.textSecondary },
                   ]}
                 >
-                  Já foi Tampado
+                  Já foi Resolvido
                 </Text>
               </Pressable>
             </View>

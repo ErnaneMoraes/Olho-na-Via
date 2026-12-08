@@ -66,54 +66,104 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       75% { transform: scale(2.1); opacity: 0; }
       100% { transform: scale(2.1); opacity: 0; }
     }
+    .olho-marker-wrap-far {
+      position: relative;
+      width: 26px;
+      height: 26px;
+      overflow: visible;
+      cursor: pointer;
+    }
     .olho-pin-far {
-      width: 32px;
-      height: 32px;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 2px solid #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+    }
+    .olho-marker-wrap-close {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      overflow: visible;
+      cursor: pointer;
+    }
+    .olho-thumb-card {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      background: transparent;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+      display: block;
+    }
+    .olho-thumb-card-fallback {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #FFFFFF;
+    }
+    .leaflet-container .leaflet-marker-pane .olho-thumb-card img,
+    .olho-thumb-card img {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100% !important;
+      height: 100% !important;
+      min-width: 100% !important;
+      min-height: 100% !important;
+      max-width: none !important;
+      max-height: none !important;
+      object-fit: cover !important;
+      object-position: center !important;
+      display: block !important;
+    }
+    .olho-cluster-pin {
+      width: 36px;
+      height: 36px;
       border-radius: 50%;
       border: 2.5px solid #FFFFFF;
       display: flex;
       align-items: center;
       justify-content: center;
       color: #FFFFFF;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 800;
-      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
+      line-height: 1;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
       cursor: pointer;
+      user-select: none;
     }
-    .olho-thumb-card {
-      position: relative;
-      width: 48px;
-      height: 48px;
-      border-radius: 12px;
-      overflow: hidden;
-      background: #FFFFFF;
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
+    .olho-cluster-pin-lg {
+      width: 40px;
+      height: 40px;
+      font-size: 14px;
     }
-    .olho-thumb-card img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-    .olho-thumb-badge {
+    .olho-comment-badge {
       position: absolute;
-      right: 2px;
-      bottom: 2px;
+      top: -4px;
+      right: -4px;
       width: 16px;
       height: 16px;
-      border-radius: 50%;
-      border: 1.5px solid #FFFFFF;
+      border-radius: 8px;
+      background: #FFFFFF;
+      border: 1px solid rgba(15, 23, 42, 0.16);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #FFFFFF;
-      font-size: 9px;
-      font-weight: 800;
+      pointer-events: none;
+      z-index: 6;
     }
     .olho-seed-pill {
       padding: 1px 4px;
@@ -156,6 +206,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
     .olho-div-marker {
       background: transparent;
       border: none;
+      overflow: visible;
     }
     .leaflet-marker-icon.olho-div-marker {
       z-index: 400;
@@ -173,7 +224,8 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       var COLOR_OPEN = '#DC2626';
       var COLOR_PENDING = '#D97706';
       var COLOR_FIXED = '#16A34A';
-      var CLOCK_SVG = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>';
+      var CLOCK_SVG = '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>';
+      var COMMENT_BUBBLE_SVG = '<svg width="10" height="10" viewBox="0 0 24 24" fill="#1F2937" aria-hidden="true"><path d="M12 3C6.48 3 2 6.82 2 11.5c0 2.38 1.15 4.53 3.01 6.06L4 21l3.92-1.45c1.27.42 2.65.65 4.08.65 5.52 0 10-3.82 10-8.5S17.52 3 12 3z"/><circle cx="8.5" cy="11.5" r="1.4" fill="#FFFFFF"/><circle cx="12" cy="11.5" r="1.4" fill="#FFFFFF"/><circle cx="15.5" cy="11.5" r="1.4" fill="#FFFFFF"/></svg>';
 
       var map = null;
       var markerLayer = null;
@@ -182,6 +234,8 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       var currentMarkers = [];
       var moveTimer = null;
       var lastIsCloseZoom = null;
+      var lastZoom = null;
+      var CLUSTER_RADIUS_PX = 44;
 
       function postToNative(payload) {
         try {
@@ -200,29 +254,154 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var color = isFixed ? COLOR_FIXED : isPending ? COLOR_PENDING : COLOR_OPEN;
         var symbol = isFixed ? '&#10003;' : isPending ? CLOCK_SVG : '!';
         var borderWidth = m.isSelected ? 3.5 : 3;
+        var commentBadge = m.hasComments
+          ? '<div class="olho-comment-badge">' + COMMENT_BUBBLE_SVG + '</div>'
+          : '';
 
         if (zoom < 15) {
-          var scale = m.isSelected ? 'transform: scale(1.15);' : '';
-          return '<div class="olho-pin-far" style="background:' + color + ';' + scale + '">' + symbol + '</div>';
-        }
-
-        if (m.thumbSrc) {
+          var scale = m.isSelected ? ' style="transform: scale(1.15);"' : '';
           return (
-            '<div class="olho-thumb-card" style="border:' + borderWidth + 'px solid ' + color + ';">' +
-              '<img src="' + m.thumbSrc + '" alt="" />' +
-              (isPending ? '<div class="olho-pending-pill">REVISÃO</div>' : '') +
-              '<div class="olho-thumb-badge" style="background:' + color + ';">' + symbol + '</div>' +
+            '<div class="olho-marker-wrap-far"' + scale + '>' +
+              '<div class="olho-pin-far" style="background:' + color + ';">' + symbol + '</div>' +
+              commentBadge +
             '</div>'
           );
         }
 
-        var label = isFixed ? 'TAMPADO' : isPending ? 'REVISÃO' : 'ABERTO';
+        if (m.thumbSrc) {
+          return (
+            '<div class="olho-marker-wrap-close">' +
+              '<div class="olho-thumb-card" style="border:' + borderWidth + 'px solid ' + color + ';">' +
+                '<img src="' + m.thumbSrc + '" alt="" />' +
+                (isPending ? '<div class="olho-pending-pill">REVISÃO</div>' : '') +
+              '</div>' +
+              commentBadge +
+            '</div>'
+          );
+        }
+
+        var label = isFixed ? 'RESOLVIDO' : isPending ? 'REVISÃO' : 'EM ABERTO';
         return (
-          '<div class="olho-thumb-card" style="border:' + borderWidth + 'px solid ' + color + ';">' +
-            '<div style="color:' + color + ';font-size:15px;font-weight:800;line-height:1;">' + symbol + '</div>' +
-            '<div class="olho-seed-pill" style="background:' + color + ';">' + label + '</div>' +
+          '<div class="olho-marker-wrap-close">' +
+            '<div class="olho-thumb-card olho-thumb-card-fallback" style="border:' + borderWidth + 'px solid ' + color + ';">' +
+              '<div style="color:' + color + ';font-size:15px;font-weight:800;line-height:1;">' + symbol + '</div>' +
+              '<div class="olho-seed-pill" style="background:' + color + ';">' + label + '</div>' +
+            '</div>' +
+            commentBadge +
           '</div>'
         );
+      }
+
+      function createClusterHtml(cluster) {
+        var color = COLOR_OPEN;
+        var hasOpen = false;
+        var hasPending = false;
+        for (var i = 0; i < cluster.items.length; i++) {
+          var item = cluster.items[i];
+          if (item.status !== 'fixed') {
+            if (Number(item.pendingReviewCount || 0) > 0) {
+              hasPending = true;
+            } else {
+              hasOpen = true;
+            }
+          }
+        }
+        if (!hasOpen && !hasPending) {
+          color = COLOR_FIXED;
+        } else if (!hasOpen && hasPending) {
+          color = COLOR_PENDING;
+        }
+        var count = cluster.items.length;
+        var sizeCls = count >= 10 ? 'olho-cluster-pin olho-cluster-pin-lg' : 'olho-cluster-pin';
+        return '<div class="' + sizeCls + '" style="background:' + color + ';">' + count + '</div>';
+      }
+
+      function computeDisplayEntries(markersList, zoom) {
+        if (!Array.isArray(markersList) || markersList.length === 0) {
+          return [];
+        }
+
+        if (zoom >= 18) {
+          var directEntries = [];
+          for (var d = 0; d < markersList.length; d++) {
+            directEntries.push({ type: 'single', marker: markersList[d] });
+          }
+          return directEntries;
+        }
+
+        var clusters = [];
+        for (var i = 0; i < markersList.length; i++) {
+          var m = markersList[i];
+          var pt = map.project([m.latitude, m.longitude], zoom);
+          var matched = null;
+
+          for (var c = 0; c < clusters.length; c++) {
+            var cl = clusters[c];
+            var dx = pt.x - cl.x;
+            var dy = pt.y - cl.y;
+            if (dx * dx + dy * dy <= CLUSTER_RADIUS_PX * CLUSTER_RADIUS_PX) {
+              matched = cl;
+              break;
+            }
+          }
+
+          if (!matched) {
+            clusters.push({
+              items: [m],
+              x: pt.x,
+              y: pt.y,
+              lat: m.latitude,
+              lng: m.longitude,
+            });
+          } else {
+            var n = matched.items.length;
+            matched.items.push(m);
+            matched.x = (matched.x * n + pt.x) / (n + 1);
+            matched.y = (matched.y * n + pt.y) / (n + 1);
+            matched.lat = (matched.lat * n + m.latitude) / (n + 1);
+            matched.lng = (matched.lng * n + m.longitude) / (n + 1);
+          }
+        }
+
+        var entries = [];
+        for (var k = 0; k < clusters.length; k++) {
+          var group = clusters[k];
+          if (group.items.length === 1) {
+            entries.push({ type: 'single', marker: group.items[0] });
+          } else {
+            entries.push({ type: 'cluster', cluster: group });
+          }
+        }
+        return entries;
+      }
+
+      function zoomIntoCluster(cluster) {
+        if (!map || !window.L || !cluster || !cluster.items || cluster.items.length === 0) return;
+        var currentZoom = map.getZoom();
+        var latLngs = [];
+        for (var i = 0; i < cluster.items.length; i++) {
+          latLngs.push([cluster.items[i].latitude, cluster.items[i].longitude]);
+        }
+        var bounds = window.L.latLngBounds(latLngs);
+        var ne = bounds.getNorthEast();
+        var sw = bounds.getSouthWest();
+        var hasSpan = Math.abs(ne.lat - sw.lat) > 0.00005 || Math.abs(ne.lng - sw.lng) > 0.00005;
+        var targetZoom = Math.min(19, Math.max(currentZoom + 2, 16));
+
+        if (!hasSpan || currentZoom >= 17) {
+          map.flyTo([cluster.lat, cluster.lng], Math.min(19, Math.max(currentZoom + 2, 18)), {
+            duration: 0.45,
+          });
+          return;
+        }
+
+        var padded = bounds.pad(0.35);
+        var fitZoom = map.getBoundsZoom(padded, false);
+        if (fitZoom <= currentZoom) {
+          map.flyTo([cluster.lat, cluster.lng], targetZoom, { duration: 0.45 });
+        } else {
+          map.flyToBounds(padded, { maxZoom: targetZoom, duration: 0.45 });
+        }
       }
 
       function reconcileMarkers(forceIconUpdate) {
@@ -230,15 +409,80 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var zoom = map.getZoom();
         var isClose = zoom >= 15;
         var tierChanged = lastIsCloseZoom !== isClose;
+        var zoomChanged = lastZoom !== zoom;
         lastIsCloseZoom = isClose;
+        lastZoom = zoom;
 
-        var size = isClose ? [48, 48] : [32, 32];
-        var anchor = isClose ? [24, 24] : [16, 16];
+        var size = isClose ? [48, 48] : [26, 26];
+        var anchor = isClose ? [24, 24] : [13, 13];
         var seenIds = {};
+        var entries = computeDisplayEntries(currentMarkers, zoom);
 
-        for (var i = 0; i < currentMarkers.length; i++) {
-          (function (m) {
-            var idKey = String(m.id);
+        for (var i = 0; i < entries.length; i++) {
+          (function (entry) {
+            if (entry.type === 'cluster') {
+              var cl = entry.cluster;
+              var sortedIds = cl.items
+                .map(function (it) { return String(it.id); })
+                .sort();
+              var clusterKey = 'cluster:' + sortedIds.join(',');
+              seenIds[clusterKey] = true;
+
+              var dim = cl.items.length >= 10 ? 40 : 36;
+              var half = Math.round(dim / 2);
+              var clusterHtml = createClusterHtml(cl);
+              var renderKeyCluster = clusterKey + '|' + clusterHtml;
+
+              var existingCluster = markerInstances[clusterKey];
+              if (existingCluster) {
+                existingCluster.clusterData = cl;
+                var clLatLng = existingCluster.marker.getLatLng();
+                if (clLatLng.lat !== cl.lat || clLatLng.lng !== cl.lng) {
+                  existingCluster.marker.setLatLng([cl.lat, cl.lng]);
+                }
+                if (forceIconUpdate || zoomChanged || existingCluster.renderKey !== renderKeyCluster) {
+                  existingCluster.marker.setIcon(
+                    window.L.divIcon({
+                      className: 'olho-div-marker',
+                      html: clusterHtml,
+                      iconSize: [dim, dim],
+                      iconAnchor: [half, half],
+                    })
+                  );
+                  existingCluster.marker.setZIndexOffset(300);
+                  existingCluster.renderKey = renderKeyCluster;
+                }
+                if (!markerLayer.hasLayer(existingCluster.marker)) {
+                  markerLayer.addLayer(existingCluster.marker);
+                }
+                return;
+              }
+
+              var clIcon = window.L.divIcon({
+                className: 'olho-div-marker',
+                html: clusterHtml,
+                iconSize: [dim, dim],
+                iconAnchor: [half, half],
+              });
+              var clMarker = window.L.marker([cl.lat, cl.lng], {
+                icon: clIcon,
+                zIndexOffset: 300,
+              });
+              clMarker.on('click', function () {
+                var instance = markerInstances[clusterKey];
+                zoomIntoCluster(instance ? instance.clusterData : cl);
+              });
+              markerLayer.addLayer(clMarker);
+              markerInstances[clusterKey] = {
+                marker: clMarker,
+                renderKey: renderKeyCluster,
+                clusterData: cl,
+              };
+              return;
+            }
+
+            var m = entry.marker;
+            var idKey = 'pin:' + String(m.id);
             seenIds[idKey] = true;
             var isPending = m.status !== 'fixed' && Number(m.pendingReviewCount || 0) > 0;
             var zOffset = m.isSelected ? 500 : isPending ? 200 : 100;
@@ -246,6 +490,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
               m.status,
               Number(m.pendingReviewCount || 0),
               m.isSelected ? 1 : 0,
+              m.hasComments ? 1 : 0,
               m.thumbSrc || '',
               isClose ? 'close' : 'far',
             ].join('|');
@@ -288,7 +533,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
             });
             markerLayer.addLayer(marker);
             markerInstances[idKey] = { marker: marker, renderKey: renderKey };
-          })(currentMarkers[i]);
+          })(entries[i]);
         }
 
         var existingKeys = Object.keys(markerInstances);
@@ -378,10 +623,11 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
 
         markerLayer = window.L.layerGroup().addTo(map);
         lastIsCloseZoom = map.getZoom() >= 15;
+        lastZoom = map.getZoom();
 
         map.on('zoomend', function () {
-          var isCloseNow = map.getZoom() >= 15;
-          if (isCloseNow !== lastIsCloseZoom) {
+          var nextZoom = map.getZoom();
+          if (nextZoom !== lastZoom) {
             reconcileMarkers(false);
           }
         });
@@ -545,6 +791,9 @@ export const LeafletMapView = forwardRef(function LeafletMapView(
           }
         }
 
+        const commentsCount = Number(item.commentsCount ?? item.comments_count ?? 0) || 0;
+        const hasComments = commentsCount > 0;
+
         return {
           id: item.id,
           latitude: item.latitude,
@@ -552,6 +801,7 @@ export const LeafletMapView = forwardRef(function LeafletMapView(
           status: item.status === 'fixed' ? 'fixed' : 'open',
           pendingReviewCount: Number(item.pendingReviewCount) || 0,
           isSelected: selectedId === item.id,
+          hasComments,
           thumbSrc,
         };
       })

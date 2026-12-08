@@ -6,6 +6,7 @@ import {
   Animated,
   Image,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Modal,
   PanResponder,
   Platform,
@@ -15,6 +16,7 @@ import {
   Switch,
   Text,
   TextInput,
+  UIManager,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -47,6 +49,14 @@ import {
   recordUniquePotholeView,
 } from '../services/potholeRepository';
 import { formatDateTimePtBr } from '../services/potholeSeedService';
+
+if (
+  Platform.OS === 'android' &&
+  !global?.nativeFabricUIManager &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 function notifyUser(title, message) {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
@@ -97,6 +107,7 @@ export function PotholeDetailModal({
   pothole,
   session,
   initialAnonymous,
+  initialExpandComments = false,
   pendingVerificationDraft,
   pendingReviewNotification = null,
   onClose,
@@ -104,6 +115,7 @@ export function PotholeDetailModal({
   onCancelVerificationDraft,
   onVerificationSaved,
   onViewCountUpdated,
+  onCommentAdded,
   onAuthorReviewCompleted,
   onAdminPotholeDeleted,
   onAdminUpdateDeleted,
@@ -158,6 +170,15 @@ export function PotholeDetailModal({
   const [pendingReviews, setPendingReviews] = useState([]);
   const [hasLoadedPendingReviews, setHasLoadedPendingReviews] = useState(false);
   const [displayViewCount, setDisplayViewCount] = useState(Number(pothole?.viewCount ?? 0));
+  const [isUpdateCardExpanded, setIsUpdateCardExpanded] = useState(false);
+  const [isCommentsExpanded, setIsCommentsExpanded] = useState(Boolean(initialExpandComments));
+  const [comments, setComments] = useState([]);
+  const [commentsCount, setCommentsCount] = useState(Number(pothole?.commentsCount ?? 0));
+  const [loadingComments, setLoadingComments] = useState(false);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [submittingComment, setSubmittingComment] = useState(false);
+  const [commentError, setCommentError] = useState('');
+  const [deletingCommentId, setDeletingCommentId] = useState(null);
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminIdentities, setAdminIdentities] = useState({});
   const [anonToastMsg, setAnonToastMsg] = useState('');
@@ -190,10 +211,110 @@ export function PotholeDetailModal({
   }, [savingVerification, adminBusy, submittingAuthorReview]);
 
   useEffect(() => {
+    setIsUpdateCardExpanded(false);
+    setIsCommentsExpanded(Boolean(initialExpandComments));
+    setCommentDraft('');
+    setCommentError('');
+  }, [pothole?.id, visible, initialExpandComments]);
+
+  useEffect(() => {
     setAuthorReviewFeedback('');
     setAuthorReviewError('');
     setDisplayViewCount(Number(pothole?.viewCount ?? 0));
-  }, [pothole?.id, pothole?.viewCount, visible]);
+    setCommentsCount(Number(pothole?.commentsCount ?? 0));
+  }, [pothole?.id, pothole?.viewCount, pothole?.commentsCount, visible]);
+
+  const loadComments = useCallback(async () => {
+    if (!visible || !pothole?.id) {
+      setComments([]);
+      return;
+    }
+
+    setLoadingComments(true);
+    try {
+      const list = await potholeRepository.listComments(pothole.id, {
+        isDemoSession: isDemo,
+      });
+      const safeList = Array.isArray(list) ? list : [];
+      setComments(safeList);
+      setCommentsCount(safeList.length);
+      if (safeList.length !== (Number(pothole?.commentsCount) || 0)) {
+        onCommentAdded?.(pothole.id, safeList.length);
+      }
+    } catch {
+      setComments([]);
+    } finally {
+      setLoadingComments(false);
+    }
+  }, [visible, pothole?.id, pothole?.commentsCount, isDemo, onCommentAdded]);
+
+  useEffect(() => {
+    if (!visible || !pothole?.id) {
+      setComments([]);
+      return;
+    }
+    loadComments();
+  }, [visible, pothole?.id, loadComments]);
+
+  const handleToggleUpdateCard = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setIsUpdateCardExpanded((prev) => !prev);
+  };
+
+  const handleToggleCommentsCard = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setIsCommentsExpanded((prev) => !prev);
+  };
+
+  const handleSubmitComment = async () => {
+    if (isDemo || submittingComment || !pothole?.id) return;
+    const trimmed = String(commentDraft || '').trim();
+    if (!trimmed) {
+      setCommentError('Escreva um comentário antes de enviar.');
+      return;
+    }
+    if (trimmed.length > 500) {
+      setCommentError('O comentário pode ter no máximo 500 caracteres.');
+      return;
+    }
+
+    setSubmittingComment(true);
+    setCommentError('');
+    try {
+      const created = await potholeRepository.addComment(pothole.id, {
+        content: trimmed,
+        authorNickname: session?.nickname || 'Cidadão',
+        authorUserId: session?.userId || null,
+        isDemoSession: isDemo,
+      });
+      const nextList = [...comments, created];
+      setComments(nextList);
+      setCommentsCount(nextList.length);
+      setCommentDraft('');
+      onCommentAdded?.(pothole.id, nextList.length);
+    } catch (err) {
+      setCommentError(err?.message || 'Não foi possível publicar seu comentário.');
+    } finally {
+      setSubmittingComment(false);
+    }
+  };
+
+  const handleDeleteComment = async (commentItem) => {
+    if (!commentItem?.id || deletingCommentId || isDemo || !pothole?.id) return;
+    setDeletingCommentId(commentItem.id);
+    setCommentError('');
+    try {
+      await potholeRepository.deleteComment(commentItem.id, { isDemoSession: isDemo });
+      const nextList = comments.filter((c) => c.id !== commentItem.id);
+      setComments(nextList);
+      setCommentsCount(nextList.length);
+      onCommentAdded?.(pothole.id, nextList.length);
+    } catch (err) {
+      setCommentError(err?.message || 'Não foi possível excluir o comentário.');
+    } finally {
+      setDeletingCommentId(null);
+    }
+  };
 
   useEffect(() => {
     if (!visible) {
@@ -645,7 +766,7 @@ export function PotholeDetailModal({
         const entry = {
           id: reviewRes.updateId || `rev_${Date.now()}`,
           status: nextStatus,
-          statusLabel: nextStatus === 'fixed' ? 'Já foi Tampado' : 'Continua Aberto',
+          statusLabel: nextStatus === 'fixed' ? 'Já foi Resolvido' : 'Continua em Aberto',
           note: reviewRes.note,
           isAnonymous: false,
           authorNickname:
@@ -659,7 +780,7 @@ export function PotholeDetailModal({
         refreshed = {
           ...pothole,
           status: nextStatus,
-          statusLabel: nextStatus === 'fixed' ? 'Tampado' : 'Aberto',
+          statusLabel: nextStatus === 'fixed' ? 'Resolvido' : 'Em Aberto',
           pendingReviewCount: nextStatus === 'fixed' ? 0 : pothole.pendingReviewCount,
           verifications: [entry, ...(Array.isArray(pothole.verifications) ? pothole.verifications : [])],
         };
@@ -671,8 +792,8 @@ export function PotholeDetailModal({
       await loadPendingReviews();
 
       const successText = approved
-        ? 'Correção aprovada! O relato agora está confirmado como tampado.'
-        : 'Revisão recusada! O relato segue aberto no mapa para outros motoristas.';
+        ? 'Correção aprovada! O relato agora está confirmado como resolvido.'
+        : 'Revisão recusada! O relato segue em aberto no mapa para outros motoristas.';
       setAuthorReviewFeedback(successText);
     } catch (err) {
       setAuthorReviewError(
@@ -707,7 +828,7 @@ export function PotholeDetailModal({
         const entry = {
           id: reviewRes.updateId || `adm_${Date.now()}`,
           status: nextStatus,
-          statusLabel: nextStatus === 'fixed' ? 'Já foi Tampado' : 'Continua Aberto',
+          statusLabel: nextStatus === 'fixed' ? 'Já foi Resolvido' : 'Continua em Aberto',
           note: reviewRes.note,
           isAnonymous: false,
           authorNickname: session?.nickname || 'Administrador',
@@ -720,7 +841,7 @@ export function PotholeDetailModal({
         refreshed = {
           ...pothole,
           status: nextStatus,
-          statusLabel: nextStatus === 'fixed' ? 'Tampado' : 'Aberto',
+          statusLabel: nextStatus === 'fixed' ? 'Resolvido' : 'Em Aberto',
           pendingReviewCount: 0,
           verifications: [entry, ...(Array.isArray(pothole.verifications) ? pothole.verifications : [])],
         };
@@ -733,7 +854,7 @@ export function PotholeDetailModal({
 
       setAuthorReviewFeedback(
         approved
-          ? 'Status atualizado pelo administrador: relato marcado como tampado.'
+          ? 'Status atualizado pelo administrador: relato marcado como resolvido.'
           : 'Status atualizado pelo administrador: relato mantido em aberto.'
       );
     } catch (err) {
@@ -800,10 +921,10 @@ export function PotholeDetailModal({
       ? colors.surfaceMuted
       : colors.dangerSoft;
   const statusBadgeText = isFixed
-    ? 'Já foi Tampado'
+    ? 'Problema Resolvido'
     : hasPendingReviews
       ? `Revisão solicitada (${displayedPendingCount})`
-      : 'Buraco Aberto';
+      : 'Problema na Via';
   const statusBadgeIcon = isFixed
     ? 'circle-check'
     : hasPendingReviews
@@ -1066,11 +1187,52 @@ export function PotholeDetailModal({
                   )}
                 </View>
 
-                <Text style={[styles.commentText, { color: colors.textSecondary }]}>
-                  {pothole.comment?.trim()
-                    ? pothole.comment
-                    : 'Relato registrado com foto e localização georreferenciada.'}
-                </Text>
+                <View
+                  style={[
+                    styles.authorInitialCard,
+                    {
+                      backgroundColor: isDark ? 'rgba(59, 130, 246, 0.14)' : colors.accentSoft,
+                      borderColor: colors.border,
+                      borderLeftColor: colors.primary,
+                      borderRadius: radiusInput,
+                    },
+                  ]}
+                >
+                  <View style={styles.authorInitialHeader}>
+                    <View
+                      style={[
+                        styles.authorInitialBadge,
+                        { backgroundColor: colors.card, borderColor: colors.border },
+                      ]}
+                    >
+                      <FontAwesome6 name="quote-left" size={11} color={colors.primary} />
+                      <Text style={[styles.authorInitialBadgeText, { color: colors.primary }]}>
+                        Relato inicial do autor
+                      </Text>
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.authorInitialMeta, { color: colors.textSecondary }]}
+                    >
+                      {isDemo
+                        ? 'Cidadão (oculto)'
+                        : pothole.isAnonymous
+                          ? 'Usuário Anônimo'
+                          : pothole.authorNickname}{' '}
+                      • {pothole.createdAt}
+                    </Text>
+                  </View>
+
+                  {pothole.comment?.trim() ? (
+                    <Text style={[styles.authorInitialBody, { color: colors.text }]}>
+                      {pothole.comment.trim()}
+                    </Text>
+                  ) : (
+                    <Text style={[styles.authorInitialFallback, { color: colors.textMuted }]}>
+                      Sem descrição adicional no registro inicial.
+                    </Text>
+                  )}
+                </View>
 
                 <View style={[styles.metaFooter, { borderTopColor: colors.dividerColor }]}>
                   <View style={styles.metaStatItem}>
@@ -1173,8 +1335,8 @@ export function PotholeDetailModal({
                     </Text>
                   </View>
                   <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                    Cidadãos informaram que este local foi tampado. Analise cada envio abaixo e
-                    escolha qual comprovação aprovar ou rejeitar:
+                    Cidadãos informaram que este problema na via foi resolvido. Analise cada envio
+                    abaixo e escolha qual comprovação aprovar ou rejeitar:
                   </Text>
                   {authorReviewError ? (
                     <Text style={[styles.errorText, { color: colors.danger }]}>
@@ -1287,7 +1449,7 @@ export function PotholeDetailModal({
                             />
                             <DangerButton
                               compact
-                              label={effectiveIsAdmin ? 'Recusar' : 'Rejeitar / Ainda está Aberto'}
+                              label={effectiveIsAdmin ? 'Recusar' : 'Rejeitar / Ainda está em Aberto'}
                               icon="rotate-left"
                               loading={isThisBusy}
                               disabled={submittingAuthorReview || savingVerification}
@@ -1336,8 +1498,8 @@ export function PotholeDetailModal({
                       { color: isDark ? '#FEF3C7' : '#78350F' },
                     ]}
                   >
-                    Você já informou que este local foi tampado. Aguardando avaliação do autor
-                    original do relato.
+                    Você já informou que este problema na via foi resolvido. Aguardando avaliação do
+                    autor original do relato.
                   </Text>
                 </View>
               ) : pendingVerificationDraft ? (
@@ -1404,8 +1566,8 @@ export function PotholeDetailModal({
                           ]}
                         >
                           {pendingVerificationDraft.nextStatus === 'fixed'
-                            ? 'Já foi Tampado'
-                            : 'Continua Aberto'}
+                            ? 'Já foi Resolvido'
+                            : 'Continua em Aberto'}
                         </Text>
                       </View>
                       <Text style={[styles.helperText, { color: colors.textSecondary }]}>
@@ -1417,7 +1579,7 @@ export function PotholeDetailModal({
                   <TextInput
                     value={note}
                     onChangeText={setNote}
-                    placeholder="Observação opcional (ex.: asfalto cedendo mais / tapa-buraco concluído)"
+                    placeholder="Observação opcional (ex.: problema agravando / reparo concluído)"
                     placeholderTextColor={colors.textMuted}
                     multiline
                     maxLength={200}
@@ -1515,59 +1677,325 @@ export function PotholeDetailModal({
               ) : effectiveIsAdmin ? null : (
                 <View
                   style={[
-                    styles.sectionCard,
+                    styles.updateAccordionCard,
                     cardShadow,
                     {
                       backgroundColor: colors.card,
-                      borderColor: colors.border,
+                      borderColor: isUpdateCardExpanded ? colors.primary : colors.border,
                       borderWidth,
                       borderRadius: radiusCard,
                     },
                   ]}
                 >
-                  <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                    Atualizar Situação da Via
-                  </Text>
-                  <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                    Passou por este local agora? Tire uma foto rápida para confirmar se o buraco
-                    continua aberto ou já foi tampado.
-                  </Text>
-
-                  <View style={styles.actionRow}>
-                    <DangerButton
-                      compact
-                      label="Continua Aberto"
-                      icon="triangle-exclamation"
-                      onPress={() => onStartVerification(pothole, 'open')}
-                      style={styles.flexOne}
-                    />
-                    <SaveButton
-                      compact
-                      label="Já foi Tampado"
-                      icon="circle-check"
-                      onPress={() => onStartVerification(pothole, 'fixed')}
-                      style={styles.flexOne}
-                    />
-                  </View>
-
-                  <View
-                    style={[
-                      styles.updateScopeHintBox,
-                      {
-                        backgroundColor: colors.surfaceMuted,
-                        borderColor: colors.border,
-                        borderRadius: radiusInput,
-                      },
+                  <Pressable
+                    onPress={handleToggleUpdateCard}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: isUpdateCardExpanded }}
+                    accessibilityLabel="Atualizar Situação da Via"
+                    style={({ pressed, hovered }) => [
+                      styles.updateAccordionHeader,
+                      Platform.OS === 'web' ? styles.webPointer : null,
+                      isWeb && hovered ? { backgroundColor: colors.surfaceMuted } : null,
+                      pressed ? { opacity: 0.85 } : null,
                     ]}
                   >
-                    <FontAwesome6 name="circle-info" size={12} color={colors.textMuted} />
-                    <Text style={[styles.updateScopeHintText, { color: colors.textSecondary }]}>
-                      Use esta opção apenas para atualizar este mesmo buraco. Para outro local,
-                      toque em + na tela do mapa.
-                    </Text>
-                  </View>
+                    <View
+                      style={[
+                        styles.updateAccordionIcon,
+                        { backgroundColor: colors.accentSoft },
+                      ]}
+                    >
+                      <FontAwesome6 name="camera" size={18} color={colors.primary} />
+                    </View>
+                    <View style={styles.updateAccordionTitleWrap}>
+                      <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                        Atualizar Situação da Via
+                      </Text>
+                      <Text
+                        numberOfLines={2}
+                        style={[styles.updateAccordionSubtitle, { color: colors.textSecondary }]}
+                      >
+                        Toque para confirmar se o problema continua ou foi resolvido
+                      </Text>
+                    </View>
+                    <FontAwesome6
+                      name={isUpdateCardExpanded ? 'chevron-up' : 'chevron-down'}
+                      size={16}
+                      color={colors.textSecondary}
+                    />
+                  </Pressable>
+
+                  {isUpdateCardExpanded ? (
+                    <View
+                      style={[
+                        styles.updateAccordionBody,
+                        { borderTopColor: colors.dividerColor },
+                      ]}
+                    >
+                      <Text style={[styles.helperText, { color: colors.textSecondary }]}>
+                        Passou por este local agora? Tire uma foto rápida para confirmar se o
+                        problema na via continua em aberto ou já foi resolvido.
+                      </Text>
+
+                      <View style={styles.updateButtonsColumn}>
+                        <DangerButton
+                          label="Continua em Aberto"
+                          icon="triangle-exclamation"
+                          onPress={() => onStartVerification(pothole, 'open')}
+                        />
+                        <SaveButton
+                          label="Já foi Resolvido"
+                          icon="circle-check"
+                          onPress={() => onStartVerification(pothole, 'fixed')}
+                        />
+                      </View>
+
+                      <View
+                        style={[
+                          styles.updateScopeHintBox,
+                          {
+                            backgroundColor: colors.surfaceMuted,
+                            borderColor: colors.border,
+                            borderRadius: radiusInput,
+                          },
+                        ]}
+                      >
+                        <FontAwesome6 name="circle-info" size={12} color={colors.textMuted} />
+                        <Text
+                          style={[styles.updateScopeHintText, { color: colors.textSecondary }]}
+                        >
+                          Use esta opção apenas para atualizar este mesmo problema na via. Para
+                          outro local, toque em + na tela do mapa.
+                        </Text>
+                      </View>
+                    </View>
+                  ) : null}
                 </View>
               )}
+
+              {/* Cartão expansível de Comentários da comunidade */}
+              <View
+                style={[
+                  styles.updateAccordionCard,
+                  cardShadow,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: isCommentsExpanded ? colors.primary : colors.border,
+                    borderWidth,
+                    borderRadius: radiusCard,
+                  },
+                ]}
+              >
+                <Pressable
+                  onPress={handleToggleCommentsCard}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: isCommentsExpanded }}
+                  accessibilityLabel={`Comentários (${commentsCount})`}
+                  style={({ pressed, hovered }) => [
+                    styles.updateAccordionHeader,
+                    Platform.OS === 'web' ? styles.webPointer : null,
+                    isWeb && hovered ? { backgroundColor: colors.surfaceMuted } : null,
+                    pressed ? { opacity: 0.85 } : null,
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.updateAccordionIcon,
+                      { backgroundColor: colors.accentSoft },
+                    ]}
+                  >
+                    <FontAwesome6 name="comment-dots" size={18} color={colors.primary} />
+                  </View>
+                  <View style={styles.updateAccordionTitleWrap}>
+                    <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                      Comentários ({commentsCount})
+                    </Text>
+                    <Text
+                      numberOfLines={2}
+                      style={[styles.updateAccordionSubtitle, { color: colors.textSecondary }]}
+                    >
+                      Toque para ler ou comentar nesta ocorrência
+                    </Text>
+                  </View>
+                  <FontAwesome6
+                    name={isCommentsExpanded ? 'chevron-up' : 'chevron-down'}
+                    size={16}
+                    color={colors.textSecondary}
+                  />
+                </Pressable>
+
+                {isCommentsExpanded ? (
+                  <View
+                    style={[
+                      styles.updateAccordionBody,
+                      { borderTopColor: colors.dividerColor },
+                    ]}
+                  >
+                    {loadingComments && comments.length === 0 ? (
+                      <View style={styles.commentsLoadingRow}>
+                        <ActivityIndicator size="small" color={colors.primary} />
+                        <Text style={[styles.helperText, { color: colors.textSecondary }]}>
+                          Carregando comentários...
+                        </Text>
+                      </View>
+                    ) : comments.length === 0 ? (
+                      <Text style={[styles.helperText, { color: colors.textSecondary }]}>
+                        Nenhum comentário ainda. Seja o primeiro a comentar!
+                      </Text>
+                    ) : (
+                      <View style={styles.commentsList}>
+                        {comments.map((commentItem) => {
+                          const canDelete =
+                            !isDemo &&
+                            ((Boolean(session?.userId) && commentItem.userId === session.userId) ||
+                              effectiveIsAdmin);
+                          const isDeletingThis = deletingCommentId === commentItem.id;
+
+                          return (
+                            <View
+                              key={commentItem.id}
+                              style={[
+                                styles.commentCardItem,
+                                {
+                                  backgroundColor: colors.surfaceMuted,
+                                  borderColor: colors.border,
+                                  borderRadius: radiusInput,
+                                },
+                              ]}
+                            >
+                              <View style={styles.commentCardHeader}>
+                                <View style={styles.commentAuthorWrap}>
+                                  <FontAwesome6
+                                    name={isDemo ? 'user-secret' : 'user'}
+                                    size={12}
+                                    color={colors.primary}
+                                  />
+                                  <Text
+                                    numberOfLines={1}
+                                    style={[styles.commentAuthorName, { color: colors.text }]}
+                                  >
+                                    {commentItem.authorNickname}
+                                  </Text>
+                                </View>
+                                <View style={styles.commentHeaderRight}>
+                                  <Text
+                                    style={[
+                                      styles.commentDateText,
+                                      {
+                                        color: colors.textMuted,
+                                        fontVariant: typography.fontVariant,
+                                      },
+                                    ]}
+                                  >
+                                    {commentItem.createdAt}
+                                  </Text>
+                                  {canDelete ? (
+                                    <Pressable
+                                      onPress={() => handleDeleteComment(commentItem)}
+                                      disabled={isDeletingThis}
+                                      hitSlop={8}
+                                      accessibilityLabel="Excluir comentário"
+                                      style={[
+                                        styles.commentDeleteBtn,
+                                        Platform.OS === 'web' ? styles.webPointer : null,
+                                      ]}
+                                    >
+                                      {isDeletingThis ? (
+                                        <ActivityIndicator size="small" color={colors.danger} />
+                                      ) : (
+                                        <FontAwesome6
+                                          name="trash-can"
+                                          size={13}
+                                          color={colors.danger}
+                                        />
+                                      )}
+                                    </Pressable>
+                                  ) : null}
+                                </View>
+                              </View>
+                              <Text style={[styles.commentBodyText, { color: colors.text }]}>
+                                {commentItem.content}
+                              </Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
+
+                    {commentError ? (
+                      <Text style={[styles.errorText, { color: colors.danger }]}>
+                        {commentError}
+                      </Text>
+                    ) : null}
+
+                    {isDemo ? (
+                      <View
+                        style={[
+                          styles.updateScopeHintBox,
+                          {
+                            backgroundColor: colors.surfaceMuted,
+                            borderColor: colors.border,
+                            borderRadius: radiusInput,
+                          },
+                        ]}
+                      >
+                        <FontAwesome6 name="lock" size={13} color={colors.primary} />
+                        <Text
+                          style={[styles.updateScopeHintText, { color: colors.textSecondary }]}
+                        >
+                          Modo Demonstração: faça login ou crie uma conta para publicar comentários.
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={styles.commentComposerWrap}>
+                        <TextInput
+                          value={commentDraft}
+                          onChangeText={(text) => {
+                            if (commentError) setCommentError('');
+                            setCommentDraft(text);
+                          }}
+                          placeholder="Escreva um comentário sobre esta ocorrência..."
+                          placeholderTextColor={colors.textMuted}
+                          multiline
+                          maxLength={500}
+                          textAlignVertical="top"
+                          editable={!submittingComment}
+                          style={[
+                            styles.commentInput,
+                            {
+                              backgroundColor: colors.inputBackground,
+                              borderColor: colors.border,
+                              borderWidth,
+                              borderRadius: radiusInput,
+                              color: colors.text,
+                            },
+                          ]}
+                        />
+                        <View style={styles.commentComposerFooter}>
+                          <Text
+                            style={[
+                              styles.commentCounterText,
+                              {
+                                color: colors.textMuted,
+                                fontVariant: typography.fontVariant,
+                              },
+                            ]}
+                          >
+                            {commentDraft.trim().length}/500
+                          </Text>
+                          <PrimaryButton
+                            label={submittingComment ? 'Enviando...' : 'Enviar'}
+                            icon="paper-plane"
+                            loading={submittingComment}
+                            disabled={!commentDraft.trim() || submittingComment}
+                            onPress={handleSubmitComment}
+                          />
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                ) : null}
+              </View>
 
               {/* Barra administrativa restrita (visível apenas quando effectiveIsAdmin === true) */}
               {canModerateCloud ? (
@@ -1693,7 +2121,7 @@ export function PotholeDetailModal({
                         : entryFixed
                           ? !entryThumb
                             ? 'Correção aprovada'
-                            : 'Já foi Tampado'
+                            : 'Já foi Resolvido'
                           : entry.statusLabel;
 
                       return (
@@ -2036,7 +2464,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   statusBadgeText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
   },
   amberPendingPill: {
@@ -2128,9 +2556,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   noPhotoText: {
-    fontSize: 13,
+    fontSize: 15,
     textAlign: 'center',
-    lineHeight: 19,
+    lineHeight: 22,
   },
   sectionCard: {
     padding: 15,
@@ -2151,7 +2579,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   authorName: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
   },
   adminAuthorBadge: {
@@ -2174,7 +2602,7 @@ const styles = StyleSheet.create({
     color: '#8C1D18',
   },
   dateText: {
-    fontSize: 12,
+    fontSize: 13,
   },
   addressRow: {
     flexDirection: 'row',
@@ -2183,13 +2611,13 @@ const styles = StyleSheet.create({
   },
   addressText: {
     flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
-    lineHeight: 20,
+    fontSize: 16,
+    fontWeight: '700',
+    lineHeight: 22,
   },
   commentText: {
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: 15,
+    lineHeight: 22,
   },
   metaFooter: {
     flexDirection: 'row',
@@ -2206,19 +2634,22 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   confirmationsText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '600',
   },
   sectionTitle: {
-    fontSize: 15,
+    fontSize: 18,
     fontWeight: '700',
   },
   helperText: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 15,
+    lineHeight: 22,
   },
   actionRow: {
     flexDirection: 'row',
+    gap: 10,
+  },
+  updateButtonsColumn: {
     gap: 10,
   },
   draftRow: {
@@ -2236,11 +2667,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   noteInput: {
-    minHeight: 74,
+    minHeight: 78,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 15,
+    lineHeight: 22,
   },
   anonSwitchRow: {
     flexDirection: 'row',
@@ -2256,8 +2687,8 @@ const styles = StyleSheet.create({
   },
   infoCalloutText: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: '600',
   },
   toastPill: {
@@ -2275,11 +2706,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   switchLabel: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '700',
   },
   switchHint: {
-    fontSize: 11,
+    fontSize: 13,
+    lineHeight: 19,
   },
   errorText: {
     fontSize: 12,
@@ -2331,12 +2763,12 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   timelineAuthor: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
   },
   timelineNote: {
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 15,
+    lineHeight: 22,
     marginTop: 2,
   },
   timelineThumbWrap: {
@@ -2450,8 +2882,154 @@ const styles = StyleSheet.create({
   },
   updateScopeHintText: {
     flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  updateAccordionCard: {
+    overflow: 'hidden',
+  },
+  webPointer: Platform.select({
+    web: { cursor: 'pointer' },
+    default: {},
+  }),
+  updateAccordionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    minHeight: 52,
+  },
+  updateAccordionIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  updateAccordionTitleWrap: {
+    flex: 1,
+    gap: 3,
+  },
+  updateAccordionSubtitle: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  updateAccordionBody: {
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    paddingTop: 12,
+    gap: 10,
+    borderTopWidth: 1,
+  },
+  authorInitialCard: {
+    borderWidth: 1,
+    borderLeftWidth: 4,
+    padding: 13,
+    gap: 8,
+  },
+  authorInitialHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  authorInitialBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    gap: 6,
+  },
+  authorInitialBadgeText: {
     fontSize: 12,
-    lineHeight: 17,
+    fontWeight: '700',
+  },
+  authorInitialMeta: {
+    fontSize: 12,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  authorInitialBody: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '500',
+  },
+  authorInitialFallback: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontStyle: 'italic',
+  },
+  commentsLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  commentsList: {
+    gap: 10,
+  },
+  commentCardItem: {
+    borderWidth: 1,
+    padding: 12,
+    gap: 6,
+  },
+  commentCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  commentAuthorWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
+  },
+  commentAuthorName: {
+    fontSize: 14,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  commentHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  commentDateText: {
+    fontSize: 12,
+  },
+  commentDeleteBtn: {
+    padding: 4,
+  },
+  commentBodyText: {
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  commentComposerWrap: {
+    gap: 10,
+    marginTop: 4,
+  },
+  commentInput: {
+    minHeight: 82,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  commentComposerFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  commentCounterText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
 });
 

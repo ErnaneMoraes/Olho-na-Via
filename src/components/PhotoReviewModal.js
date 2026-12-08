@@ -104,7 +104,7 @@ export function PhotoReviewModal({
   visible = true,
   inline = false,
   photo,
-  title = 'Revisar Foto do Buraco',
+  title = 'Revisar Foto do Problema',
   onRetake,
   onCancel,
   onPhotoApproved,
@@ -444,8 +444,8 @@ export function PhotoReviewModal({
             color={privacyConfirmed ? colors.success : colors.textSecondary}
           />
           <Text style={[styles.confirmText, { color: colors.text }]}>
-            Confirmo que a foto mostra apenas o buraco e não contém rostos, crianças, placas de
-            veículos, números de casas ou conteúdo impróprio.
+            Confirmo que a foto mostra apenas o problema na via e não contém rostos, crianças,
+            placas de veículos, números de casas ou conteúdo impróprio.
           </Text>
         </Pressable>
 
@@ -532,7 +532,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     flexShrink: 1,
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: '700',
   },
   iconBtn: {
@@ -554,8 +554,8 @@ const styles = StyleSheet.create({
   },
   hintText: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 15,
+    lineHeight: 22,
     fontWeight: '600',
   },
   imageFrameOuter: {
@@ -583,7 +583,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   barCountText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '600',
   },
   toolbarActions: {
@@ -599,8 +599,8 @@ const styles = StyleSheet.create({
   },
   confirmText: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 15,
+    lineHeight: 22,
     fontWeight: '600',
   },
   errorBanner: {
@@ -611,7 +611,8 @@ const styles = StyleSheet.create({
   },
   errorText: {
     flex: 1,
-    fontSize: 12,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: '600',
   },
   footerRow: {

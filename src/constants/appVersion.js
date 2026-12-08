@@ -1,16 +1,65 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.8.0';
-export const APP_BUILD_TAG = '2026.12.07-admin-promote-update-to-report';
+export const APP_VERSION = '1.9.0';
+export const APP_BUILD_TAG = '2026.12.07-comments-clustering-and-thumbnail-fix';
 
 export const APP_CHANGELOG = [
   {
+    version: '1.9.0',
+    date: '07/12/2026',
+    title: 'Comentários em Relatos, Clusterização no Mapa e Miniaturas Full-Bleed',
+    highlights: [
+      'Adicionada seção expansível "Comentários (N)" nos detalhes do relato (recolhida por padrão) com envio em tempo real, remoção pelo autor/admin e notificação automática ao autor da ocorrência.',
+      'Descrição inicial do autor destacada em cartão próprio "Relato inicial do autor" no topo dos detalhes da ocorrência.',
+      'Implementada clusterização espacial por nível de zoom com contador de relatos agrupados e zoom suave ao toque.',
+      'Corrigido falso positivo do balão de comentários no mapa (exibido apenas quando há comentários reais) e preenchimento 100% full-bleed nas miniaturas quadradas de fotos em retrato.',
+    ],
+  },
+  {
+    version: '1.8.4',
+    date: '07/12/2026',
+    title: 'Filtros Alinhados à Barra Superior e Marcadores do Mapa Refinados',
+    highlights: [
+      'Linha de filtros ("Todos", "Em Aberto" e "Resolvidos") ajustada estritamente à mesma largura da barra superior, mantendo os três botões lado a lado sem rolagem horizontal nem cortes de texto.',
+      'Pinos distantes reduzidos para 26px com borda branca nítida de 2px e miniaturas aproximadas exibindo a foto completa sem faixas laterais e sem o emblema flutuante (!).',
+      'Adicionado marcador discreto de balão de fala branco (16x16px) no canto superior direito dos pinos e miniaturas que possuem comentários ou atualizações registradas.',
+    ],
+  },
+  {
+    version: '1.8.3',
+    date: '07/12/2026',
+    title: 'Botões e Textos Maiores + Logout nas Configurações',
+    highlights: [
+      'Ação "Sair da Conta" movida da barra superior do mapa para dentro do modal de Configurações, liberando espaço para exibir o nome completo do usuário sem cortes.',
+      'Botões e textos da barra superior (42px, ícones de 20px), dos filtros deslizáveis (sem reticências) e dos botões flutuantes do mapa (+ Novo Registro com 54px e GPS com 52x52px) ampliados para maior conforto ao toque.',
+      'Tipografia e altura mínima de botões (48px) aprimoradas nos modais de Configurações, Detalhes do Relato (incluindo o cartão expansível Atualizar Situação da Via) e Revisão de Foto.',
+    ],
+  },
+  {
+    version: '1.8.2',
+    date: '07/12/2026',
+    title: 'Alinhamento da Barra Superior e Botão Principal "Novo Registro"',
+    highlights: [
+      'Pílula de identificação expandida (flex: 1) à esquerda na barra superior e seletor de raio alinhado imediatamente ao lado dos botões circulares de ação à direita com espaçamento uniforme de 8px.',
+      'Botão flutuante principal no mapa renomeado para "Novo Registro" mantendo o ícone +.',
+    ],
+  },
+  {
+    version: '1.8.1',
+    date: '07/12/2026',
+    title: 'Seletor de Raio Integrado na Barra Superior e Cartão de Atualização Colapsável',
+    highlights: [
+      'Seletor compacto de raio geográfico (5 km padrão, 7 km e 10 km) integrado na primeira linha da barra superior ao lado da identificação do usuário, mantendo o HUD enxuto em exatamente 2 linhas e preservando contadores (Todos, Em Aberto, Resolvidos) e pinos consistentes ao dar zoom.',
+      'Cartão "Atualizar Situação da Via" nos detalhes do relato agora inicia fechado como cabeçalho interativo e só expande os botões "Continua em Aberto" e "Já foi Resolvido" ao toque, evitando toques acidentais.',
+    ],
+  },
+  {
     version: '1.8.0',
     date: '07/12/2026',
-    title: 'Promoção Administrativa de Atualizações para Novos Relatos e Restauração de Foto Original',
+    title: 'Nova Terminologia ("Problema na via" / "Resolvido") e Promoção Administrativa em Mapa',
     highlights: [
+      'Terminologia da interface atualizada em todo o aplicativo de "Buraco" / "Tampado" para "Problema na via" / "Resolvido" (filtros Em Aberto e Resolvidos, etiquetas de status, cartões de verificação, notificações, onboarding e diálogo pós-publicação).',
       'Adicionado seletor interativo em mapa (Satélite + Ruas, OSM e Esri) dentro do Painel Administrativo para converter qualquer atualização vinculada com foto em um relato independente no mapa.',
       'Adicionada detecção automática no Storage e botão de restauração da foto original do relato pai quando atualizações posteriores sobrescreveram a miniatura inicial.',
-      'Nova RPC transacional admin_promote_update_to_pothole no Supabase com atualização automática de confirmações e registro em trilha de auditoria.',
     ],
   },
   {

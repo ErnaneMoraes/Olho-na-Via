@@ -244,7 +244,9 @@ export function NewReportModal({
         <View style={[SharedStyles.contentContainer, styles.header]}>
           <View style={styles.headerLeft}>
             <FontAwesome6 name="road-circle-exclamation" size={18} color={colors.primary} />
-            <Text style={[styles.headerTitle, { color: colors.text }]}>Novo Relato de Buraco</Text>
+            <Text style={[styles.headerTitle, { color: colors.text }]}>
+              Novo Relato de Problema na Via
+            </Text>
           </View>
           <Pressable
             onPress={handleDismiss}
@@ -358,7 +360,7 @@ export function NewReportModal({
             <View style={styles.fieldGroup}>
               <View style={styles.labelRow}>
                 <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
-                  Comentário sobre o buraco (opcional)
+                  Comentário sobre o problema na via (opcional)
                 </Text>
                 <Text
                   style={[
@@ -480,8 +482,8 @@ export function NewReportModal({
               color={privacyConfirmed ? colors.success : colors.textSecondary}
             />
             <Text style={[styles.privacyCheckText, { color: colors.text }]}>
-              Confirmo que a foto mostra apenas o buraco e não contém rostos, crianças, placas de
-              veículos, números de casas ou conteúdo impróprio.
+              Confirmo que a foto mostra apenas o problema na via e não contém rostos, crianças,
+              placas de veículos, números de casas ou conteúdo impróprio.
             </Text>
           </Pressable>
 

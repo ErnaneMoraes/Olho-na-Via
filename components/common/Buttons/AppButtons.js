@@ -127,9 +127,9 @@ export function GhostButton(props) {
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 46,
+    minHeight: 48,
     paddingHorizontal: 16,
-    paddingVertical: 11,
+    paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',

@@ -317,7 +317,7 @@ export function AdminPanelModal({
     const remainingCount = (updatesByPotholeId[potholeItem.id] || []).length;
     confirmSingle(
       'Restaurar Foto Original?',
-      'A foto inicial preservada no Storage substituirá a imagem atual deste relato e o status voltará para Buraco Aberto.',
+      'A foto inicial preservada no Storage substituirá a imagem atual deste relato e o status voltará para Problema na Via.',
       'Restaurar Agora',
       async () => {
         setRestoringPhoto(true);
@@ -554,7 +554,7 @@ export function AdminPanelModal({
       notifyAdminInfo(
         'Status Atualizado',
         approved
-          ? 'Relato aprovado e marcado como tampado.'
+          ? 'Relato aprovado e marcado como resolvido.'
           : 'Relato recusado para revisão e mantido em aberto.'
       );
     } catch (err) {
@@ -668,8 +668,8 @@ export function AdminPanelModal({
     if (isFixed) {
       return {
         key: 'fixed',
-        shortLabel: 'Tampado',
-        fullLabel: 'Já foi Tampado',
+        shortLabel: 'Resolvido',
+        fullLabel: 'Problema Resolvido',
         bg: colors.successSoft,
         color: colors.success,
         border: colors.success,
@@ -689,8 +689,8 @@ export function AdminPanelModal({
     }
     return {
       key: 'open',
-      shortLabel: 'Aberto',
-      fullLabel: 'Buraco Aberto',
+      shortLabel: 'Em Aberto',
+      fullLabel: 'Problema na Via',
       bg: colors.dangerSoft,
       color: colors.danger,
       border: colors.danger,
@@ -1461,7 +1461,7 @@ export function AdminPanelModal({
                                   { color: updFixed ? colors.success : colors.danger },
                                 ]}
                               >
-                                {updFixed ? 'Já foi Tampado' : 'Continua Aberto'}
+                                {updFixed ? 'Já foi Resolvido' : 'Continua em Aberto'}
                               </Text>
                             </View>
                             <Text
@@ -1537,9 +1537,9 @@ export function AdminPanelModal({
 
     const filterPills = [
       { id: 'all', label: 'Todos', count: reportFilterCounts.all },
-      { id: 'open', label: 'Abertos', count: reportFilterCounts.open },
+      { id: 'open', label: 'Em Aberto', count: reportFilterCounts.open },
       { id: 'review', label: 'Revisão', count: reportFilterCounts.review },
-      { id: 'fixed', label: 'Tampados', count: reportFilterCounts.fixed },
+      { id: 'fixed', label: 'Resolvidos', count: reportFilterCounts.fixed },
     ];
 
     return (

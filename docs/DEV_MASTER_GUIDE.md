@@ -83,7 +83,20 @@ This file is the authoritative, self-contained specification for AI coding agent
 
 ---
 
-## 7. Mandatory Pre-Completion Checklist
+## 7. Branch & Release Workflow (`dev` -> `main`)
+
+- **`dev` branch (Development & Local Validation):**
+  - Default active working branch for new features, fixes, and local testing (`npx expo start --web` or `npx expo start --android`).
+  - Do **NOT** run `npm run deploy:web` directly while checked out on `dev`.
+- **`main` branch (Production / PRD):**
+  - Strictly reserved for tested, production-ready releases.
+  - Release flow: verify changes locally on `dev` -> commit and push `dev` -> `git checkout main && git merge dev && git push origin main` -> run `npm run deploy:web` from `main` to publish to GitHub Pages (`gh-pages`).
+- **Deploy Script Guard (`scripts/deploy-gh-pages.js`):**
+  - Checks `git rev-parse --abbrev-ref HEAD` before building or pushing to `gh-pages` and aborts if the active branch is not `main` (explicit override only via `--force` or `ALLOW_NON_MAIN_DEPLOY=1`).
+
+---
+
+## 8. Mandatory Pre-Completion Checklist
 
 - [ ] **Language:** 100% of user-facing strings, `Ajuda`, `APP_CHANGELOG`, and `README.md` in natural `pt-BR`; `docs/*.md` in concise technical English.
 - [ ] **Versioning:** `appVersion.js`, `app.json`, and `package.json` synchronized.

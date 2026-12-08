@@ -21,16 +21,16 @@ const ONBOARDING_SLIDES = [
     id: 'slide-map',
     icon: 'map-location-dot',
     badge: '1 de 3 • Mapa Colaborativo',
-    title: 'Mapeie os buracos da sua cidade',
+    title: 'Mapeie os problemas na via da sua cidade',
     description:
-      'Veja no mapa os buracos reportados por motoristas e cidadãos em tempo real. Ao aproximar o zoom, os pinos mostram miniaturas das fotos para identificar o risco na via.',
+      'Veja no mapa os problemas na via reportados por motoristas e cidadãos em tempo real. Ao aproximar o zoom, os pinos mostram miniaturas das fotos para identificar o risco no trajeto.',
     tip: 'Dica: toque em qualquer marcador para abrir a foto completa e o histórico da via.',
   },
   {
     id: 'slide-safety',
     icon: 'camera',
     badge: '2 de 3 • Segurança e Captura no Celular',
-    title: 'Fotografe apenas o buraco pelo celular',
+    title: 'Fotografe apenas o problema na via pelo celular',
     description:
       'Nunca tire fotos enquanto dirige — estacione em local seguro antes de registrar. Os relatos funcionam pela câmera traseira no aplicativo Android ou no navegador do celular (bloqueado em computadores) e passam por revisão antes do envio.',
     tip: 'Proibido fotografar rostos, crianças, selfies, placas de veículos, números de casas ou conteúdo impróprio.',

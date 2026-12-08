@@ -2,7 +2,7 @@
   "expo": {
     "name": "Olho na Via",
     "slug": "olho-na-via",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
@@ -29,13 +29,13 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "O Olho na Via precisa da sua localização para exibir e reportar buracos na sua cidade."
+          "locationWhenInUsePermission": "O Olho na Via precisa da sua localização para exibir e reportar problemas na via na sua cidade."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "O Olho na Via precisa da câmera para fotografar buracos na via."
+          "cameraPermission": "O Olho na Via precisa da câmera para fotografar problemas na via."
         }
       ],
       "expo-font",

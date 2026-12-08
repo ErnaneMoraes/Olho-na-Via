@@ -122,6 +122,7 @@ export function SettingsModal({
   session,
   onSetAnonymousMode,
   onModerationChange,
+  onRequestLogout,
   onClose,
 }) {
   const insets = useSafeAreaInsets();
@@ -136,6 +137,7 @@ export function SettingsModal({
     adminModeEnabled,
     setAdminModeEnabled,
     radiusCard,
+    radiusButton,
     radiusInput,
     borderWidth,
     cardShadow,
@@ -866,8 +868,8 @@ export function SettingsModal({
                   {APP_NAME} — v{APP_VERSION}
                 </Text>
                 <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                  O Olho na Via é uma plataforma colaborativa gratuita para mapear buracos e
-                  acompanhar reparos nas vias da sua cidade em tempo real.
+                  O Olho na Via é uma plataforma colaborativa gratuita para mapear problemas na via e
+                  acompanhar reparos nas ruas da sua cidade em tempo real.
                 </Text>
                 <View
                   style={[
@@ -946,7 +948,6 @@ export function SettingsModal({
                     Gerencie usuários, registros e fotos no Storage e trilha de auditoria.
                   </Text>
                   <DangerButton
-                    compact
                     label="Abrir Painel Administrativo"
                     icon="gavel"
                     onPress={() => setShowAdminPanel(true)}
@@ -956,7 +957,29 @@ export function SettingsModal({
             ) : null}
           </View>
 
-          <View style={styles.footerCta}>
+          <View style={styles.footerActions}>
+            {typeof onRequestLogout === 'function' ? (
+              <Pressable
+                onPress={onRequestLogout}
+                accessibilityRole="button"
+                accessibilityLabel="Sair da Conta"
+                android_ripple={{ color: colors.dangerSoft }}
+                style={({ pressed, hovered }) => [
+                  styles.logoutActionBtn,
+                  Platform.OS === 'web' ? { cursor: 'pointer' } : null,
+                  {
+                    backgroundColor: darkMode ? 'rgba(220, 38, 38, 0.16)' : '#FEF2F2',
+                    borderColor: '#DC2626',
+                    borderRadius: radiusButton,
+                    opacity: pressed ? 0.85 : hovered ? 0.93 : 1,
+                  },
+                ]}
+              >
+                <FontAwesome6 name="right-from-bracket" size={16} color="#DC2626" />
+                <Text style={styles.logoutActionBtnText}>Sair da Conta</Text>
+              </Pressable>
+            ) : null}
+
             <PrimaryButton label="Concluir" icon="check" onPress={onClose} />
           </View>
         </ScrollView>
@@ -1120,8 +1143,8 @@ const styles = StyleSheet.create({
   },
   infoCalloutText: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: '600',
   },
   toastPill: {
@@ -1134,8 +1157,8 @@ const styles = StyleSheet.create({
   },
   toastPillText: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: '600',
   },
   scrollContent: {
@@ -1168,8 +1191,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   accordionTitle: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 18,
+    fontWeight: '700',
   },
   accordionBody: {
     paddingHorizontal: 14,
@@ -1185,16 +1208,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   subCardTitle: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 16,
+    fontWeight: '700',
   },
   helperText: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 15,
+    lineHeight: 22,
   },
   monoText: {
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 13,
+    lineHeight: 20,
   },
   switchRow: {
     flexDirection: 'row',
@@ -1207,8 +1230,9 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   switchTitle: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
+    lineHeight: 22,
   },
   grid2x2: {
     gap: 10,
@@ -1219,10 +1243,10 @@ const styles = StyleSheet.create({
   },
   gridCell: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 48,
   },
   feedbackText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
   },
   logRow: {
@@ -1231,15 +1255,32 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   logCategory: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   logMessage: {
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 13,
+    lineHeight: 19,
   },
-  footerCta: {
-    marginTop: 16,
+  footerActions: {
+    marginTop: 18,
+    gap: 12,
+  },
+  logoutActionBtn: {
+    width: '100%',
+    minHeight: 48,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderWidth: 1.5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  logoutActionBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#DC2626',
   },
   adminEntryCard: {
     marginTop: 14,
@@ -1268,7 +1309,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   pwdLabel: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
   },
   pwdInputWrap: {

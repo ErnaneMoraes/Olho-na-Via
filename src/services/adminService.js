@@ -147,7 +147,7 @@ export async function adminDeletePothole(potholeId) {
     throw createAdminError(`Não foi possível consultar o registro: ${fetchErr.message}`);
   }
   if (!potholeRow) {
-    throw createAdminError('Registro de buraco não encontrado ou já excluído.');
+    throw createAdminError('Registro de problema na via não encontrado ou já excluído.');
   }
 
   const { data: updateRows } = await supabase

@@ -28,7 +28,7 @@ export async function notifyRepairSubmitted({ pothole, updateId = null, actorUse
       pothole_update_id: updateId || null,
       type: 'repair_review_requested',
       title: 'Correção informada no seu relato',
-      body: `Alguém informou que o buraco em ${street} foi tampado. Toque para avaliar e confirmar.`,
+      body: `Alguém informou que o problema na via em ${street} foi resolvido. Toque para avaliar e confirmar.`,
       is_read: false,
       review_decision: null,
     });
@@ -332,7 +332,7 @@ export async function submitRepairAuthorReview({
     ? approved
       ? approvedCitizen
         ? `Administrador aprovou a correção informada por ${approvedCitizen}.`
-        : 'Administrador aprovou e marcou o local como tampado.'
+        : 'Administrador aprovou e marcou o problema na via como resolvido.'
       : 'Administrador recusou a correção e manteve o relato em aberto.'
     : approved
       ? approvedCitizen

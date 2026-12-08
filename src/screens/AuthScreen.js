@@ -173,7 +173,7 @@ export function AuthScreen({ onAuthenticated, initialMode = 'login' }) {
             {APP_NAME}
           </Text>
           <Text style={[styles.appSubtitle, { color: colors.textSecondary }]}>
-            Mapeamento colaborativo de buracos e manutenção viária na sua cidade.
+            Mapeamento colaborativo de problemas na via e manutenção urbana na sua cidade.
           </Text>
         </View>
 
