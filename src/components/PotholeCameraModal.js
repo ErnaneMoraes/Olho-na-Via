@@ -125,8 +125,8 @@ export function PotholeCameraModal({
   onClose,
   onPhotoConfirmed,
   fallbackCoords = null,
-  guideText = 'Enquadre o buraco na via',
-  previewTitle = 'Revisar Foto do Buraco',
+  guideText = 'Enquadre o problema na via',
+  previewTitle = 'Revisar Foto do Problema',
 }) {
   const insets = useSafeAreaInsets();
   const {
@@ -209,7 +209,7 @@ export function PotholeCameraModal({
         await deleteTempPhoto(photo.uri);
         const reason =
           safety.reason ||
-          'Rosto detectado na imagem. Tire uma nova foto focando apenas no buraco na via.';
+          'Rosto detectado na imagem. Tire uma nova foto focando apenas no problema na via.';
         setErrorMsg(reason);
         Alert.alert('Foto bloqueada por privacidade', reason);
         return;
@@ -270,9 +270,10 @@ export function PotholeCameraModal({
           Registro exclusivo pelo celular
         </Text>
         <Text style={[styles.gateBody, { color: colors.textSecondary }]}>
-          Relatos e fotos de buracos não podem ser enviados a partir de um computador ou notebook.
-          Para registrar com a câmera traseira no local, acesse o Olho na Via pelo navegador do seu
-          smartphone. O link oficial para baixar o aplicativo Android será disponibilizado em breve.
+          Relatos e fotos de problemas na via não podem ser enviados a partir de um computador ou
+          notebook. Para registrar com a câmera traseira no local, acesse o Olho na Via pelo
+          navegador do seu smartphone. O link oficial para baixar o aplicativo Android será
+          disponibilizado em breve.
         </Text>
         <View style={styles.gateActions}>
           <PrimaryButton label="Entendi" icon="check" onPress={handleCancel} />
@@ -338,8 +339,8 @@ export function PotholeCameraModal({
             Acesso à câmera necessário
           </Text>
           <Text style={[styles.gateBody, { color: colors.textSecondary }]}>
-            Para registrar um buraco no Olho na Via, precisamos usar a câmera traseira do seu
-            celular e anexar uma foto atual da via.
+            Para registrar um problema na via no Olho na Via, precisamos usar a câmera traseira do
+            seu celular e anexar uma foto atual da via.
           </Text>
 
           <View style={styles.gateActions}>
@@ -424,7 +425,7 @@ export function PotholeCameraModal({
 
           <View style={styles.gateActions}>
             <PrimaryButton
-              label="Li e concordo — Fotografar apenas o buraco"
+              label="Li e concordo — Fotografar apenas o problema na via"
               icon="check"
               onPress={() => setNoticeAccepted(true)}
             />
@@ -532,7 +533,7 @@ export function PotholeCameraModal({
           <View style={[styles.privacyReminderPill, { backgroundColor: colors.overlay }]}>
             <FontAwesome6 name="shield-halved" size={11} color="#FFFFFF" />
             <Text numberOfLines={1} style={styles.privacyReminderText}>
-              Fotografe apenas o buraco • Sem rostos, placas ou números
+              Fotografe apenas o problema na via • Sem rostos, placas ou números
             </Text>
           </View>
         </View>
@@ -547,7 +548,7 @@ export function PotholeCameraModal({
           </View>
           <View style={[styles.reticleHintPill, { backgroundColor: colors.overlay }]}>
             <Text style={[styles.reticleHintText, { color: '#FFFFFF' }]}>
-              Centralize o buraco para melhor identificação
+              Centralize o problema na via para melhor identificação
             </Text>
           </View>
         </View>
@@ -574,7 +575,7 @@ export function PotholeCameraModal({
             <Pressable
               onPress={handleCapture}
               disabled={isCapturingPhoto || checkingSafety}
-              accessibilityLabel="Capturar foto do buraco"
+              accessibilityLabel="Capturar foto do problema na via"
               style={({ pressed }) => [
                 styles.shutterOuter,
                 {

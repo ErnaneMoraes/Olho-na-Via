@@ -866,8 +866,8 @@ export function SettingsModal({
                   {APP_NAME} — v{APP_VERSION}
                 </Text>
                 <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                  O Olho na Via é uma plataforma colaborativa gratuita para mapear buracos e
-                  acompanhar reparos nas vias da sua cidade em tempo real.
+                  O Olho na Via é uma plataforma colaborativa gratuita para mapear problemas na via e
+                  acompanhar reparos nas ruas da sua cidade em tempo real.
                 </Text>
                 <View
                   style={[

@@ -104,7 +104,7 @@ export function PhotoReviewModal({
   visible = true,
   inline = false,
   photo,
-  title = 'Revisar Foto do Buraco',
+  title = 'Revisar Foto do Problema',
   onRetake,
   onCancel,
   onPhotoApproved,
@@ -444,8 +444,8 @@ export function PhotoReviewModal({
             color={privacyConfirmed ? colors.success : colors.textSecondary}
           />
           <Text style={[styles.confirmText, { color: colors.text }]}>
-            Confirmo que a foto mostra apenas o buraco e não contém rostos, crianças, placas de
-            veículos, números de casas ou conteúdo impróprio.
+            Confirmo que a foto mostra apenas o problema na via e não contém rostos, crianças,
+            placas de veículos, números de casas ou conteúdo impróprio.
           </Text>
         </Pressable>
 

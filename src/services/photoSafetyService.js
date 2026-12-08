@@ -54,7 +54,7 @@ export async function verifyCapturedPhotoSafety(photoUri) {
       facesCount: detectedFaces.length,
       detectorAvailable,
       reason:
-        'Rosto detectado na imagem. Por privacidade (LGPD), tire uma nova foto focando apenas no buraco da via, sem pessoas.',
+        'Rosto detectado na imagem. Por privacidade (LGPD), tire uma nova foto focando apenas no problema na via, sem pessoas.',
     };
   }
 

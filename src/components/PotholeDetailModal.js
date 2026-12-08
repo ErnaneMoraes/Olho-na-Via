@@ -645,7 +645,7 @@ export function PotholeDetailModal({
         const entry = {
           id: reviewRes.updateId || `rev_${Date.now()}`,
           status: nextStatus,
-          statusLabel: nextStatus === 'fixed' ? 'Já foi Tampado' : 'Continua Aberto',
+          statusLabel: nextStatus === 'fixed' ? 'Já foi Resolvido' : 'Continua em Aberto',
           note: reviewRes.note,
           isAnonymous: false,
           authorNickname:
@@ -659,7 +659,7 @@ export function PotholeDetailModal({
         refreshed = {
           ...pothole,
           status: nextStatus,
-          statusLabel: nextStatus === 'fixed' ? 'Tampado' : 'Aberto',
+          statusLabel: nextStatus === 'fixed' ? 'Resolvido' : 'Em Aberto',
           pendingReviewCount: nextStatus === 'fixed' ? 0 : pothole.pendingReviewCount,
           verifications: [entry, ...(Array.isArray(pothole.verifications) ? pothole.verifications : [])],
         };
@@ -671,8 +671,8 @@ export function PotholeDetailModal({
       await loadPendingReviews();
 
       const successText = approved
-        ? 'Correção aprovada! O relato agora está confirmado como tampado.'
-        : 'Revisão recusada! O relato segue aberto no mapa para outros motoristas.';
+        ? 'Correção aprovada! O relato agora está confirmado como resolvido.'
+        : 'Revisão recusada! O relato segue em aberto no mapa para outros motoristas.';
       setAuthorReviewFeedback(successText);
     } catch (err) {
       setAuthorReviewError(
@@ -707,7 +707,7 @@ export function PotholeDetailModal({
         const entry = {
           id: reviewRes.updateId || `adm_${Date.now()}`,
           status: nextStatus,
-          statusLabel: nextStatus === 'fixed' ? 'Já foi Tampado' : 'Continua Aberto',
+          statusLabel: nextStatus === 'fixed' ? 'Já foi Resolvido' : 'Continua em Aberto',
           note: reviewRes.note,
           isAnonymous: false,
           authorNickname: session?.nickname || 'Administrador',
@@ -720,7 +720,7 @@ export function PotholeDetailModal({
         refreshed = {
           ...pothole,
           status: nextStatus,
-          statusLabel: nextStatus === 'fixed' ? 'Tampado' : 'Aberto',
+          statusLabel: nextStatus === 'fixed' ? 'Resolvido' : 'Em Aberto',
           pendingReviewCount: 0,
           verifications: [entry, ...(Array.isArray(pothole.verifications) ? pothole.verifications : [])],
         };
@@ -733,7 +733,7 @@ export function PotholeDetailModal({
 
       setAuthorReviewFeedback(
         approved
-          ? 'Status atualizado pelo administrador: relato marcado como tampado.'
+          ? 'Status atualizado pelo administrador: relato marcado como resolvido.'
           : 'Status atualizado pelo administrador: relato mantido em aberto.'
       );
     } catch (err) {
@@ -800,10 +800,10 @@ export function PotholeDetailModal({
       ? colors.surfaceMuted
       : colors.dangerSoft;
   const statusBadgeText = isFixed
-    ? 'Já foi Tampado'
+    ? 'Problema Resolvido'
     : hasPendingReviews
       ? `Revisão solicitada (${displayedPendingCount})`
-      : 'Buraco Aberto';
+      : 'Problema na Via';
   const statusBadgeIcon = isFixed
     ? 'circle-check'
     : hasPendingReviews
@@ -1173,8 +1173,8 @@ export function PotholeDetailModal({
                     </Text>
                   </View>
                   <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                    Cidadãos informaram que este local foi tampado. Analise cada envio abaixo e
-                    escolha qual comprovação aprovar ou rejeitar:
+                    Cidadãos informaram que este problema na via foi resolvido. Analise cada envio
+                    abaixo e escolha qual comprovação aprovar ou rejeitar:
                   </Text>
                   {authorReviewError ? (
                     <Text style={[styles.errorText, { color: colors.danger }]}>
@@ -1287,7 +1287,7 @@ export function PotholeDetailModal({
                             />
                             <DangerButton
                               compact
-                              label={effectiveIsAdmin ? 'Recusar' : 'Rejeitar / Ainda está Aberto'}
+                              label={effectiveIsAdmin ? 'Recusar' : 'Rejeitar / Ainda está em Aberto'}
                               icon="rotate-left"
                               loading={isThisBusy}
                               disabled={submittingAuthorReview || savingVerification}
@@ -1336,8 +1336,8 @@ export function PotholeDetailModal({
                       { color: isDark ? '#FEF3C7' : '#78350F' },
                     ]}
                   >
-                    Você já informou que este local foi tampado. Aguardando avaliação do autor
-                    original do relato.
+                    Você já informou que este problema na via foi resolvido. Aguardando avaliação do
+                    autor original do relato.
                   </Text>
                 </View>
               ) : pendingVerificationDraft ? (
@@ -1404,8 +1404,8 @@ export function PotholeDetailModal({
                           ]}
                         >
                           {pendingVerificationDraft.nextStatus === 'fixed'
-                            ? 'Já foi Tampado'
-                            : 'Continua Aberto'}
+                            ? 'Já foi Resolvido'
+                            : 'Continua em Aberto'}
                         </Text>
                       </View>
                       <Text style={[styles.helperText, { color: colors.textSecondary }]}>
@@ -1417,7 +1417,7 @@ export function PotholeDetailModal({
                   <TextInput
                     value={note}
                     onChangeText={setNote}
-                    placeholder="Observação opcional (ex.: asfalto cedendo mais / tapa-buraco concluído)"
+                    placeholder="Observação opcional (ex.: problema agravando / reparo concluído)"
                     placeholderTextColor={colors.textMuted}
                     multiline
                     maxLength={200}
@@ -1529,21 +1529,21 @@ export function PotholeDetailModal({
                     Atualizar Situação da Via
                   </Text>
                   <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                    Passou por este local agora? Tire uma foto rápida para confirmar se o buraco
-                    continua aberto ou já foi tampado.
+                    Passou por este local agora? Tire uma foto rápida para confirmar se o problema
+                    na via continua em aberto ou já foi resolvido.
                   </Text>
 
                   <View style={styles.actionRow}>
                     <DangerButton
                       compact
-                      label="Continua Aberto"
+                      label="Continua em Aberto"
                       icon="triangle-exclamation"
                       onPress={() => onStartVerification(pothole, 'open')}
                       style={styles.flexOne}
                     />
                     <SaveButton
                       compact
-                      label="Já foi Tampado"
+                      label="Já foi Resolvido"
                       icon="circle-check"
                       onPress={() => onStartVerification(pothole, 'fixed')}
                       style={styles.flexOne}
@@ -1562,8 +1562,8 @@ export function PotholeDetailModal({
                   >
                     <FontAwesome6 name="circle-info" size={12} color={colors.textMuted} />
                     <Text style={[styles.updateScopeHintText, { color: colors.textSecondary }]}>
-                      Use esta opção apenas para atualizar este mesmo buraco. Para outro local,
-                      toque em + na tela do mapa.
+                      Use esta opção apenas para atualizar este mesmo problema na via. Para outro
+                      local, toque em + na tela do mapa.
                     </Text>
                   </View>
                 </View>
@@ -1693,7 +1693,7 @@ export function PotholeDetailModal({
                         : entryFixed
                           ? !entryThumb
                             ? 'Correção aprovada'
-                            : 'Já foi Tampado'
+                            : 'Já foi Resolvido'
                           : entry.statusLabel;
 
                       return (

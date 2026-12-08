@@ -155,7 +155,7 @@ async function mapCloudVerificationRow(row) {
   return {
     id: row.id,
     status: row.status === 'fixed' ? 'fixed' : 'open',
-    statusLabel: row.status === 'fixed' ? 'Já foi Tampado' : 'Continua Aberto',
+    statusLabel: row.status === 'fixed' ? 'Já foi Resolvido' : 'Continua em Aberto',
     note: row.note || '',
     isAnonymous: isAnon,
     authorNickname: isAnon ? 'Usuário Anônimo' : row.author_nickname || 'Cidadão',
@@ -192,7 +192,7 @@ async function mapCloudPotholeRow(
     streetHint: row.street_address || 'Via localizada por GPS',
     comment: row.comment || '',
     status: isFixed ? 'fixed' : 'open',
-    statusLabel: isFixed ? 'Tampado' : 'Aberto',
+    statusLabel: isFixed ? 'Resolvido' : 'Em Aberto',
     isAnonymous: isAnon,
     authorNickname: isAnon ? 'Usuário Anônimo' : row.author_nickname || 'Cidadão',
     authorUserId: row.user_id || null,
@@ -261,7 +261,7 @@ export const LocalAsyncStoragePotholeAdapter = {
     const cleanComment = String(comment || '').trim();
 
     if (!thumbUri || !fullUri) {
-      throw createRepositoryError('A foto do buraco é obrigatória para publicar o relato.');
+      throw createRepositoryError('A foto do problema na via é obrigatória para publicar o relato.');
     }
 
     const now = new Date();
@@ -276,7 +276,7 @@ export const LocalAsyncStoragePotholeAdapter = {
       streetHint: cleanStreet,
       comment: cleanComment,
       status: 'open',
-      statusLabel: 'Aberto',
+      statusLabel: 'Em Aberto',
       isAnonymous: anonymousFlag,
       authorNickname: anonymousFlag
         ? 'Usuário Anônimo'
@@ -334,7 +334,7 @@ export const LocalAsyncStoragePotholeAdapter = {
     const verificationEntry = {
       id: `ver_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       status: nextStatus,
-      statusLabel: nextStatus === 'fixed' ? 'Já foi Tampado' : 'Continua Aberto',
+      statusLabel: nextStatus === 'fixed' ? 'Já foi Resolvido' : 'Continua em Aberto',
       note: cleanNote,
       isAnonymous: anonymousFlag,
       authorNickname: anonymousFlag
@@ -347,7 +347,7 @@ export const LocalAsyncStoragePotholeAdapter = {
       createdAtIso: now.toISOString(),
     };
 
-    const nextStatusLabel = nextStatus === 'fixed' ? 'Tampado' : 'Aberto';
+    const nextStatusLabel = nextStatus === 'fixed' ? 'Resolvido' : 'Em Aberto';
     const currentReports = await this.listReports();
     const reportIndex = currentReports.findIndex((item) => item.id === potholeId);
 
@@ -566,7 +566,7 @@ export const SupabasePotholeAdapter = {
     const cleanComment = String(comment || '').trim();
 
     if (!thumbUri && !thumbBase64) {
-      throw createRepositoryError('A foto do buraco é obrigatória para publicar o relato.');
+      throw createRepositoryError('A foto do problema na via é obrigatória para publicar o relato.');
     }
 
     const { data: authData, error: authErr } = await supabase.auth.getUser();

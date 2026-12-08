@@ -216,7 +216,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           );
         }
 
-        var label = isFixed ? 'TAMPADO' : isPending ? 'REVISÃO' : 'ABERTO';
+        var label = isFixed ? 'RESOLVIDO' : isPending ? 'REVISÃO' : 'EM ABERTO';
         return (
           '<div class="olho-thumb-card" style="border:' + borderWidth + 'px solid ' + color + ';">' +
             '<div style="color:' + color + ';font-size:15px;font-weight:800;line-height:1;">' + symbol + '</div>' +

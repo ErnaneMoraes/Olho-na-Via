@@ -872,8 +872,8 @@ export function MapHomeScreen({
   const renderFilterRowContent = () => {
     const filterOptions = [
       { id: 'all', label: `Todos (${filterCounts.all})`, icon: 'layer-group' },
-      { id: 'open', label: `Abertos (${filterCounts.open})`, icon: 'triangle-exclamation' },
-      { id: 'fixed', label: `Tampados (${filterCounts.fixed})`, icon: 'circle-check' },
+      { id: 'open', label: `Em Aberto (${filterCounts.open})`, icon: 'triangle-exclamation' },
+      { id: 'fixed', label: `Resolvidos (${filterCounts.fixed})`, icon: 'circle-check' },
     ];
 
     return (
@@ -1076,7 +1076,7 @@ export function MapHomeScreen({
           </Text>
           <Text style={[styles.gateBody, { color: colors.textSecondary }]}>
             {isDenied
-              ? 'O Olho na Via precisa acessar sua localização em primeiro plano para exibir os buracos da sua cidade e posicionar novos relatos com precisão.'
+              ? 'O Olho na Via precisa acessar sua localização em primeiro plano para exibir os problemas na via da sua cidade e posicionar novos relatos com precisão.'
               : 'Verifique se o GPS do aparelho está ativado e tente novamente para carregar o mapa da sua região.'}
           </Text>
 
@@ -1133,14 +1133,14 @@ export function MapHomeScreen({
   const cameraGuideText =
     cameraContext.mode === 'verification'
       ? cameraContext.nextStatus === 'fixed'
-        ? 'Fotografe o trecho tampado'
-        : 'Confirme que o buraco segue aberto'
-      : 'Enquadre o buraco na via';
+        ? 'Fotografe o problema resolvido'
+        : 'Confirme que o problema segue em aberto'
+      : 'Enquadre o problema na via';
 
   const cameraPreviewTitle =
     cameraContext.mode === 'verification'
       ? 'Confirmar Foto da Verificação'
-      : 'Confirmar Foto do Buraco';
+      : 'Confirmar Foto do Problema';
 
   return (
     <View style={[styles.mapRoot, { backgroundColor: colors.background }]}>
@@ -1255,7 +1255,7 @@ export function MapHomeScreen({
               { color: colors.primaryText, fontWeight: typography.labelWeight },
             ]}
           >
-            Reportar Buraco
+            Reportar Problema
           </Text>
         </Pressable>
       )}
@@ -1366,11 +1366,11 @@ export function MapHomeScreen({
               Relato Publicado com Sucesso!
             </Text>
             <Text style={[styles.webNoticeBody, { color: colors.textSecondary }]}>
-              Sua ocorrência já está visível no mapa. Deseja registrar outro buraco agora?
+              Sua ocorrência já está visível no mapa. Deseja registrar outro problema na via agora?
             </Text>
             <View style={styles.postSubmitActions}>
               <PrimaryButton
-                label="Registrar Novo Relato"
+                label="Registrar Novo Problema"
                 icon="camera"
                 onPress={handlePostSubmitNewReport}
               />
@@ -1522,7 +1522,7 @@ export function MapHomeScreen({
               Registro exclusivo pelo celular
             </Text>
             <Text style={[styles.webNoticeBody, { color: colors.textSecondary }]}>
-              Relatos e fotos de buracos não podem ser enviados a partir de um computador ou
+              Relatos e fotos de problemas na via não podem ser enviados a partir de um computador ou
               notebook. Para registrar com a câmera traseira no local, acesse o Olho na Via pelo
               navegador do seu smartphone.
             </Text>
