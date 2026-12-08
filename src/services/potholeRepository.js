@@ -274,6 +274,262 @@ async function fetchCommentsCountByPotholeIds(potholeIds = []) {
   }
 }
 
+const STORAGE_BUCKET = 'pothole-photos';
+const recoveredOriginalPhotoCache = new Map();
+
+function extractStorageFilename(url) {
+  if (!url || typeof url !== 'string') return null;
+  const clean = url.split('?')[0];
+  const parts = clean.split('/').filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1] : null;
+}
+
+export function isInitialSnapshotVerification(entry, potholeCreatedAtIso) {
+  if (!entry) return false;
+  const hasPhoto = Boolean(
+    entry.thumbUri || entry.fullUri || entry.remoteThumbUrl || entry.thumb_url || entry.full_url
+  );
+  if (!hasPhoto || entry.status !== 'open') return false;
+  const entryTs = Date.parse(entry.createdAtIso || entry.created_at || '');
+  const potholeTs = Date.parse(potholeCreatedAtIso || '');
+  if (!Number.isFinite(entryTs) || !Number.isFinite(potholeTs)) return false;
+  return Math.abs(entryTs - potholeTs) <= 5000;
+}
+
+function resolveOriginalPhotoFromRowAndUpdates(row, updatesList = [], cachedThumb = null) {
+  const snapshotEntry = updatesList.find((u) => isInitialSnapshotVerification(u, row?.created_at));
+  if (snapshotEntry) {
+    return {
+      originalThumbUri:
+        snapshotEntry.thumbUri || snapshotEntry.remoteThumbUrl || snapshotEntry.fullUri || null,
+      originalFullUri:
+        snapshotEntry.fullUri || snapshotEntry.thumbUri || snapshotEntry.remoteThumbUrl || null,
+      originalSnapshotUpdateId: snapshotEntry.id || null,
+    };
+  }
+
+  const rowFullName = extractStorageFilename(row?.full_url);
+  const rowThumbName = extractStorageFilename(row?.thumb_url);
+  const rowMatchesAnyUpdate = updatesList.some((u) => {
+    const uFullName = extractStorageFilename(u?.fullUri);
+    const uThumbName = extractStorageFilename(u?.remoteThumbUrl || u?.thumbUri);
+    return (
+      (rowFullName && uFullName && rowFullName === uFullName) ||
+      (rowThumbName && uThumbName && rowThumbName === uThumbName) ||
+      (row?.full_url && u?.fullUri && row.full_url === u.fullUri) ||
+      (row?.thumb_url &&
+        (u?.remoteThumbUrl === row.thumb_url || u?.thumbUri === row.thumb_url))
+    );
+  });
+
+  if (!rowMatchesAnyUpdate && (row?.thumb_url || row?.full_url)) {
+    return {
+      originalThumbUri: cachedThumb || row.thumb_url || row.full_url || null,
+      originalFullUri: row.full_url || row.thumb_url || null,
+      originalSnapshotUpdateId: null,
+    };
+  }
+
+  const oldestOpenWithDistinctPhoto = [...updatesList]
+    .reverse()
+    .find(
+      (u) =>
+        u?.status === 'open' &&
+        Boolean(u.thumbUri || u.remoteThumbUrl || u.fullUri) &&
+        u.fullUri !== row?.full_url
+    );
+  if (oldestOpenWithDistinctPhoto) {
+    return {
+      originalThumbUri:
+        oldestOpenWithDistinctPhoto.thumbUri ||
+        oldestOpenWithDistinctPhoto.remoteThumbUrl ||
+        oldestOpenWithDistinctPhoto.fullUri ||
+        null,
+      originalFullUri:
+        oldestOpenWithDistinctPhoto.fullUri ||
+        oldestOpenWithDistinctPhoto.thumbUri ||
+        oldestOpenWithDistinctPhoto.remoteThumbUrl ||
+        null,
+      originalSnapshotUpdateId: null,
+    };
+  }
+
+  return {
+    originalThumbUri: null,
+    originalFullUri: null,
+    originalSnapshotUpdateId: null,
+  };
+}
+
+async function archiveOriginalPhotoBeforeOverwrite({
+  potholeId,
+  dbPothole,
+  activeUserId,
+  incomingThumbUrl = null,
+  incomingFullUrl = null,
+}) {
+  if (
+    !isSupabaseConfigured() ||
+    !potholeId ||
+    !dbPothole ||
+    !activeUserId ||
+    (!dbPothole.thumb_url && !dbPothole.full_url)
+  ) {
+    return null;
+  }
+
+  if (
+    (incomingThumbUrl && dbPothole.thumb_url === incomingThumbUrl) ||
+    (incomingFullUrl && dbPothole.full_url === incomingFullUrl)
+  ) {
+    return null;
+  }
+
+  try {
+    const { data: existingUpdates } = await supabase
+      .from('pothole_updates')
+      .select('id, status, thumb_url, full_url, created_at')
+      .eq('pothole_id', potholeId);
+
+    if (Array.isArray(existingUpdates)) {
+      const alreadyArchived = existingUpdates.some(
+        (u) =>
+          (dbPothole.thumb_url && u.thumb_url === dbPothole.thumb_url) ||
+          (dbPothole.full_url && u.full_url === dbPothole.full_url) ||
+          isInitialSnapshotVerification(u, dbPothole.created_at)
+      );
+      if (alreadyArchived) {
+        return null;
+      }
+    }
+
+    const isAnon = Boolean(dbPothole.is_anonymous);
+    const { data: insertedSnapshot, error } = await supabase
+      .from('pothole_updates')
+      .insert({
+        pothole_id: potholeId,
+        user_id: activeUserId,
+        author_nickname: isAnon
+          ? 'Usuário Anônimo'
+          : String(dbPothole.author_nickname || 'Cidadão').trim() || 'Cidadão',
+        is_anonymous: isAnon,
+        status: 'open',
+        note: String(dbPothole.comment || '').trim() || 'Registro inicial do problema na via.',
+        thumb_url: dbPothole.thumb_url || null,
+        full_url: dbPothole.full_url || null,
+        created_at: dbPothole.created_at || new Date().toISOString(),
+      })
+      .select(
+        'id, pothole_id, user_id, author_nickname, is_anonymous, status, note, thumb_url, full_url, created_at'
+      )
+      .single();
+
+    if (error || !insertedSnapshot) {
+      return null;
+    }
+
+    return insertedSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+async function recoverOriginalPhotoForPothole(pothole) {
+  if (!pothole?.id || !pothole?.isCloudReport || !isSupabaseConfigured()) {
+    return null;
+  }
+  if (pothole.originalThumbUri || pothole.originalFullUri) {
+    return {
+      thumbUri: pothole.originalThumbUri || pothole.originalFullUri,
+      fullUri: pothole.originalFullUri || pothole.originalThumbUri,
+    };
+  }
+  if (recoveredOriginalPhotoCache.has(pothole.id)) {
+    return recoveredOriginalPhotoCache.get(pothole.id);
+  }
+
+  const targetTs = Date.parse(pothole.createdAtIso || '');
+  if (!Number.isFinite(targetTs)) {
+    return null;
+  }
+
+  try {
+    const windowStartIso = new Date(targetTs - 60000).toISOString();
+    const windowEndIso = new Date(targetTs + 60000).toISOString();
+    const [{ data: files, error }, { data: nearbyPotholes }] = await Promise.all([
+      supabase.storage
+        .from(STORAGE_BUCKET)
+        .list('originals', { limit: 300, sortBy: { column: 'created_at', order: 'desc' } }),
+      supabase
+        .from('potholes')
+        .select('id, full_url')
+        .gte('created_at', windowStartIso)
+        .lte('created_at', windowEndIso),
+    ]);
+
+    if (error || !Array.isArray(files) || files.length === 0) {
+      return null;
+    }
+
+    const usedNames = new Set();
+    const ownFullName = extractStorageFilename(pothole.fullUri);
+    if (ownFullName) usedNames.add(ownFullName);
+    if (Array.isArray(pothole.verifications)) {
+      for (const v of pothole.verifications) {
+        const name = extractStorageFilename(v?.fullUri || v?.remoteThumbUrl || v?.thumbUri);
+        if (name) usedNames.add(name);
+      }
+    }
+    if (Array.isArray(nearbyPotholes)) {
+      for (const np of nearbyPotholes) {
+        const name = extractStorageFilename(np?.full_url);
+        if (name) usedNames.add(name);
+      }
+    }
+
+    let bestFile = null;
+    let bestDiff = Infinity;
+    const MAX_WINDOW_MS = 30000;
+    for (const f of files) {
+      if (!f?.name || usedNames.has(f.name) || !f.created_at) continue;
+      const fTs = Date.parse(f.created_at);
+      if (!Number.isFinite(fTs)) continue;
+      const diff = Math.abs(fTs - targetTs);
+      if (diff <= MAX_WINDOW_MS && diff < bestDiff) {
+        bestDiff = diff;
+        bestFile = f;
+      }
+    }
+
+    if (!bestFile) {
+      recoveredOriginalPhotoCache.set(pothole.id, null);
+      return null;
+    }
+
+    const { data: thumbPub } = supabase.storage
+      .from(STORAGE_BUCKET)
+      .getPublicUrl(`thumbs/${bestFile.name}`);
+    const { data: fullPub } = supabase.storage
+      .from(STORAGE_BUCKET)
+      .getPublicUrl(`originals/${bestFile.name}`);
+
+    if (!thumbPub?.publicUrl && !fullPub?.publicUrl) {
+      recoveredOriginalPhotoCache.set(pothole.id, null);
+      return null;
+    }
+
+    const cachedThumb = await cacheRemoteThumbnail(thumbPub?.publicUrl || fullPub?.publicUrl);
+    const result = {
+      thumbUri: cachedThumb || thumbPub?.publicUrl || fullPub?.publicUrl,
+      fullUri: fullPub?.publicUrl || thumbPub?.publicUrl,
+    };
+    recoveredOriginalPhotoCache.set(pothole.id, result);
+    return result;
+  } catch {
+    return null;
+  }
+}
+
 async function mapCloudPotholeRow(
   row,
   updates = [],
@@ -293,6 +549,7 @@ async function mapCloudPotholeRow(
 
   const updatesList = Array.isArray(updates) ? updates : [];
   const resolvedCommentsCount = Number(commentsCount) || 0;
+  const originalPhoto = resolveOriginalPhotoFromRowAndUpdates(row, updatesList, cachedThumb);
 
   return {
     id: row.id,
@@ -309,6 +566,9 @@ async function mapCloudPotholeRow(
     thumbUri: cachedThumb,
     remoteThumbUrl: row.thumb_url || null,
     fullUri: row.full_url || null,
+    originalThumbUri: originalPhoto.originalThumbUri,
+    originalFullUri: originalPhoto.originalFullUri,
+    originalSnapshotUpdateId: originalPhoto.originalSnapshotUpdateId,
     createdAt: formatDateTimePtBr(row.created_at),
     createdAtIso: row.created_at,
     confirmations: Number(row.confirmations) || 1,
@@ -428,6 +688,8 @@ export const LocalAsyncStoragePotholeAdapter = {
       authorUserId: authorUserId || null,
       thumbUri,
       fullUri,
+      originalThumbUri: thumbUri,
+      originalFullUri: fullUri,
       createdAt: formatDateTimePtBr(now),
       createdAtIso: now.toISOString(),
       confirmations: 1,
@@ -487,6 +749,8 @@ export const LocalAsyncStoragePotholeAdapter = {
       authorUserId: authorUserId || null,
       thumbUri,
       fullUri,
+      originalThumbUri: thumbUri,
+      originalFullUri: fullUri,
       createdAt: formatDateTimePtBr(now),
       createdAtIso: now.toISOString(),
     };
@@ -508,6 +772,8 @@ export const LocalAsyncStoragePotholeAdapter = {
         statusLabel: nextStatusLabel,
         thumbUri,
         fullUri,
+        originalThumbUri: target.originalThumbUri || target.thumbUri || null,
+        originalFullUri: target.originalFullUri || target.fullUri || null,
         confirmations: (target.confirmations || 1) + 1,
         verifications: [verificationEntry, ...existingVerifications],
       };
@@ -533,6 +799,10 @@ export const LocalAsyncStoragePotholeAdapter = {
         statusLabel: nextStatusLabel,
         thumbUri,
         fullUri,
+        originalThumbUri:
+          prevOverride.originalThumbUri || baseSeed.originalThumbUri || baseSeed.thumbUri || null,
+        originalFullUri:
+          prevOverride.originalFullUri || baseSeed.originalFullUri || baseSeed.fullUri || null,
         confirmations: prevConfirmations + 1,
         verifications: [verificationEntry, ...existingVerifications],
       };
@@ -902,7 +1172,9 @@ export const SupabasePotholeAdapter = {
 
     const { data: dbPothole } = await supabase
       .from('potholes')
-      .select('id, user_id, status, street_address')
+      .select(
+        'id, user_id, author_nickname, is_anonymous, comment, status, street_address, thumb_url, full_url, created_at'
+      )
       .eq('id', potholeId)
       .maybeSingle();
 
@@ -958,6 +1230,20 @@ export const SupabasePotholeAdapter = {
 
     const persistedPotholeStatus = isOtherUserSuggestingFix ? 'open' : nextStatus;
 
+    let archivedSnapshotEntry = null;
+    if (!isOtherUserSuggestingFix && dbPothole) {
+      const archivedRow = await archiveOriginalPhotoBeforeOverwrite({
+        potholeId,
+        dbPothole,
+        activeUserId,
+        incomingThumbUrl: uploaded.thumbUri,
+        incomingFullUrl: uploaded.fullUri,
+      });
+      if (archivedRow) {
+        archivedSnapshotEntry = await mapCloudVerificationRow(archivedRow);
+      }
+    }
+
     const nextConfirmations = (currentPothole?.confirmations || 1) + 1;
     const potholeUpdateFields = isOtherUserSuggestingFix
       ? {
@@ -995,6 +1281,9 @@ export const SupabasePotholeAdapter = {
     const previousVerifications = Array.isArray(currentPothole?.verifications)
       ? currentPothole.verifications
       : [];
+    const nextVerifications = archivedSnapshotEntry
+      ? [mappedEntry, ...previousVerifications, archivedSnapshotEntry]
+      : [mappedEntry, ...previousVerifications];
 
     await recordDiagnosticEvent('VERIFICACAO', 'Verificação publicada no Supabase', {
       nextStatus,
@@ -1033,7 +1322,7 @@ export const SupabasePotholeAdapter = {
 
     return mapCloudPotholeRow(
       updatedRow,
-      [mappedEntry, ...previousVerifications],
+      nextVerifications,
       uploaded.cachedThumbUri,
       pendingSummary,
       Number(currentPothole?.commentsCount) || 0
@@ -1217,6 +1506,7 @@ export function createPotholeRepository(adapter) {
     addVerification: (potholeId, payload) => adapter.addVerification(potholeId, payload),
     addPotholeUpdate: (potholeId, payload) => adapter.addVerification(potholeId, payload),
     updatePotholeStatus: (potholeId, payload) => adapter.addVerification(potholeId, payload),
+    recoverOriginalPhoto: (pothole) => recoverOriginalPhotoForPothole(pothole),
     listComments: (potholeId, options) => adapter.listComments(potholeId, options),
     addComment: (potholeId, payload) => adapter.addComment(potholeId, payload),
     deleteComment: (commentId, options) => adapter.deleteComment(commentId, options),

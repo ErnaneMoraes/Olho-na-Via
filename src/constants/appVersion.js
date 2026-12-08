@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.2';
-export const APP_BUILD_TAG = '2026.12.08-split-circle-mixed-clusters';
+export const APP_VERSION = '1.9.3';
+export const APP_BUILD_TAG = '2026.12.08-original-photo-in-verification-history';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.3',
+    date: '08/12/2026',
+    title: 'Foto Original Preservada no Histórico de Verificações',
+    highlights: [
+      'A seção "Histórico de Verificações" agora exibe sempre o item "Registro inicial" com a miniatura clicável da foto original do problema na via, preservada antes de qualquer sobrescrita por novas verificações ou aprovações de reparo.',
+      'A imagem principal no topo dos detalhes continua exibindo a foto mais recente ou de resolução, enquanto o histórico mantém o antes e o depois clicáveis em tela cheia.',
+    ],
+  },
   {
     version: '1.9.2',
     date: '08/12/2026',
