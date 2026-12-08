@@ -722,7 +722,10 @@ drop policy if exists "Autor ou admin pode excluir comentário" on public.pothol
 create policy "Autor ou admin pode excluir comentário"
   on public.pothole_comments for delete
   to authenticated
-  using (auth.uid() = user_id or public.is_app_admin());
+  using (
+    auth.uid() = user_id
+    or exists (select 1 from public.app_admins where user_id = auth.uid())
+  );
 
 create or replace function public.notify_pothole_owner_on_comment()
 returns trigger
