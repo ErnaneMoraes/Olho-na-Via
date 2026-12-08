@@ -131,8 +131,8 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
     .olho-cluster-pin {
       width: 36px;
       height: 36px;
-      border-radius: 50%;
-      border: 2.5px solid #FFFFFF;
+      border-radius: 9999px;
+      border: 2px solid #FFFFFF;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -141,6 +141,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       font-weight: 800;
       line-height: 1;
       box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
+      overflow: hidden;
       cursor: pointer;
       user-select: none;
     }
@@ -148,6 +149,40 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       width: 40px;
       height: 40px;
       font-size: 14px;
+    }
+    .olho-cluster-pin-split {
+      padding: 0;
+      overflow: hidden;
+    }
+    .olho-cluster-half {
+      flex: 1;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.3px;
+    }
+    .olho-cluster-half-compact {
+      font-size: 10px;
+      letter-spacing: -0.5px;
+    }
+    .olho-cluster-half-open {
+      background: #DC2626;
+      padding-left: 1px;
+    }
+    .olho-cluster-half-fixed {
+      background: #16A34A;
+      padding-right: 1px;
+    }
+    .olho-cluster-divider {
+      width: 1.5px;
+      height: 100%;
+      background: #FFFFFF;
+      flex-shrink: 0;
     }
     .olho-comment-badge {
       position: absolute;
@@ -293,27 +328,37 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       }
 
       function createClusterHtml(cluster) {
-        var color = COLOR_OPEN;
-        var hasOpen = false;
-        var hasPending = false;
+        var openCount = 0;
+        var resolvedCount = 0;
         for (var i = 0; i < cluster.items.length; i++) {
           var item = cluster.items[i];
-          if (item.status !== 'fixed') {
-            if (Number(item.pendingReviewCount || 0) > 0) {
-              hasPending = true;
-            } else {
-              hasOpen = true;
-            }
+          if (item.status === 'fixed') {
+            resolvedCount += 1;
+          } else {
+            openCount += 1;
           }
-        }
-        if (!hasOpen && !hasPending) {
-          color = COLOR_FIXED;
-        } else if (!hasOpen && hasPending) {
-          color = COLOR_PENDING;
         }
         var count = cluster.items.length;
         var sizeCls = count >= 10 ? 'olho-cluster-pin olho-cluster-pin-lg' : 'olho-cluster-pin';
-        return '<div class="' + sizeCls + '" style="background:' + color + ';">' + count + '</div>';
+
+        if (openCount > 0 && resolvedCount === 0) {
+          return '<div class="' + sizeCls + '" style="background:' + COLOR_OPEN + ';">' + openCount + '</div>';
+        }
+
+        if (resolvedCount > 0 && openCount === 0) {
+          return '<div class="' + sizeCls + '" style="background:' + COLOR_FIXED + ';">' + resolvedCount + '</div>';
+        }
+
+        var halfCls = (openCount >= 10 || resolvedCount >= 10)
+          ? 'olho-cluster-half olho-cluster-half-compact'
+          : 'olho-cluster-half';
+        return (
+          '<div class="' + sizeCls + ' olho-cluster-pin-split">' +
+            '<div class="' + halfCls + ' olho-cluster-half-open">' + openCount + '</div>' +
+            '<div class="olho-cluster-divider"></div>' +
+            '<div class="' + halfCls + ' olho-cluster-half-fixed">' + resolvedCount + '</div>' +
+          '</div>'
+        );
       }
 
       function computeDisplayEntries(markersList, zoom) {
