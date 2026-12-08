@@ -6,6 +6,7 @@ import {
   Animated,
   Image,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Modal,
   PanResponder,
   Platform,
@@ -15,6 +16,7 @@ import {
   Switch,
   Text,
   TextInput,
+  UIManager,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -47,6 +49,14 @@ import {
   recordUniquePotholeView,
 } from '../services/potholeRepository';
 import { formatDateTimePtBr } from '../services/potholeSeedService';
+
+if (
+  Platform.OS === 'android' &&
+  !global?.nativeFabricUIManager &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 function notifyUser(title, message) {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
@@ -158,6 +168,7 @@ export function PotholeDetailModal({
   const [pendingReviews, setPendingReviews] = useState([]);
   const [hasLoadedPendingReviews, setHasLoadedPendingReviews] = useState(false);
   const [displayViewCount, setDisplayViewCount] = useState(Number(pothole?.viewCount ?? 0));
+  const [isUpdateCardExpanded, setIsUpdateCardExpanded] = useState(false);
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminIdentities, setAdminIdentities] = useState({});
   const [anonToastMsg, setAnonToastMsg] = useState('');
@@ -190,10 +201,19 @@ export function PotholeDetailModal({
   }, [savingVerification, adminBusy, submittingAuthorReview]);
 
   useEffect(() => {
+    setIsUpdateCardExpanded(false);
+  }, [pothole?.id, visible]);
+
+  useEffect(() => {
     setAuthorReviewFeedback('');
     setAuthorReviewError('');
     setDisplayViewCount(Number(pothole?.viewCount ?? 0));
   }, [pothole?.id, pothole?.viewCount, visible]);
+
+  const handleToggleUpdateCard = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setIsUpdateCardExpanded((prev) => !prev);
+  };
 
   useEffect(() => {
     if (!visible) {
@@ -1515,57 +1535,103 @@ export function PotholeDetailModal({
               ) : effectiveIsAdmin ? null : (
                 <View
                   style={[
-                    styles.sectionCard,
+                    styles.updateAccordionCard,
                     cardShadow,
                     {
                       backgroundColor: colors.card,
-                      borderColor: colors.border,
+                      borderColor: isUpdateCardExpanded ? colors.primary : colors.border,
                       borderWidth,
                       borderRadius: radiusCard,
                     },
                   ]}
                 >
-                  <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                    Atualizar Situação da Via
-                  </Text>
-                  <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                    Passou por este local agora? Tire uma foto rápida para confirmar se o problema
-                    na via continua em aberto ou já foi resolvido.
-                  </Text>
-
-                  <View style={styles.actionRow}>
-                    <DangerButton
-                      compact
-                      label="Continua em Aberto"
-                      icon="triangle-exclamation"
-                      onPress={() => onStartVerification(pothole, 'open')}
-                      style={styles.flexOne}
-                    />
-                    <SaveButton
-                      compact
-                      label="Já foi Resolvido"
-                      icon="circle-check"
-                      onPress={() => onStartVerification(pothole, 'fixed')}
-                      style={styles.flexOne}
-                    />
-                  </View>
-
-                  <View
-                    style={[
-                      styles.updateScopeHintBox,
-                      {
-                        backgroundColor: colors.surfaceMuted,
-                        borderColor: colors.border,
-                        borderRadius: radiusInput,
-                      },
+                  <Pressable
+                    onPress={handleToggleUpdateCard}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: isUpdateCardExpanded }}
+                    accessibilityLabel="Atualizar Situação da Via"
+                    style={({ pressed, hovered }) => [
+                      styles.updateAccordionHeader,
+                      Platform.OS === 'web' ? styles.webPointer : null,
+                      isWeb && hovered ? { backgroundColor: colors.surfaceMuted } : null,
+                      pressed ? { opacity: 0.85 } : null,
                     ]}
                   >
-                    <FontAwesome6 name="circle-info" size={12} color={colors.textMuted} />
-                    <Text style={[styles.updateScopeHintText, { color: colors.textSecondary }]}>
-                      Use esta opção apenas para atualizar este mesmo problema na via. Para outro
-                      local, toque em + na tela do mapa.
-                    </Text>
-                  </View>
+                    <View
+                      style={[
+                        styles.updateAccordionIcon,
+                        { backgroundColor: colors.accentSoft },
+                      ]}
+                    >
+                      <FontAwesome6 name="camera" size={14} color={colors.primary} />
+                    </View>
+                    <View style={styles.updateAccordionTitleWrap}>
+                      <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                        Atualizar Situação da Via
+                      </Text>
+                      <Text
+                        numberOfLines={2}
+                        style={[styles.updateAccordionSubtitle, { color: colors.textSecondary }]}
+                      >
+                        Toque para confirmar se o problema continua ou foi resolvido
+                      </Text>
+                    </View>
+                    <FontAwesome6
+                      name={isUpdateCardExpanded ? 'chevron-up' : 'chevron-down'}
+                      size={14}
+                      color={colors.textSecondary}
+                    />
+                  </Pressable>
+
+                  {isUpdateCardExpanded ? (
+                    <View
+                      style={[
+                        styles.updateAccordionBody,
+                        { borderTopColor: colors.dividerColor },
+                      ]}
+                    >
+                      <Text style={[styles.helperText, { color: colors.textSecondary }]}>
+                        Passou por este local agora? Tire uma foto rápida para confirmar se o
+                        problema na via continua em aberto ou já foi resolvido.
+                      </Text>
+
+                      <View style={styles.actionRow}>
+                        <DangerButton
+                          compact
+                          label="Continua em Aberto"
+                          icon="triangle-exclamation"
+                          onPress={() => onStartVerification(pothole, 'open')}
+                          style={styles.flexOne}
+                        />
+                        <SaveButton
+                          compact
+                          label="Já foi Resolvido"
+                          icon="circle-check"
+                          onPress={() => onStartVerification(pothole, 'fixed')}
+                          style={styles.flexOne}
+                        />
+                      </View>
+
+                      <View
+                        style={[
+                          styles.updateScopeHintBox,
+                          {
+                            backgroundColor: colors.surfaceMuted,
+                            borderColor: colors.border,
+                            borderRadius: radiusInput,
+                          },
+                        ]}
+                      >
+                        <FontAwesome6 name="circle-info" size={12} color={colors.textMuted} />
+                        <Text
+                          style={[styles.updateScopeHintText, { color: colors.textSecondary }]}
+                        >
+                          Use esta opção apenas para atualizar este mesmo problema na via. Para
+                          outro local, toque em + na tela do mapa.
+                        </Text>
+                      </View>
+                    </View>
+                  ) : null}
                 </View>
               )}
 
@@ -2452,6 +2518,42 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     lineHeight: 17,
+  },
+  updateAccordionCard: {
+    overflow: 'hidden',
+  },
+  webPointer: Platform.select({
+    web: { cursor: 'pointer' },
+    default: {},
+  }),
+  updateAccordionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    minHeight: 48,
+  },
+  updateAccordionIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  updateAccordionTitleWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  updateAccordionSubtitle: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  updateAccordionBody: {
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    paddingTop: 12,
+    gap: 10,
+    borderTopWidth: 1,
   },
 });
 

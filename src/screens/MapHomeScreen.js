@@ -658,6 +658,7 @@ export function MapHomeScreen({
   }, [pendingAnonymousTarget, onSetAnonymousMode, onToggleAnonymousMode]);
 
   const anonConfirmCopy = getAnonymousModeConfirmationCopy(Boolean(pendingAnonymousTarget));
+  const compactTopControls = windowWidth < 460 || (isDesktopWeb && windowWidth < 960);
 
   const renderTopBarCard = () => (
     <View
@@ -670,71 +671,189 @@ export function MapHomeScreen({
           borderColor: colors.border,
           borderWidth,
           borderRadius: radiusCard,
+          gap: compactTopControls ? 6 : 10,
         },
       ]}
     >
-      <Pressable
-        onPress={session?.isDemo ? undefined : handleRequestToggleAnonymous}
-        disabled={Boolean(session?.isDemo)}
-        accessibilityRole={session?.isDemo ? undefined : 'button'}
-        accessibilityLabel={
-          session?.isDemo
-            ? 'Modo Demonstração'
-            : isAnonymousActive
-              ? 'Alternar para Modo Identificado'
-              : 'Alternar para Modo Anônimo'
-        }
-        android_ripple={session?.isDemo ? undefined : { color: colors.accentSoft }}
-        style={({ pressed, hovered }) => [
-          styles.identityPill,
-          Platform.OS === 'web' && !session?.isDemo ? styles.webPointer : null,
-          {
-            backgroundColor: session?.isDemo
-              ? colors.surfaceMuted
-              : isAnonymousActive
-                ? colors.surfaceMuted
-                : colors.accentSoft,
-            borderRadius: radiusButton,
-            opacity: pressed ? 0.85 : hovered && !session?.isDemo ? 0.92 : 1,
-          },
-        ]}
-      >
-        <FontAwesome6
-          name={
-            session?.isDemo ? 'eye' : isAnonymousActive ? 'user-secret' : 'user-check'
-          }
-          size={14}
-          color={
+      <View style={styles.topBarLeft}>
+        <Pressable
+          onPress={
             session?.isDemo
-              ? colors.textSecondary
-              : isAnonymousActive
-                ? colors.textSecondary
-                : colors.primary
+              ? undefined
+              : () => {
+                  setRadiusMenuOpen(false);
+                  handleRequestToggleAnonymous();
+                }
           }
-        />
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.identityText,
+          disabled={Boolean(session?.isDemo)}
+          accessibilityRole={session?.isDemo ? undefined : 'button'}
+          accessibilityLabel={
+            session?.isDemo
+              ? 'Modo Demonstração'
+              : isAnonymousActive
+                ? 'Alternar para Modo Identificado'
+                : 'Alternar para Modo Anônimo'
+          }
+          android_ripple={session?.isDemo ? undefined : { color: colors.accentSoft }}
+          style={({ pressed, hovered }) => [
+            styles.identityPill,
+            Platform.OS === 'web' && !session?.isDemo ? styles.webPointer : null,
             {
-              color: session?.isDemo
-                ? colors.text
+              maxWidth: isDesktopWeb ? 148 : 118,
+              backgroundColor: session?.isDemo
+                ? colors.surfaceMuted
                 : isAnonymousActive
-                  ? colors.text
-                  : colors.primary,
+                  ? colors.surfaceMuted
+                  : colors.accentSoft,
+              borderRadius: radiusButton,
+              opacity: pressed ? 0.85 : hovered && !session?.isDemo ? 0.92 : 1,
             },
           ]}
         >
-          {activeAuthorLabel}
-        </Text>
-        {session?.isDemo ? (
-          <View style={[styles.demoBadge, { backgroundColor: colors.warningSoft }]}>
-            <Text style={[styles.demoBadgeText, { color: colors.warningText }]}>DEMO</Text>
+          <FontAwesome6
+            name={
+              session?.isDemo ? 'eye' : isAnonymousActive ? 'user-secret' : 'user-check'
+            }
+            size={13}
+            color={
+              session?.isDemo
+                ? colors.textSecondary
+                : isAnonymousActive
+                  ? colors.textSecondary
+                  : colors.primary
+            }
+          />
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            style={[
+              styles.identityText,
+              {
+                fontSize: compactTopControls ? 13 : 14,
+                color: session?.isDemo
+                  ? colors.text
+                  : isAnonymousActive
+                    ? colors.text
+                    : colors.primary,
+              },
+            ]}
+          >
+            {session?.isDemo ? 'Demonstração' : activeAuthorLabel}
+          </Text>
+        </Pressable>
+
+        {gpsStatus === 'granted' ? (
+          <View style={styles.radiusControlWrap}>
+            <Pressable
+              onPress={() => setRadiusMenuOpen((open) => !open)}
+              accessibilityRole="button"
+              accessibilityLabel="Selecionar raio de busca no mapa"
+              style={({ pressed, hovered }) => [
+                styles.radiusTriggerPill,
+                Platform.OS === 'web' ? styles.webPointer : null,
+                {
+                  backgroundColor: radiusMenuOpen ? colors.accentSoft : colors.surfaceMuted,
+                  borderColor: radiusMenuOpen ? colors.primary : colors.border,
+                  borderWidth: 1,
+                  borderRadius: radiusButton,
+                  opacity: pressed ? 0.86 : hovered ? 0.94 : 1,
+                },
+              ]}
+            >
+              <FontAwesome6 name="bullseye" size={11} color={colors.primary} />
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.radiusTriggerText,
+                  { color: colors.text, fontVariant: typography.fontVariant },
+                ]}
+              >
+                {radiusKm} km
+              </Text>
+              <FontAwesome6
+                name={radiusMenuOpen ? 'chevron-up' : 'chevron-down'}
+                size={10}
+                color={colors.textSecondary}
+              />
+            </Pressable>
+
+            {radiusMenuOpen ? (
+              <View
+                style={[
+                  styles.radiusDropdownMenu,
+                  cardShadow,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                    borderWidth,
+                    borderRadius: radiusCard,
+                  },
+                ]}
+              >
+                {RADIUS_OPTIONS.map((optionKm, idx) => {
+                  const isSelected = radiusKm === optionKm;
+                  return (
+                    <Pressable
+                      key={optionKm}
+                      onPress={() => handleSelectRadius(optionKm)}
+                      style={({ pressed, hovered }) => [
+                        styles.radiusOptionRow,
+                        Platform.OS === 'web' ? styles.webPointer : null,
+                        idx > 0
+                          ? { borderTopWidth: 1, borderTopColor: colors.dividerColor }
+                          : null,
+                        isSelected
+                          ? { backgroundColor: colors.accentSoft }
+                          : hovered
+                            ? { backgroundColor: colors.surfaceMuted }
+                            : null,
+                        pressed ? { opacity: 0.82 } : null,
+                      ]}
+                    >
+                      <View style={styles.radiusOptionLeft}>
+                        <Text
+                          style={[
+                            styles.radiusOptionText,
+                            {
+                              color: isSelected ? colors.primary : colors.text,
+                              fontWeight: isSelected ? '700' : '600',
+                              fontVariant: typography.fontVariant,
+                            },
+                          ]}
+                        >
+                          {optionKm} km
+                        </Text>
+                        {optionKm === DEFAULT_RADIUS_KM ? (
+                          <View
+                            style={[
+                              styles.radiusDefaultTag,
+                              { backgroundColor: colors.surfaceMuted },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.radiusDefaultTagText,
+                                { color: colors.textSecondary },
+                              ]}
+                            >
+                              Padrão
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      {isSelected ? (
+                        <FontAwesome6 name="check" size={12} color={colors.primary} />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
           </View>
         ) : null}
-      </Pressable>
+      </View>
 
-      <View style={styles.topActions}>
+      <View style={[styles.topActions, { gap: compactTopControls ? 5 : 8 }]}>
         {gpsStatus === 'granted' ? (
           <Pressable
             onPress={handleManualRefresh}
@@ -742,6 +861,7 @@ export function MapHomeScreen({
             accessibilityLabel="Atualizar mapa"
             style={({ pressed, hovered }) => [
               styles.iconActionBtn,
+              compactTopControls ? styles.iconActionBtnCompact : null,
               Platform.OS === 'web' ? styles.webPointer : null,
               {
                 backgroundColor: colors.surfaceMuted,
@@ -753,7 +873,7 @@ export function MapHomeScreen({
             {isRefreshing ? (
               <ActivityIndicator size="small" color={colors.primary} />
             ) : (
-              <FontAwesome6 name="rotate" size={15} color={colors.primary} />
+              <FontAwesome6 name="rotate" size={14} color={colors.primary} />
             )}
           </Pressable>
         ) : null}
@@ -761,12 +881,14 @@ export function MapHomeScreen({
         {session && !session.isDemo ? (
           <Pressable
             onPress={() => {
+              setRadiusMenuOpen(false);
               refreshNotifications();
               setNotificationsVisible(true);
             }}
             accessibilityLabel="Abrir Notificações"
             style={({ pressed, hovered }) => [
               styles.iconActionBtn,
+              compactTopControls ? styles.iconActionBtnCompact : null,
               Platform.OS === 'web' ? styles.webPointer : null,
               {
                 backgroundColor:
@@ -778,7 +900,7 @@ export function MapHomeScreen({
           >
             <FontAwesome6
               name="bell"
-              size={15}
+              size={14}
               color={unreadNotifications.length > 0 ? colors.primary : colors.text}
             />
             {unreadNotifications.length > 0 ? (
@@ -792,10 +914,14 @@ export function MapHomeScreen({
         ) : null}
 
         <Pressable
-          onPress={() => setSettingsVisible(true)}
+          onPress={() => {
+            setRadiusMenuOpen(false);
+            setSettingsVisible(true);
+          }}
           accessibilityLabel="Abrir Configurações"
           style={({ pressed, hovered }) => [
             styles.iconActionBtn,
+            compactTopControls ? styles.iconActionBtnCompact : null,
             Platform.OS === 'web' ? styles.webPointer : null,
             {
               backgroundColor: colors.surfaceMuted,
@@ -804,14 +930,18 @@ export function MapHomeScreen({
             },
           ]}
         >
-          <FontAwesome6 name="gear" size={16} color={colors.text} />
+          <FontAwesome6 name="gear" size={15} color={colors.text} />
         </Pressable>
 
         <Pressable
-          onPress={() => setLogoutModalVisible(true)}
+          onPress={() => {
+            setRadiusMenuOpen(false);
+            setLogoutModalVisible(true);
+          }}
           accessibilityLabel="Sair da conta"
           style={({ pressed, hovered }) => [
             styles.iconActionBtn,
+            compactTopControls ? styles.iconActionBtnCompact : null,
             Platform.OS === 'web' ? styles.webPointer : null,
             {
               backgroundColor: colors.dangerSoft,
@@ -820,7 +950,7 @@ export function MapHomeScreen({
             },
           ]}
         >
-          <FontAwesome6 name="right-from-bracket" size={16} color={colors.danger} />
+          <FontAwesome6 name="right-from-bracket" size={15} color={colors.danger} />
         </Pressable>
       </View>
     </View>
@@ -837,174 +967,64 @@ export function MapHomeScreen({
       <View
         style={[
           !isDesktopWeb ? SharedStyles.contentContainer : styles.desktopCardFullWidth,
-          styles.filtersSection,
+          styles.filterRow,
         ]}
       >
-        <View style={styles.filterRow}>
-          {filterOptions.map((opt) => {
-            const active = statusFilter === opt.id;
-            const activeBg =
-              opt.id === 'open'
-                ? colors.danger
-                : opt.id === 'fixed'
-                  ? colors.success
-                  : colors.primary;
-            const inactiveIconColor =
-              opt.id === 'open'
-                ? colors.danger
-                : opt.id === 'fixed'
-                  ? colors.success
-                  : colors.primary;
+        {filterOptions.map((opt) => {
+          const active = statusFilter === opt.id;
+          const activeBg =
+            opt.id === 'open'
+              ? colors.danger
+              : opt.id === 'fixed'
+                ? colors.success
+                : colors.primary;
+          const inactiveIconColor =
+            opt.id === 'open'
+              ? colors.danger
+              : opt.id === 'fixed'
+                ? colors.success
+                : colors.primary;
 
-            return (
-              <Pressable
-                key={opt.id}
-                onPress={() => {
-                  setRadiusMenuOpen(false);
-                  setStatusFilter(opt.id);
-                }}
-                style={({ pressed, hovered }) => [
-                  styles.filterPill,
-                  Platform.OS === 'web' ? styles.webPointer : null,
-                  cardShadow,
-                  {
-                    backgroundColor: active ? activeBg : colors.card,
-                    borderColor: active ? activeBg : colors.border,
-                    borderWidth,
-                    borderRadius: radiusButton,
-                    opacity: pressed ? 0.86 : hovered ? 0.94 : 1,
-                  },
-                ]}
-              >
-                <FontAwesome6
-                  name={opt.icon}
-                  size={12}
-                  color={active ? '#FFFFFF' : inactiveIconColor}
-                />
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.filterPillText,
-                    {
-                      color: active ? '#FFFFFF' : colors.text,
-                      fontVariant: typography.fontVariant,
-                    },
-                  ]}
-                >
-                  {opt.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <View style={styles.radiusControlWrap}>
-          <Pressable
-            onPress={() => setRadiusMenuOpen((open) => !open)}
-            accessibilityRole="button"
-            accessibilityLabel="Selecionar raio de busca no mapa"
-            style={({ pressed, hovered }) => [
-              styles.radiusTriggerPill,
-              Platform.OS === 'web' ? styles.webPointer : null,
-              cardShadow,
-              {
-                backgroundColor: radiusMenuOpen ? colors.accentSoft : colors.card,
-                borderColor: radiusMenuOpen ? colors.primary : colors.border,
-                borderWidth,
-                borderRadius: radiusButton,
-                opacity: pressed ? 0.86 : hovered ? 0.94 : 1,
-              },
-            ]}
-          >
-            <FontAwesome6 name="bullseye" size={12} color={colors.primary} />
-            <Text
-              style={[
-                styles.radiusTriggerText,
-                { color: colors.text, fontVariant: typography.fontVariant },
-              ]}
-            >
-              Raio: {radiusKm} km
-            </Text>
-            <FontAwesome6
-              name={radiusMenuOpen ? 'chevron-up' : 'chevron-down'}
-              size={11}
-              color={colors.textSecondary}
-            />
-          </Pressable>
-
-          {radiusMenuOpen ? (
-            <View
-              style={[
-                styles.radiusDropdownMenu,
+          return (
+            <Pressable
+              key={opt.id}
+              onPress={() => {
+                setRadiusMenuOpen(false);
+                setStatusFilter(opt.id);
+              }}
+              style={({ pressed, hovered }) => [
+                styles.filterPill,
+                Platform.OS === 'web' ? styles.webPointer : null,
                 cardShadow,
                 {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
+                  backgroundColor: active ? activeBg : colors.card,
+                  borderColor: active ? activeBg : colors.border,
                   borderWidth,
-                  borderRadius: radiusCard,
+                  borderRadius: radiusButton,
+                  opacity: pressed ? 0.86 : hovered ? 0.94 : 1,
                 },
               ]}
             >
-              {RADIUS_OPTIONS.map((optionKm, idx) => {
-                const isSelected = radiusKm === optionKm;
-                return (
-                  <Pressable
-                    key={optionKm}
-                    onPress={() => handleSelectRadius(optionKm)}
-                    style={({ pressed, hovered }) => [
-                      styles.radiusOptionRow,
-                      Platform.OS === 'web' ? styles.webPointer : null,
-                      idx > 0
-                        ? { borderTopWidth: 1, borderTopColor: colors.dividerColor }
-                        : null,
-                      isSelected
-                        ? { backgroundColor: colors.accentSoft }
-                        : hovered
-                          ? { backgroundColor: colors.surfaceMuted }
-                          : null,
-                      pressed ? { opacity: 0.82 } : null,
-                    ]}
-                  >
-                    <View style={styles.radiusOptionLeft}>
-                      <Text
-                        style={[
-                          styles.radiusOptionText,
-                          {
-                            color: isSelected ? colors.primary : colors.text,
-                            fontWeight: isSelected ? '700' : '600',
-                            fontVariant: typography.fontVariant,
-                          },
-                        ]}
-                      >
-                        {optionKm} km
-                      </Text>
-                      {optionKm === DEFAULT_RADIUS_KM ? (
-                        <View
-                          style={[
-                            styles.radiusDefaultTag,
-                            { backgroundColor: colors.surfaceMuted },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.radiusDefaultTagText,
-                              { color: colors.textSecondary },
-                            ]}
-                          >
-                            Padrão
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    {isSelected ? (
-                      <FontAwesome6 name="check" size={12} color={colors.primary} />
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
-        </View>
+              <FontAwesome6
+                name={opt.icon}
+                size={12}
+                color={active ? '#FFFFFF' : inactiveIconColor}
+              />
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.filterPillText,
+                  {
+                    color: active ? '#FFFFFF' : colors.text,
+                    fontVariant: typography.fontVariant,
+                  },
+                ]}
+              >
+                {opt.label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
     );
   };
@@ -1016,6 +1036,7 @@ export function MapHomeScreen({
         isDesktopWeb ? styles.desktopHudWrapper : styles.topBarWrapper,
         {
           top: isDesktopWeb ? 16 : topSafeOffset,
+          zIndex: radiusMenuOpen ? 30 : 20,
         },
       ]}
     >
@@ -1035,7 +1056,7 @@ export function MapHomeScreen({
           styles.filterBarWrapper,
           {
             top: topSafeOffset + 64,
-            zIndex: radiusMenuOpen ? 30 : 18,
+            zIndex: 18,
           },
         ]}
       >
@@ -1055,7 +1076,9 @@ export function MapHomeScreen({
         },
       ]}
     >
-      {renderTopBarCard()}
+      <View pointerEvents="box-none" style={styles.desktopTopBarLayer}>
+        {renderTopBarCard()}
+      </View>
       {renderFilterRowContent()}
     </View>
   );
@@ -1686,24 +1709,34 @@ const styles = StyleSheet.create({
     web: { cursor: 'pointer' },
     default: {},
   }),
+  desktopTopBarLayer: {
+    zIndex: 25,
+  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 10,
     paddingVertical: 8,
-    gap: 10,
+    overflow: 'visible',
   },
-  identityPill: {
+  topBarLeft: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 8,
+    gap: 6,
+    minWidth: 0,
+  },
+  identityPill: {
+    flexShrink: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 6,
   },
   identityText: {
-    fontSize: 14,
     fontWeight: '600',
     flexShrink: 1,
   },
@@ -1719,13 +1752,17 @@ const styles = StyleSheet.create({
   topActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    flexShrink: 0,
   },
   iconActionBtn: {
     width: 38,
     height: 38,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  iconActionBtnCompact: {
+    width: 33,
+    height: 33,
   },
   notifBadge: {
     position: 'absolute',
@@ -1841,15 +1878,15 @@ const styles = StyleSheet.create({
   },
   radiusControlWrap: {
     position: 'relative',
-    alignSelf: 'flex-start',
+    flexShrink: 0,
     zIndex: 35,
   },
   radiusTriggerPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 9,
     paddingVertical: 7,
-    gap: 6,
+    gap: 5,
   },
   radiusTriggerText: {
     fontSize: 12,
@@ -1859,10 +1896,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 40,
     left: 0,
-    minWidth: 184,
+    minWidth: 180,
     overflow: 'hidden',
-    zIndex: 40,
-    elevation: 8,
+    zIndex: 45,
+    elevation: 10,
   },
   radiusOptionRow: {
     flexDirection: 'row',

@@ -1,15 +1,15 @@
 export const APP_NAME = 'Olho na Via';
 export const APP_VERSION = '1.8.1';
-export const APP_BUILD_TAG = '2026.12.07-radius-filter-dropdown';
+export const APP_BUILD_TAG = '2026.12.07-top-bar-radius-and-collapsible-update';
 
 export const APP_CHANGELOG = [
   {
     version: '1.8.1',
     date: '07/12/2026',
-    title: 'Filtro de Raio Geográfico (5 km, 7 km e 10 km) no Mapa Principal',
+    title: 'Seletor de Raio Integrado na Barra Superior e Cartão de Atualização Colapsável',
     highlights: [
-      'Adicionado menu dropdown "Raio: 5 km ▾" no HUD do mapa principal para alternar entre 5 km (Padrão), 7 km e 10 km em tempo real.',
-      'Substituída a consulta dependente de zoom/janela por filtragem por bounding box e distância exata Haversine ancorada na localização do usuário (ou centro inicial do mapa), mantendo contadores (Todos, Em Aberto, Resolvidos) e pinos consistentes ao dar zoom.',
+      'Seletor compacto de raio geográfico (5 km padrão, 7 km e 10 km) integrado na primeira linha da barra superior ao lado da identificação do usuário, mantendo o HUD enxuto em exatamente 2 linhas e preservando contadores (Todos, Em Aberto, Resolvidos) e pinos consistentes ao dar zoom.',
+      'Cartão "Atualizar Situação da Via" nos detalhes do relato agora inicia fechado como cabeçalho interativo e só expande os botões "Continua em Aberto" e "Já foi Resolvido" ao toque, evitando toques acidentais.',
     ],
   },
   {
