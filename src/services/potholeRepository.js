@@ -18,6 +18,56 @@ const REPORTS_STORAGE_KEY = '@olhonavia:reports';
 const SEED_UPDATES_STORAGE_KEY = '@olhonavia:seed_updates';
 const VISITOR_DEVICE_ID_KEY = '@olhonavia:visitor_device_id';
 
+const EARTH_RADIUS_KM = 6371;
+
+export function calculateDistanceKm(lat1, lng1, lat2, lng2) {
+  const aLat = Number(lat1);
+  const aLng = Number(lng1);
+  const bLat = Number(lat2);
+  const bLng = Number(lng2);
+  if (
+    !Number.isFinite(aLat) ||
+    !Number.isFinite(aLng) ||
+    !Number.isFinite(bLat) ||
+    !Number.isFinite(bLng)
+  ) {
+    return Infinity;
+  }
+
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(bLat - aLat);
+  const dLng = toRad(bLng - aLng);
+  const radLat1 = toRad(aLat);
+  const radLat2 = toRad(bLat);
+
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h =
+    sinLat * sinLat + Math.cos(radLat1) * Math.cos(radLat2) * sinLng * sinLng;
+  const c = 2 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)));
+  return EARTH_RADIUS_KM * c;
+}
+
+export function getBoundingBoxForRadius(latitude, longitude, radiusKm) {
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  const r = Number(radiusKm);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(r) || r <= 0) {
+    return null;
+  }
+
+  const latDelta = r / 111.32;
+  const cosLat = Math.max(0.01, Math.cos((lat * Math.PI) / 180));
+  const lngDelta = r / (111.32 * cosLat);
+
+  return {
+    minLat: lat - latDelta,
+    maxLat: lat + latDelta,
+    minLng: lng - lngDelta,
+    maxLng: lng + lngDelta,
+  };
+}
+
 let cachedVisitorDeviceId = null;
 
 function generateRandomVisitorUuid() {
@@ -214,12 +264,29 @@ async function mapCloudPotholeRow(
  * Adaptador local em AsyncStorage (usado em Modo Demonstração e fallback offline).
  */
 export const LocalAsyncStoragePotholeAdapter = {
-  async listReports() {
+  async listReports({ center = null, radiusKm = null } = {}) {
     try {
       const raw = await AsyncStorage.getItem(REPORTS_STORAGE_KEY);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
+      const list = Array.isArray(parsed) ? parsed : [];
+      const hasValidCenter =
+        center &&
+        Number.isFinite(Number(center.latitude)) &&
+        Number.isFinite(Number(center.longitude));
+      const numericRadius = Number(radiusKm);
+      if (hasValidCenter && Number.isFinite(numericRadius) && numericRadius > 0) {
+        return list.filter(
+          (item) =>
+            calculateDistanceKm(
+              center.latitude,
+              center.longitude,
+              Number(item?.latitude),
+              Number(item?.longitude)
+            ) <= numericRadius
+        );
+      }
+      return list;
     } catch {
       return [];
     }
@@ -448,33 +515,45 @@ export const SupabasePotholeAdapter = {
     return LocalAsyncStoragePotholeAdapter.applySeedOverrides(seedList);
   },
 
-  async listReports({ bounds, isDemoSession = false } = {}) {
+  async listReports({ center = null, radiusKm = null, bounds = null, isDemoSession = false } = {}) {
     if (!isSupabaseConfigured()) {
-      const local = await LocalAsyncStoragePotholeAdapter.listReports();
+      const local = await LocalAsyncStoragePotholeAdapter.listReports({ center, radiusKm });
       return isDemoSession ? local.map(maskPotholeForDemo) : local;
     }
 
     try {
+      const hasValidCenter =
+        center &&
+        Number.isFinite(Number(center.latitude)) &&
+        Number.isFinite(Number(center.longitude));
+      const numericRadius = Number(radiusKm);
+      const useRadiusFilter =
+        hasValidCenter && Number.isFinite(numericRadius) && numericRadius > 0;
+
+      const queryBounds = useRadiusFilter
+        ? getBoundingBoxForRadius(center.latitude, center.longitude, numericRadius)
+        : bounds;
+
       let query = supabase
         .from('potholes')
         .select(
           'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at'
         )
         .order('created_at', { ascending: false })
-        .limit(150);
+        .limit(useRadiusFilter ? 300 : 150);
 
       if (
-        bounds &&
-        Number.isFinite(bounds.minLat) &&
-        Number.isFinite(bounds.maxLat) &&
-        Number.isFinite(bounds.minLng) &&
-        Number.isFinite(bounds.maxLng)
+        queryBounds &&
+        Number.isFinite(queryBounds.minLat) &&
+        Number.isFinite(queryBounds.maxLat) &&
+        Number.isFinite(queryBounds.minLng) &&
+        Number.isFinite(queryBounds.maxLng)
       ) {
         query = query
-          .gte('latitude', bounds.minLat)
-          .lte('latitude', bounds.maxLat)
-          .gte('longitude', bounds.minLng)
-          .lte('longitude', bounds.maxLng);
+          .gte('latitude', queryBounds.minLat)
+          .lte('latitude', queryBounds.maxLat)
+          .gte('longitude', queryBounds.minLng)
+          .lte('longitude', queryBounds.maxLng);
       }
 
       const { data: rows, error } = await query;
@@ -482,7 +561,18 @@ export const SupabasePotholeAdapter = {
         throw error;
       }
 
-      const potholeRows = Array.isArray(rows) ? rows : [];
+      let potholeRows = Array.isArray(rows) ? rows : [];
+      if (useRadiusFilter) {
+        potholeRows = potholeRows.filter(
+          (row) =>
+            calculateDistanceKm(
+              center.latitude,
+              center.longitude,
+              Number(row?.latitude),
+              Number(row?.longitude)
+            ) <= numericRadius
+        );
+      }
       if (potholeRows.length === 0) {
         return [];
       }
@@ -534,7 +624,7 @@ export const SupabasePotholeAdapter = {
       return isDemoSession ? mappedPotholes.map(maskPotholeForDemo) : mappedPotholes;
     } catch {
       await recordDiagnosticEvent('SYNC_FALLBACK', 'Falha de rede; usando cache local');
-      const fallback = await LocalAsyncStoragePotholeAdapter.listReports();
+      const fallback = await LocalAsyncStoragePotholeAdapter.listReports({ center, radiusKm });
       return isDemoSession ? fallback.map(maskPotholeForDemo) : fallback;
     }
   },

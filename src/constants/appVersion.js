@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.8.0';
-export const APP_BUILD_TAG = '2026.12.07-terminology-problema-na-via';
+export const APP_VERSION = '1.8.1';
+export const APP_BUILD_TAG = '2026.12.07-radius-filter-dropdown';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.8.1',
+    date: '07/12/2026',
+    title: 'Filtro de Raio Geográfico (5 km, 7 km e 10 km) no Mapa Principal',
+    highlights: [
+      'Adicionado menu dropdown "Raio: 5 km ▾" no HUD do mapa principal para alternar entre 5 km (Padrão), 7 km e 10 km em tempo real.',
+      'Substituída a consulta dependente de zoom/janela por filtragem por bounding box e distância exata Haversine ancorada na localização do usuário (ou centro inicial do mapa), mantendo contadores (Todos, Em Aberto, Resolvidos) e pinos consistentes ao dar zoom.',
+    ],
+  },
   {
     version: '1.8.0',
     date: '07/12/2026',

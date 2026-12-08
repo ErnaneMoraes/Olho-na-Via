@@ -35,15 +35,15 @@ import {
   markNotificationRead,
 } from '../services/notificationService';
 import { deletePotholePhotos } from '../services/potholeMediaService';
-import { potholeRepository } from '../services/potholeRepository';
+import { calculateDistanceKm, potholeRepository } from '../services/potholeRepository';
 import { generateSeedPotholes } from '../services/potholeSeedService';
 import { isSupabaseConfigured } from '../services/supabaseClient';
 import { canCapturePotholePhotos } from '../utils/devicePlatform';
 
 const GPS_TIMEOUT_MS = 10000;
-const REGION_DEBOUNCE_MS = 500;
-const VIEWPORT_REFETCH_THRESHOLD = 0.0025;
-const WEB_FALLBACK_COORDS = { latitude: -23.5505, longitude: -46.6333 };
+const DEFAULT_REGION = { latitude: -19.4683, longitude: -42.5367 };
+const RADIUS_OPTIONS = [5, 7, 10];
+const DEFAULT_RADIUS_KM = 5;
 
 function getWebPositionWithTimeout(timeoutMs = GPS_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
@@ -57,15 +57,6 @@ function getWebPositionWithTimeout(timeoutMs = GPS_TIMEOUT_MS) {
       { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 15000 }
     );
   });
-}
-
-function getDefaultBoundsForCoords(coords) {
-  return {
-    minLat: coords.latitude - 0.012,
-    maxLat: coords.latitude + 0.012,
-    minLng: coords.longitude - 0.012,
-    maxLng: coords.longitude + 0.012,
-  };
 }
 
 function getCurrentPositionWithTimeout(timeoutMs = GPS_TIMEOUT_MS) {
@@ -124,17 +115,16 @@ export function MapHomeScreen({
   const userCoordsRef = useRef(null);
   const gpsStatusRef = useRef('loading');
   const currentBoundsRef = useRef(null);
-  const lastFetchedCenterRef = useRef(null);
-  const lastFetchedZoomRef = useRef(16);
-  const lastFetchedKeyRef = useRef('');
-  const regionDebounceRef = useRef(null);
   const postSubmitTimerRef = useRef(null);
+  const radiusKmRef = useRef(DEFAULT_RADIUS_KM);
   const isDemoRef = useRef(Boolean(session?.isDemo));
 
   const [gpsStatus, setGpsStatus] = useState('loading'); // 'loading' | 'granted' | 'denied' | 'error'
   const [userCoords, setUserCoords] = useState(null);
   const [potholes, setPotholes] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'open' | 'fixed'
+  const [radiusKm, setRadiusKm] = useState(DEFAULT_RADIUS_KM);
+  const [radiusMenuOpen, setRadiusMenuOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isCenteringGps, setIsCenteringGps] = useState(false);
 
@@ -200,51 +190,36 @@ export function MapHomeScreen({
   const topSafeOffset =
     Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 12) + 8;
 
-  const syncPotholesForBounds = useCallback(
-    async (bounds, { showSpinner = false, anchorCoords = null, replaceAll = false } = {}) => {
+  const syncPotholesForRadius = useCallback(
+    async ({ anchorCoords = null, targetRadiusKm = null, showSpinner = false } = {}) => {
       if (showSpinner) setIsRefreshing(true);
       try {
         const isSupabaseReady = isSupabaseConfigured();
-        const coordsToUse = anchorCoords || userCoordsRef.current;
-        const effectiveBounds =
-          bounds ||
-          currentBoundsRef.current ||
-          (coordsToUse ? getDefaultBoundsForCoords(coordsToUse) : null);
-
-        if (effectiveBounds) {
-          currentBoundsRef.current = effectiveBounds;
-        }
+        const center = anchorCoords || userCoordsRef.current || DEFAULT_REGION;
+        const activeRadius = Number(targetRadiusKm) || radiusKmRef.current || DEFAULT_RADIUS_KM;
 
         const reports = await potholeRepository.listReports({
-          bounds: effectiveBounds,
+          center,
+          radiusKm: activeRadius,
           isDemoSession: isDemoRef.current,
         });
 
         let combined = reports;
-        if (coordsToUse && !isSupabaseReady) {
-          const rawSeeds = generateSeedPotholes(coordsToUse.latitude, coordsToUse.longitude);
+        if (center && !isSupabaseReady) {
+          const rawSeeds = generateSeedPotholes(center.latitude, center.longitude);
           const mergedSeeds = await potholeRepository.applySeedOverrides(rawSeeds);
-          combined = [...reports, ...mergedSeeds];
+          combined = [...reports, ...mergedSeeds].filter(
+            (item) =>
+              calculateDistanceKm(
+                center.latitude,
+                center.longitude,
+                Number(item?.latitude),
+                Number(item?.longitude)
+              ) <= activeRadius
+          );
         }
 
-        if (replaceAll) {
-          setPotholes(combined);
-        } else {
-          setPotholes((prev) => {
-            if (!Array.isArray(prev) || prev.length === 0) {
-              return combined;
-            }
-            const byId = new Map();
-            for (const item of prev) {
-              if (item?.id) byId.set(item.id, item);
-            }
-            for (const item of combined) {
-              if (item?.id) byId.set(item.id, item);
-            }
-            return Array.from(byId.values());
-          });
-        }
-
+        setPotholes(combined);
         setSelectedPothole((prev) => {
           if (!prev) return null;
           return combined.find((item) => item.id === prev.id) || prev;
@@ -286,14 +261,13 @@ export function MapHomeScreen({
         }
       }
 
-      const resolvedWebCoords = webCoords || WEB_FALLBACK_COORDS;
+      const resolvedWebCoords = webCoords || DEFAULT_REGION;
       userCoordsRef.current = resolvedWebCoords;
       setUserCoords(resolvedWebCoords);
       updateGpsStatus('granted');
-      lastFetchedCenterRef.current = resolvedWebCoords;
-      lastFetchedKeyRef.current = `${resolvedWebCoords.latitude.toFixed(4)},${resolvedWebCoords.longitude.toFixed(4)},16`;
-      await syncPotholesForBounds(getDefaultBoundsForCoords(resolvedWebCoords), {
+      await syncPotholesForRadius({
         anchorCoords: resolvedWebCoords,
+        targetRadiusKm: radiusKmRef.current,
       });
       await recordDiagnosticEvent(
         'GPS',
@@ -326,10 +300,9 @@ export function MapHomeScreen({
           setUserCoords(quickCoords);
           updateGpsStatus('granted');
           hasCenteredInitial = true;
-          lastFetchedCenterRef.current = quickCoords;
-          lastFetchedKeyRef.current = `${quickCoords.latitude.toFixed(4)},${quickCoords.longitude.toFixed(4)},16`;
-          await syncPotholesForBounds(getDefaultBoundsForCoords(quickCoords), {
+          await syncPotholesForRadius({
             anchorCoords: quickCoords,
+            targetRadiusKm: radiusKmRef.current,
           });
         }
       } catch {
@@ -350,12 +323,11 @@ export function MapHomeScreen({
 
           if (!hasCenteredInitial) {
             updateGpsStatus('granted');
-            lastFetchedCenterRef.current = freshCoords;
-            lastFetchedKeyRef.current = `${freshCoords.latitude.toFixed(4)},${freshCoords.longitude.toFixed(4)},16`;
-            await syncPotholesForBounds(getDefaultBoundsForCoords(freshCoords), {
-              anchorCoords: freshCoords,
-            });
           }
+          await syncPotholesForRadius({
+            anchorCoords: freshCoords,
+            targetRadiusKm: radiusKmRef.current,
+          });
           await recordDiagnosticEvent('GPS', 'Localização GPS confirmada com sucesso');
           return;
         }
@@ -370,7 +342,7 @@ export function MapHomeScreen({
     } catch {
       updateGpsStatus('error');
     }
-  }, [syncPotholesForBounds, updateGpsStatus]);
+  }, [syncPotholesForRadius, updateGpsStatus]);
 
   // Inicializa o GPS estritamente uma única vez na montagem da tela
   useEffect(() => {
@@ -379,9 +351,6 @@ export function MapHomeScreen({
     acquireLocationOnce();
 
     return () => {
-      if (regionDebounceRef.current) {
-        clearTimeout(regionDebounceRef.current);
-      }
       if (postSubmitTimerRef.current) {
         clearTimeout(postSubmitTimerRef.current);
       }
@@ -452,52 +421,38 @@ export function MapHomeScreen({
     return potholes;
   }, [potholes, statusFilter]);
 
-  const handleRegionChange = useCallback(
-    (payload) => {
-      if (!payload?.bounds || !payload?.center) return;
+  const handleRegionChange = useCallback((payload) => {
+    if (payload?.bounds) {
       currentBoundsRef.current = payload.bounds;
-
-      if (regionDebounceRef.current) {
-        clearTimeout(regionDebounceRef.current);
-      }
-
-      regionDebounceRef.current = setTimeout(() => {
-        const { center, zoom, bounds } = payload;
-        const roundedKey = `${Number(center.lat).toFixed(4)},${Number(center.lng).toFixed(4)},${zoom}`;
-        if (roundedKey === lastFetchedKeyRef.current) return;
-
-        if (isSupabaseConfigured() && lastFetchedCenterRef.current) {
-          const dLat = Math.abs(center.lat - lastFetchedCenterRef.current.latitude);
-          const dLng = Math.abs(center.lng - lastFetchedCenterRef.current.longitude);
-          const numericZoom = Number(zoom) || 16;
-          if (
-            dLat > VIEWPORT_REFETCH_THRESHOLD ||
-            dLng > VIEWPORT_REFETCH_THRESHOLD ||
-            numericZoom < lastFetchedZoomRef.current
-          ) {
-            lastFetchedKeyRef.current = roundedKey;
-            lastFetchedZoomRef.current = numericZoom;
-            lastFetchedCenterRef.current = {
-              latitude: center.lat,
-              longitude: center.lng,
-            };
-            syncPotholesForBounds(bounds);
-          }
-        }
-      }, REGION_DEBOUNCE_MS);
-    },
-    [syncPotholesForBounds]
-  );
+    }
+  }, []);
 
   const handleManualRefresh = useCallback(() => {
     if (isRefreshing) return;
-    syncPotholesForBounds(currentBoundsRef.current, {
+    setRadiusMenuOpen(false);
+    syncPotholesForRadius({
       showSpinner: true,
-      anchorCoords: userCoordsRef.current,
-      replaceAll: true,
+      anchorCoords: userCoordsRef.current || DEFAULT_REGION,
+      targetRadiusKm: radiusKmRef.current,
     });
     refreshNotifications();
-  }, [isRefreshing, syncPotholesForBounds, refreshNotifications]);
+  }, [isRefreshing, syncPotholesForRadius, refreshNotifications]);
+
+  const handleSelectRadius = useCallback(
+    (nextKm) => {
+      const parsed = Number(nextKm) || DEFAULT_RADIUS_KM;
+      setRadiusMenuOpen(false);
+      if (parsed === radiusKmRef.current) return;
+      radiusKmRef.current = parsed;
+      setRadiusKm(parsed);
+      syncPotholesForRadius({
+        showSpinner: true,
+        anchorCoords: userCoordsRef.current || DEFAULT_REGION,
+        targetRadiusKm: parsed,
+      });
+    },
+    [syncPotholesForRadius]
+  );
 
   const handleOpenNotification = useCallback(
     async (item) => {
@@ -538,6 +493,7 @@ export function MapHomeScreen({
     (markerId) => {
       const found = potholes.find((item) => item.id === markerId);
       if (!found) return;
+      setRadiusMenuOpen(false);
       setSelectedPothole(found);
       setPendingVerificationDraft(null);
       setDetailModalVisible(true);
@@ -547,6 +503,7 @@ export function MapHomeScreen({
 
   const handleOpenReportCamera = useCallback(() => {
     if (isDemoRef.current) return;
+    setRadiusMenuOpen(false);
     if (!canCapturePotholePhotos()) {
       setDetailModalVisible(false);
       setWebOnlyModalVisible(true);
@@ -880,61 +837,174 @@ export function MapHomeScreen({
       <View
         style={[
           !isDesktopWeb ? SharedStyles.contentContainer : styles.desktopCardFullWidth,
-          styles.filterRow,
+          styles.filtersSection,
         ]}
       >
-        {filterOptions.map((opt) => {
-          const active = statusFilter === opt.id;
-          const activeBg =
-            opt.id === 'open'
-              ? colors.danger
-              : opt.id === 'fixed'
-                ? colors.success
-                : colors.primary;
-          const inactiveIconColor =
-            opt.id === 'open'
-              ? colors.danger
-              : opt.id === 'fixed'
-                ? colors.success
-                : colors.primary;
+        <View style={styles.filterRow}>
+          {filterOptions.map((opt) => {
+            const active = statusFilter === opt.id;
+            const activeBg =
+              opt.id === 'open'
+                ? colors.danger
+                : opt.id === 'fixed'
+                  ? colors.success
+                  : colors.primary;
+            const inactiveIconColor =
+              opt.id === 'open'
+                ? colors.danger
+                : opt.id === 'fixed'
+                  ? colors.success
+                  : colors.primary;
 
-          return (
-            <Pressable
-              key={opt.id}
-              onPress={() => setStatusFilter(opt.id)}
-              style={({ pressed, hovered }) => [
-                styles.filterPill,
-                Platform.OS === 'web' ? styles.webPointer : null,
-                cardShadow,
-                {
-                  backgroundColor: active ? activeBg : colors.card,
-                  borderColor: active ? activeBg : colors.border,
-                  borderWidth,
-                  borderRadius: radiusButton,
-                  opacity: pressed ? 0.86 : hovered ? 0.94 : 1,
-                },
-              ]}
-            >
-              <FontAwesome6
-                name={opt.icon}
-                size={12}
-                color={active ? '#FFFFFF' : inactiveIconColor}
-              />
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.filterPillText,
+            return (
+              <Pressable
+                key={opt.id}
+                onPress={() => {
+                  setRadiusMenuOpen(false);
+                  setStatusFilter(opt.id);
+                }}
+                style={({ pressed, hovered }) => [
+                  styles.filterPill,
+                  Platform.OS === 'web' ? styles.webPointer : null,
+                  cardShadow,
                   {
-                    color: active ? '#FFFFFF' : colors.text,
-                    fontVariant: typography.fontVariant,
+                    backgroundColor: active ? activeBg : colors.card,
+                    borderColor: active ? activeBg : colors.border,
+                    borderWidth,
+                    borderRadius: radiusButton,
+                    opacity: pressed ? 0.86 : hovered ? 0.94 : 1,
                   },
                 ]}
               >
-                {opt.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+                <FontAwesome6
+                  name={opt.icon}
+                  size={12}
+                  color={active ? '#FFFFFF' : inactiveIconColor}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.filterPillText,
+                    {
+                      color: active ? '#FFFFFF' : colors.text,
+                      fontVariant: typography.fontVariant,
+                    },
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={styles.radiusControlWrap}>
+          <Pressable
+            onPress={() => setRadiusMenuOpen((open) => !open)}
+            accessibilityRole="button"
+            accessibilityLabel="Selecionar raio de busca no mapa"
+            style={({ pressed, hovered }) => [
+              styles.radiusTriggerPill,
+              Platform.OS === 'web' ? styles.webPointer : null,
+              cardShadow,
+              {
+                backgroundColor: radiusMenuOpen ? colors.accentSoft : colors.card,
+                borderColor: radiusMenuOpen ? colors.primary : colors.border,
+                borderWidth,
+                borderRadius: radiusButton,
+                opacity: pressed ? 0.86 : hovered ? 0.94 : 1,
+              },
+            ]}
+          >
+            <FontAwesome6 name="bullseye" size={12} color={colors.primary} />
+            <Text
+              style={[
+                styles.radiusTriggerText,
+                { color: colors.text, fontVariant: typography.fontVariant },
+              ]}
+            >
+              Raio: {radiusKm} km
+            </Text>
+            <FontAwesome6
+              name={radiusMenuOpen ? 'chevron-up' : 'chevron-down'}
+              size={11}
+              color={colors.textSecondary}
+            />
+          </Pressable>
+
+          {radiusMenuOpen ? (
+            <View
+              style={[
+                styles.radiusDropdownMenu,
+                cardShadow,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                  borderWidth,
+                  borderRadius: radiusCard,
+                },
+              ]}
+            >
+              {RADIUS_OPTIONS.map((optionKm, idx) => {
+                const isSelected = radiusKm === optionKm;
+                return (
+                  <Pressable
+                    key={optionKm}
+                    onPress={() => handleSelectRadius(optionKm)}
+                    style={({ pressed, hovered }) => [
+                      styles.radiusOptionRow,
+                      Platform.OS === 'web' ? styles.webPointer : null,
+                      idx > 0
+                        ? { borderTopWidth: 1, borderTopColor: colors.dividerColor }
+                        : null,
+                      isSelected
+                        ? { backgroundColor: colors.accentSoft }
+                        : hovered
+                          ? { backgroundColor: colors.surfaceMuted }
+                          : null,
+                      pressed ? { opacity: 0.82 } : null,
+                    ]}
+                  >
+                    <View style={styles.radiusOptionLeft}>
+                      <Text
+                        style={[
+                          styles.radiusOptionText,
+                          {
+                            color: isSelected ? colors.primary : colors.text,
+                            fontWeight: isSelected ? '700' : '600',
+                            fontVariant: typography.fontVariant,
+                          },
+                        ]}
+                      >
+                        {optionKm} km
+                      </Text>
+                      {optionKm === DEFAULT_RADIUS_KM ? (
+                        <View
+                          style={[
+                            styles.radiusDefaultTag,
+                            { backgroundColor: colors.surfaceMuted },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.radiusDefaultTagText,
+                              { color: colors.textSecondary },
+                            ]}
+                          >
+                            Padrão
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    {isSelected ? (
+                      <FontAwesome6 name="check" size={12} color={colors.primary} />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+        </View>
       </View>
     );
   };
@@ -965,6 +1035,7 @@ export function MapHomeScreen({
           styles.filterBarWrapper,
           {
             top: topSafeOffset + 64,
+            zIndex: radiusMenuOpen ? 30 : 18,
           },
         ]}
       >
@@ -980,6 +1051,7 @@ export function MapHomeScreen({
         styles.desktopHudWrapper,
         {
           top: 16,
+          zIndex: radiusMenuOpen ? 30 : 20,
         },
       ]}
     >
@@ -1153,6 +1225,14 @@ export function MapHomeScreen({
         onMarkerPress={handleMarkerPressById}
         onRegionChange={handleRegionChange}
       />
+
+      {radiusMenuOpen ? (
+        <Pressable
+          onPress={() => setRadiusMenuOpen(false)}
+          accessibilityLabel="Fechar seletor de raio"
+          style={styles.radiusDismissBackdrop}
+        />
+      ) : null}
 
       {isDesktopWeb ? renderDesktopLeftHud() : (
         <>
@@ -1747,10 +1827,67 @@ const styles = StyleSheet.create({
     right: 16,
     zIndex: 18,
   },
+  filtersSection: {
+    gap: 8,
+  },
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  radiusDismissBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 24,
+  },
+  radiusControlWrap: {
+    position: 'relative',
+    alignSelf: 'flex-start',
+    zIndex: 35,
+  },
+  radiusTriggerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    gap: 6,
+  },
+  radiusTriggerText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  radiusDropdownMenu: {
+    position: 'absolute',
+    top: 40,
+    left: 0,
+    minWidth: 184,
+    overflow: 'hidden',
+    zIndex: 40,
+    elevation: 8,
+  },
+  radiusOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    gap: 10,
+  },
+  radiusOptionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  radiusOptionText: {
+    fontSize: 13,
+  },
+  radiusDefaultTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  radiusDefaultTagText: {
+    fontSize: 10,
+    fontWeight: '600',
   },
   filterPill: {
     flex: 1,
