@@ -276,6 +276,81 @@ async function fetchCommentsCountByPotholeIds(potholeIds = []) {
 
 const STORAGE_BUCKET = 'pothole-photos';
 const recoveredOriginalPhotoCache = new Map();
+const DEMO_PLACEHOLDER_NAMES = new Set([
+  'demonstracao',
+  'demonstração',
+  'modo demonstracao',
+  'modo demonstração',
+  'demo',
+  'visitante',
+  'guest',
+]);
+
+export function getCurrentWeekRange(now = new Date()) {
+  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const dayOfWeek = base.getDay();
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const startDate = new Date(
+    base.getFullYear(),
+    base.getMonth(),
+    base.getDate() + diffToMonday,
+    0,
+    0,
+    0,
+    0
+  );
+  const endDate = new Date(
+    startDate.getFullYear(),
+    startDate.getMonth(),
+    startDate.getDate() + 6,
+    23,
+    59,
+    59,
+    999
+  );
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const rangeLabel = `${pad2(startDate.getDate())}/${pad2(startDate.getMonth() + 1)} – ${pad2(
+    endDate.getDate()
+  )}/${pad2(endDate.getMonth() + 1)}`;
+
+  return {
+    startDate,
+    endDate,
+    startIso: startDate.toISOString(),
+    endIso: endDate.toISOString(),
+    rangeLabel,
+  };
+}
+
+function isDemoPlaceholderNickname(name) {
+  const clean = String(name || '').trim().toLowerCase();
+  if (!clean) return false;
+  return DEMO_PLACEHOLDER_NAMES.has(clean);
+}
+
+function finalizeRankingEntries(bucketsMap) {
+  const sorted = Array.from(bucketsMap.values())
+    .filter((entry) => entry.totalPoints > 0 && !isDemoPlaceholderNickname(entry.nickname))
+    .sort((a, b) => {
+      if (b.totalPoints !== a.totalPoints) {
+        return b.totalPoints - a.totalPoints;
+      }
+      if (b.reportsCount !== a.reportsCount) {
+        return b.reportsCount - a.reportsCount;
+      }
+      return a.earliestActivityTs - b.earliestActivityTs;
+    });
+
+  return sorted.map((entry, idx) => ({
+    rank: idx + 1,
+    userId: entry.userId,
+    nickname: entry.nickname || 'Cidadão',
+    reportsCount: entry.reportsCount,
+    verificationsCount: entry.verificationsCount,
+    commentsCount: entry.commentsCount,
+    totalPoints: entry.totalPoints,
+  }));
+}
 
 function extractStorageFilename(url) {
   if (!url || typeof url !== 'string') return null;
@@ -897,6 +972,115 @@ export const LocalAsyncStoragePotholeAdapter = {
     return true;
   },
 
+  async fetchWeeklyRanking() {
+    const { startDate, endDate, startIso, endIso, rangeLabel } = getCurrentWeekRange();
+    const startTs = startDate.getTime();
+    const endTs = endDate.getTime();
+    const isWithinWeek = (iso) => {
+      const ts = Date.parse(iso || '');
+      return Number.isFinite(ts) && ts >= startTs && ts <= endTs;
+    };
+
+    try {
+      const [reports, commentsMap] = await Promise.all([
+        this.listReports(),
+        readLocalCommentsMap(),
+      ]);
+
+      const buckets = new Map();
+      const ensureBucket = (userId, fallbackNickname) => {
+        if (!userId) return null;
+        if (!buckets.has(userId)) {
+          buckets.set(userId, {
+            userId,
+            nickname: fallbackNickname || 'Cidadão',
+            reportsCount: 0,
+            verificationsCount: 0,
+            commentsCount: 0,
+            totalPoints: 0,
+            earliestActivityTs: Infinity,
+          });
+        }
+        const entry = buckets.get(userId);
+        if (fallbackNickname && fallbackNickname !== 'Usuário Anônimo' && entry.nickname === 'Cidadão') {
+          entry.nickname = fallbackNickname;
+        }
+        return entry;
+      };
+
+      const ownerByPotholeId = new Map();
+      for (const rep of reports) {
+        if (rep?.id) {
+          ownerByPotholeId.set(rep.id, rep.authorUserId || null);
+        }
+        if (rep?.authorUserId && isWithinWeek(rep.createdAtIso)) {
+          const ts = Date.parse(rep.createdAtIso);
+          const bucket = ensureBucket(
+            rep.authorUserId,
+            rep.isAnonymous ? null : rep.authorNickname
+          );
+          if (bucket) {
+            bucket.reportsCount += 1;
+            bucket.totalPoints += 3;
+            if (ts < bucket.earliestActivityTs) bucket.earliestActivityTs = ts;
+          }
+        }
+        if (Array.isArray(rep?.verifications)) {
+          for (const v of rep.verifications) {
+            if (
+              v?.authorUserId &&
+              isWithinWeek(v.createdAtIso) &&
+              !isInitialSnapshotVerification(v, rep.createdAtIso)
+            ) {
+              const ts = Date.parse(v.createdAtIso);
+              const bucket = ensureBucket(
+                v.authorUserId,
+                v.isAnonymous ? null : v.authorNickname
+              );
+              if (bucket) {
+                bucket.verificationsCount += 1;
+                bucket.totalPoints += 2;
+                if (ts < bucket.earliestActivityTs) bucket.earliestActivityTs = ts;
+              }
+            }
+          }
+        }
+      }
+
+      for (const [potholeId, list] of Object.entries(commentsMap)) {
+        const ownerId = ownerByPotholeId.get(potholeId) || null;
+        if (!Array.isArray(list)) continue;
+        for (const c of list) {
+          const cUserId = c?.user_id || c?.userId || null;
+          if (!cUserId || !ownerId || cUserId === ownerId) continue;
+          const cIso = c?.created_at || c?.createdAtIso || '';
+          if (!isWithinWeek(cIso)) continue;
+          const ts = Date.parse(cIso);
+          const bucket = ensureBucket(cUserId, c?.author_nickname || c?.authorNickname);
+          if (bucket) {
+            bucket.commentsCount += 1;
+            bucket.totalPoints += 1;
+            if (ts < bucket.earliestActivityTs) bucket.earliestActivityTs = ts;
+          }
+        }
+      }
+
+      return {
+        rangeLabel,
+        startIso,
+        endIso,
+        entries: finalizeRankingEntries(buckets),
+      };
+    } catch {
+      return {
+        rangeLabel,
+        startIso,
+        endIso,
+        entries: [],
+      };
+    }
+  },
+
   async clearAllReports({ isDemoSession = false } = {}) {
     assertNotDemoSession(isDemoSession);
     const [current, overrides] = await Promise.all([this.listReports(), readSeedOverrides()]);
@@ -1484,6 +1668,189 @@ export const SupabasePotholeAdapter = {
     return true;
   },
 
+  async fetchWeeklyRanking({ isDemoSession = false } = {}) {
+    if (!isSupabaseConfigured()) {
+      return LocalAsyncStoragePotholeAdapter.fetchWeeklyRanking({ isDemoSession });
+    }
+
+    const { startIso, endIso, rangeLabel } = getCurrentWeekRange();
+
+    const [potholesRes, updatesRes, commentsRes] = await Promise.all([
+      supabase
+        .from('potholes')
+        .select('id, user_id, author_nickname, is_anonymous, created_at')
+        .gte('created_at', startIso)
+        .lte('created_at', endIso),
+      supabase
+        .from('pothole_updates')
+        .select(
+          'id, pothole_id, user_id, author_nickname, is_anonymous, status, thumb_url, full_url, created_at'
+        )
+        .gte('created_at', startIso)
+        .lte('created_at', endIso),
+      Promise.resolve(
+        supabase
+          .from('pothole_comments')
+          .select('id, pothole_id, user_id, author_nickname, created_at')
+          .gte('created_at', startIso)
+          .lte('created_at', endIso)
+      ).catch(() => ({ data: [], error: null })),
+    ]);
+
+    if (potholesRes.error) {
+      throw createRepositoryError(
+        potholesRes.error.message || 'Não foi possível carregar o ranking semanal.'
+      );
+    }
+
+    const weekPotholes = Array.isArray(potholesRes.data) ? potholesRes.data : [];
+    const weekUpdates = !updatesRes.error && Array.isArray(updatesRes.data) ? updatesRes.data : [];
+    const weekComments =
+      commentsRes && !commentsRes.error && Array.isArray(commentsRes.data)
+        ? commentsRes.data
+        : [];
+
+    const potholeMetaById = new Map();
+    for (const p of weekPotholes) {
+      if (!p?.id) continue;
+      potholeMetaById.set(p.id, {
+        userId: p.user_id || null,
+        createdAtIso: p.created_at || '',
+      });
+    }
+
+    const missingPotholeIds = [];
+    const missingSet = new Set();
+    for (const u of weekUpdates) {
+      if (u?.pothole_id && !potholeMetaById.has(u.pothole_id) && !missingSet.has(u.pothole_id)) {
+        missingSet.add(u.pothole_id);
+        missingPotholeIds.push(u.pothole_id);
+      }
+    }
+    for (const c of weekComments) {
+      if (c?.pothole_id && !potholeMetaById.has(c.pothole_id) && !missingSet.has(c.pothole_id)) {
+        missingSet.add(c.pothole_id);
+        missingPotholeIds.push(c.pothole_id);
+      }
+    }
+
+    if (missingPotholeIds.length > 0) {
+      const { data: parentRows } = await supabase
+        .from('potholes')
+        .select('id, user_id, created_at')
+        .in('id', missingPotholeIds);
+      if (Array.isArray(parentRows)) {
+        for (const p of parentRows) {
+          if (!p?.id) continue;
+          potholeMetaById.set(p.id, {
+            userId: p.user_id || null,
+            createdAtIso: p.created_at || '',
+          });
+        }
+      }
+    }
+
+    const buckets = new Map();
+    const ensureBucket = (userId, fallbackNickname, isAnonymous = false) => {
+      if (!userId) return null;
+      if (!buckets.has(userId)) {
+        buckets.set(userId, {
+          userId,
+          nickname:
+            !isAnonymous && fallbackNickname && fallbackNickname !== 'Usuário Anônimo'
+              ? String(fallbackNickname).trim()
+              : 'Cidadão',
+          reportsCount: 0,
+          verificationsCount: 0,
+          commentsCount: 0,
+          totalPoints: 0,
+          earliestActivityTs: Infinity,
+        });
+      }
+      const entry = buckets.get(userId);
+      if (
+        !isAnonymous &&
+        fallbackNickname &&
+        fallbackNickname !== 'Usuário Anônimo' &&
+        entry.nickname === 'Cidadão'
+      ) {
+        entry.nickname = String(fallbackNickname).trim();
+      }
+      return entry;
+    };
+
+    for (const p of weekPotholes) {
+      if (!p?.user_id) continue;
+      const ts = Date.parse(p.created_at || '');
+      const bucket = ensureBucket(p.user_id, p.author_nickname, Boolean(p.is_anonymous));
+      if (bucket) {
+        bucket.reportsCount += 1;
+        bucket.totalPoints += 3;
+        if (Number.isFinite(ts) && ts < bucket.earliestActivityTs) {
+          bucket.earliestActivityTs = ts;
+        }
+      }
+    }
+
+    for (const u of weekUpdates) {
+      if (!u?.user_id) continue;
+      const parentMeta = potholeMetaById.get(u.pothole_id);
+      if (isInitialSnapshotVerification(u, parentMeta?.createdAtIso)) {
+        continue;
+      }
+      const ts = Date.parse(u.created_at || '');
+      const bucket = ensureBucket(u.user_id, u.author_nickname, Boolean(u.is_anonymous));
+      if (bucket) {
+        bucket.verificationsCount += 1;
+        bucket.totalPoints += 2;
+        if (Number.isFinite(ts) && ts < bucket.earliestActivityTs) {
+          bucket.earliestActivityTs = ts;
+        }
+      }
+    }
+
+    for (const c of weekComments) {
+      if (!c?.user_id) continue;
+      const parentMeta = potholeMetaById.get(c.pothole_id);
+      if (!parentMeta?.userId || parentMeta.userId === c.user_id) {
+        continue;
+      }
+      const ts = Date.parse(c.created_at || '');
+      const bucket = ensureBucket(c.user_id, c.author_nickname, false);
+      if (bucket) {
+        bucket.commentsCount += 1;
+        bucket.totalPoints += 1;
+        if (Number.isFinite(ts) && ts < bucket.earliestActivityTs) {
+          bucket.earliestActivityTs = ts;
+        }
+      }
+    }
+
+    const userIds = Array.from(buckets.keys());
+    if (userIds.length > 0) {
+      const { data: profileRows } = await supabase
+        .from('profiles')
+        .select('id, nickname')
+        .in('id', userIds);
+      if (Array.isArray(profileRows)) {
+        for (const prof of profileRows) {
+          const target = prof?.id ? buckets.get(prof.id) : null;
+          const cleanNick = String(prof?.nickname || '').trim();
+          if (target && cleanNick) {
+            target.nickname = cleanNick;
+          }
+        }
+      }
+    }
+
+    return {
+      rangeLabel,
+      startIso,
+      endIso,
+      entries: finalizeRankingEntries(buckets),
+    };
+  },
+
   async deleteReport(id, options = {}) {
     assertNotDemoSession(options?.isDemoSession);
     return LocalAsyncStoragePotholeAdapter.deleteReport(id, options);
@@ -1510,6 +1877,7 @@ export function createPotholeRepository(adapter) {
     listComments: (potholeId, options) => adapter.listComments(potholeId, options),
     addComment: (potholeId, payload) => adapter.addComment(potholeId, payload),
     deleteComment: (commentId, options) => adapter.deleteComment(commentId, options),
+    fetchWeeklyRanking: (options) => adapter.fetchWeeklyRanking(options),
     deleteReport: (id, options) => adapter.deleteReport(id, options),
     clearAllReports: (options) => adapter.clearAllReports(options),
   };

@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.3';
-export const APP_BUILD_TAG = '2026.12.08-original-photo-in-verification-history';
+export const APP_VERSION = '1.9.4';
+export const APP_BUILD_TAG = '2026.12.08-weekly-ranking-and-hud-option3';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.4',
+    date: '08/12/2026',
+    title: 'Ranking Semanal de Colaboradores e Novo Layout dos Botões do Mapa',
+    highlights: [
+      'Adicionado o modal "Ranking Semanal" (Segunda a Domingo) com pódio Top 3 (Ouro, Prata e Bronze), lista classificatória, destaque "(Você)", regras de pontuação (+3 pts registro, +2 pts verificação, +1 pt comentário) e barra fixa com a posição do usuário.',
+      'Botão de Troféu em âmbar/ouro adicionado na barra superior direita ao lado de Notificações e Configurações.',
+      'Botão circular Recarregar Mapa (48x48px) movido para imediatamente acima do botão de GPS no canto inferior direito do mapa.',
+    ],
+  },
   {
     version: '1.9.3',
     date: '08/12/2026',

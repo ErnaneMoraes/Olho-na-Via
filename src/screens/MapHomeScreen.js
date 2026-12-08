@@ -24,6 +24,7 @@ import { LeafletMapView } from '../components/LeafletMapView';
 import { NewReportModal } from '../components/NewReportModal';
 import { PotholeCameraModal } from '../components/PotholeCameraModal';
 import { PotholeDetailModal } from '../components/PotholeDetailModal';
+import { WeeklyRankingModal } from '../components/WeeklyRankingModal';
 import {
   getAnonymousModeConfirmationCopy,
   useAppSettings,
@@ -107,6 +108,7 @@ export function MapHomeScreen({
   const isDesktopWeb = Platform.OS === 'web' && windowWidth >= 768;
   const {
     colors,
+    isDark,
     radiusCard,
     radiusButton,
     borderWidth,
@@ -139,6 +141,7 @@ export function MapHomeScreen({
   const [expandCommentsOnOpen, setExpandCommentsOnOpen] = useState(false);
 
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [rankingVisible, setRankingVisible] = useState(false);
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
   const [pendingAnonymousTarget, setPendingAnonymousTarget] = useState(null);
 
@@ -889,28 +892,26 @@ export function MapHomeScreen({
           </View>
         ) : null}
 
-        {gpsStatus === 'granted' ? (
-          <Pressable
-            onPress={handleManualRefresh}
-            disabled={isRefreshing}
-            accessibilityLabel="Atualizar mapa"
-            style={({ pressed, hovered }) => [
-              styles.iconActionBtn,
-              Platform.OS === 'web' ? styles.webPointer : null,
-              {
-                backgroundColor: colors.surfaceMuted,
-                borderRadius: radiusButton,
-                opacity: pressed ? 0.8 : hovered ? 0.88 : 1,
-              },
-            ]}
-          >
-            {isRefreshing ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <FontAwesome6 name="rotate" size={20} color={colors.primary} />
-            )}
-          </Pressable>
-        ) : null}
+        <Pressable
+          onPress={() => {
+            setRadiusMenuOpen(false);
+            setRankingVisible(true);
+          }}
+          accessibilityLabel="Abrir Ranking Semanal"
+          style={({ pressed, hovered }) => [
+            styles.iconActionBtn,
+            Platform.OS === 'web' ? styles.webPointer : null,
+            {
+              backgroundColor: isDark ? 'rgba(217, 119, 6, 0.2)' : '#FEF3C7',
+              borderWidth: 1,
+              borderColor: isDark ? 'rgba(253, 230, 138, 0.35)' : '#FDE68A',
+              borderRadius: radiusButton,
+              opacity: pressed ? 0.8 : hovered ? 0.9 : 1,
+            },
+          ]}
+        >
+          <FontAwesome6 name="trophy" size={19} color="#D97706" />
+        </Pressable>
 
         {session && !session.isDemo ? (
           <Pressable
@@ -1131,6 +1132,11 @@ export function MapHomeScreen({
         onRequestLogout={handleRequestLogoutFromSettings}
         onClose={() => setSettingsVisible(false)}
       />
+        <WeeklyRankingModal
+          visible={rankingVisible}
+          session={session}
+          onClose={() => setRankingVisible(false)}
+        />
         <ConfirmModal
           visible={pendingAnonymousTarget !== null}
           title={anonConfirmCopy.title}
@@ -1214,6 +1220,11 @@ export function MapHomeScreen({
         onRequestLogout={handleRequestLogoutFromSettings}
         onClose={() => setSettingsVisible(false)}
       />
+        <WeeklyRankingModal
+          visible={rankingVisible}
+          session={session}
+          onClose={() => setRankingVisible(false)}
+        />
         <ConfirmModal
           visible={pendingAnonymousTarget !== null}
           title={anonConfirmCopy.title}
@@ -1280,16 +1291,11 @@ export function MapHomeScreen({
         </>
       )}
 
-      {/* Botão flutuante manual "Minha Localização" */}
-      <Pressable
-        onPress={handleCenterMyLocation}
-        disabled={isCenteringGps}
-        accessibilityLabel="Minha Localização"
-        android_ripple={{ color: colors.accentSoft }}
-        style={({ pressed, hovered }) => [
-          styles.myLocationFab,
-          Platform.OS === 'web' ? styles.webPointer : null,
-          cardShadow,
+      {/* Controles flutuantes inferiores direitos: Recarregar Mapa + Minha Localização */}
+      <View
+        pointerEvents="box-none"
+        style={[
+          styles.bottomRightControlsStack,
           {
             bottom: isDesktopWeb
               ? session?.isDemo
@@ -1297,20 +1303,58 @@ export function MapHomeScreen({
                 : 94
               : Math.max(20, insets.bottom + 16) + (session?.isDemo ? 78 : 68),
             right: isDesktopWeb ? 24 : 16,
-            backgroundColor: colors.card,
-            borderColor: colors.border,
-            borderWidth,
-            borderRadius: radiusButton,
-            opacity: pressed ? 0.85 : hovered ? 0.94 : 1,
           },
         ]}
       >
-        {isCenteringGps ? (
-          <ActivityIndicator size="small" color={colors.primary} />
-        ) : (
-          <FontAwesome6 name="location-crosshairs" size={24} color={colors.primary} />
-        )}
-      </Pressable>
+        <Pressable
+          onPress={handleManualRefresh}
+          disabled={isRefreshing}
+          accessibilityLabel="Atualizar mapa"
+          android_ripple={{ color: colors.accentSoft }}
+          style={({ pressed, hovered }) => [
+            styles.reloadMapFab,
+            Platform.OS === 'web' ? styles.webPointer : null,
+            cardShadow,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderWidth,
+              opacity: pressed ? 0.85 : hovered ? 0.94 : 1,
+            },
+          ]}
+        >
+          {isRefreshing ? (
+            <ActivityIndicator size="small" color="#2563EB" />
+          ) : (
+            <FontAwesome6 name="rotate" size={20} color="#2563EB" />
+          )}
+        </Pressable>
+
+        <Pressable
+          onPress={handleCenterMyLocation}
+          disabled={isCenteringGps}
+          accessibilityLabel="Minha Localização"
+          android_ripple={{ color: colors.accentSoft }}
+          style={({ pressed, hovered }) => [
+            styles.myLocationFab,
+            Platform.OS === 'web' ? styles.webPointer : null,
+            cardShadow,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderWidth,
+              borderRadius: radiusButton,
+              opacity: pressed ? 0.85 : hovered ? 0.94 : 1,
+            },
+          ]}
+        >
+          {isCenteringGps ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <FontAwesome6 name="location-crosshairs" size={24} color={colors.primary} />
+          )}
+        </Pressable>
+      </View>
 
       {/* Rodapé principal: Modo Demo somente leitura ou FAB Reportar Buraco */}
       {session?.isDemo ? (
@@ -1386,6 +1430,12 @@ export function MapHomeScreen({
         onModerationChange={handleManualRefresh}
         onRequestLogout={handleRequestLogoutFromSettings}
         onClose={() => setSettingsVisible(false)}
+      />
+
+      <WeeklyRankingModal
+        visible={rankingVisible}
+        session={session}
+        onClose={() => setRankingVisible(false)}
       />
 
       <ConfirmModal
@@ -1966,13 +2016,24 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     flexShrink: 1,
   },
-  myLocationFab: {
+  bottomRightControlsStack: {
     position: 'absolute',
+    alignItems: 'center',
+    gap: 10,
+    zIndex: 15,
+  },
+  reloadMapFab: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  myLocationFab: {
     width: 52,
     height: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 15,
   },
   fab: {
     position: 'absolute',

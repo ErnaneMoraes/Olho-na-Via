@@ -1,0 +1,821 @@
+import { FontAwesome6 } from '@expo/vector-icons';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SharedStyles } from '../../components/StyleSheet/Styles';
+import { SecondaryButton } from '../../components/common/Buttons';
+import { useAppSettings } from '../context/AppSettingsContext';
+import { getCurrentWeekRange, potholeRepository } from '../services/potholeRepository';
+
+function formatContributionBreakdown(entry, compact = false) {
+  const r = Number(entry?.reportsCount) || 0;
+  const v = Number(entry?.verificationsCount) || 0;
+  const c = Number(entry?.commentsCount) || 0;
+  if (compact) {
+    return `${r}r • ${v}v • ${c}c`;
+  }
+  return `${r} reg • ${v} verif • ${c} com`;
+}
+
+export function WeeklyRankingModal({ visible, session, onClose }) {
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isWeb = Platform.OS === 'web';
+  const isCompactWidth = windowWidth < 600;
+  const { colors, isDark, radiusCard, radiusButton, radiusInput, borderWidth, cardShadow, typography } =
+    useAppSettings();
+
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [rankingData, setRankingData] = useState(() => ({
+    rangeLabel: getCurrentWeekRange().rangeLabel,
+    entries: [],
+  }));
+
+  const loadRanking = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      const result = await potholeRepository.fetchWeeklyRanking({
+        isDemoSession: Boolean(session?.isDemo),
+      });
+      setRankingData({
+        rangeLabel: result?.rangeLabel || getCurrentWeekRange().rangeLabel,
+        entries: Array.isArray(result?.entries) ? result.entries : [],
+      });
+    } catch (err) {
+      setErrorMsg(err?.message || 'Não foi possível carregar o Ranking Semanal.');
+    } finally {
+      setLoading(false);
+    }
+  }, [session?.isDemo]);
+
+  useEffect(() => {
+    if (visible) {
+      loadRanking();
+    }
+  }, [visible, loadRanking]);
+
+  const entries = rankingData.entries || [];
+  const topThree = entries.slice(0, 3);
+  const remaining = entries.slice(3);
+  const currentUserId = !session?.isDemo ? session?.userId || null : null;
+  const myEntry = currentUserId
+    ? entries.find((item) => item.userId === currentUserId) || null
+    : null;
+
+  const goldPalette = {
+    bg: isDark ? 'rgba(217, 119, 6, 0.22)' : '#FEF3C7',
+    border: isDark ? 'rgba(251, 191, 36, 0.55)' : '#F59E0B',
+    accent: isDark ? '#FBBF24' : '#D97706',
+    medalBg: isDark ? 'rgba(251, 191, 36, 0.24)' : '#FDE68A',
+    icon: 'crown',
+  };
+  const silverPalette = {
+    bg: isDark ? 'rgba(100, 116, 139, 0.24)' : '#F1F5F9',
+    border: isDark ? 'rgba(148, 163, 184, 0.45)' : '#CBD5E1',
+    accent: isDark ? '#CBD5E1' : '#64748B',
+    medalBg: isDark ? 'rgba(148, 163, 184, 0.22)' : '#E2E8F0',
+    icon: 'medal',
+  };
+  const bronzePalette = {
+    bg: isDark ? 'rgba(194, 65, 12, 0.22)' : '#FFEDD5',
+    border: isDark ? 'rgba(251, 146, 60, 0.48)' : '#FDBA74',
+    accent: isDark ? '#FB923C' : '#C2410C',
+    medalBg: isDark ? 'rgba(251, 146, 60, 0.22)' : '#FED7AA',
+    icon: 'medal',
+  };
+
+  const getPodiumConfig = (rank) => {
+    if (rank === 1) return goldPalette;
+    if (rank === 2) return silverPalette;
+    return bronzePalette;
+  };
+
+  const podiumSlots =
+    topThree.length === 1
+      ? [topThree[0]]
+      : topThree.length === 2
+        ? [topThree[1], topThree[0]]
+        : [topThree[1], topThree[0], topThree[2]];
+
+  const topPad = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 14) + 8;
+
+  const modalBody = (
+    <View
+      style={[
+        isWeb
+          ? [
+              styles.cardWeb,
+              cardShadow,
+              {
+                backgroundColor: colors.background,
+                borderColor: colors.border,
+                borderWidth,
+                paddingTop: 18,
+              },
+            ]
+          : [
+              styles.screenNative,
+              {
+                backgroundColor: colors.background,
+                paddingTop: topPad,
+              },
+            ],
+      ]}
+    >
+      {/* Cabeçalho */}
+      <View style={[!isWeb ? SharedStyles.contentContainer : styles.fullWidth, styles.header]}>
+        <View style={styles.headerLeft}>
+          <View
+            style={[
+              styles.headerTrophyBadge,
+              {
+                backgroundColor: goldPalette.bg,
+                borderColor: goldPalette.border,
+              },
+            ]}
+          >
+            <FontAwesome6 name="trophy" size={18} color={goldPalette.accent} />
+          </View>
+          <View style={styles.headerTitles}>
+            <Text style={[styles.headerTitle, { color: colors.text }]}>Ranking Semanal</Text>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.headerSubtitle,
+                { color: colors.textSecondary, fontVariant: typography.fontVariant },
+              ]}
+            >
+              Semana Atual (Seg–Dom • {rankingData.rangeLabel})
+            </Text>
+          </View>
+        </View>
+
+        <Pressable
+          onPress={onClose}
+          hitSlop={10}
+          accessibilityLabel="Fechar Ranking Semanal"
+          style={({ pressed, hovered }) => [
+            styles.closeBtn,
+            isWeb ? styles.webPointer : null,
+            {
+              backgroundColor: colors.surfaceMuted,
+              borderRadius: radiusButton,
+              opacity: pressed ? 0.8 : hovered ? 0.9 : 1,
+            },
+          ]}
+        >
+          <FontAwesome6 name="xmark" size={16} color={colors.text} />
+        </Pressable>
+      </View>
+
+      {/* Regras de pontuação */}
+      <View
+        style={[
+          !isWeb ? SharedStyles.contentContainer : styles.fullWidth,
+          styles.rulesStrip,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+            borderWidth: 1,
+            borderRadius: radiusInput,
+          },
+        ]}
+      >
+        <FontAwesome6 name="circle-info" size={13} color={goldPalette.accent} />
+        <Text style={[styles.rulesText, { color: colors.textSecondary }]}>
+          +3 pts registro • +2 pts verificação • +1 pt comentário
+        </Text>
+      </View>
+
+      {/* Corpo rolável */}
+      <ScrollView
+        style={isWeb ? styles.webScroll : styles.nativeScroll}
+        contentContainerStyle={[
+          !isWeb ? SharedStyles.contentContainer : styles.fullWidth,
+          styles.scrollContent,
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        {loading ? (
+          <View
+            style={[
+              styles.stateCard,
+              cardShadow,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                borderWidth,
+                borderRadius: radiusCard,
+              },
+            ]}
+          >
+            <ActivityIndicator size="large" color={goldPalette.accent} />
+            <Text style={[styles.stateTitle, { color: colors.text }]}>
+              Calculando ranking da semana...
+            </Text>
+            <Text style={[styles.stateBody, { color: colors.textSecondary }]}>
+              Somando registros, verificações e comentários de segunda a domingo.
+            </Text>
+          </View>
+        ) : errorMsg ? (
+          <View
+            style={[
+              styles.stateCard,
+              cardShadow,
+              {
+                backgroundColor: colors.dangerSoft,
+                borderColor: colors.danger,
+                borderWidth: 1,
+                borderRadius: radiusCard,
+              },
+            ]}
+          >
+            <FontAwesome6 name="circle-exclamation" size={24} color={colors.danger} />
+            <Text style={[styles.stateTitle, { color: colors.dangerText }]}>{errorMsg}</Text>
+            <SecondaryButton label="Tentar novamente" icon="rotate" onPress={loadRanking} />
+          </View>
+        ) : entries.length === 0 ? (
+          <View
+            style={[
+              styles.stateCard,
+              cardShadow,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                borderWidth,
+                borderRadius: radiusCard,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.emptyTrophyCircle,
+                { backgroundColor: goldPalette.bg, borderColor: goldPalette.border },
+              ]}
+            >
+              <FontAwesome6 name="trophy" size={26} color={goldPalette.accent} />
+            </View>
+            <Text style={[styles.stateTitle, { color: colors.text }]}>
+              Ranking aberto para esta semana
+            </Text>
+            <Text style={[styles.stateBody, { color: colors.textSecondary }]}>
+              Nenhuma contribuição registrada nesta semana ainda. Seja o primeiro a colaborar!
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.contentStack}>
+            {/* Pódio Top 3 */}
+            <View style={styles.podiumRow}>
+              {podiumSlots.map((item) => {
+                const isFirst = item.rank === 1;
+                const isMe = Boolean(currentUserId && item.userId === currentUserId);
+                const cfg = getPodiumConfig(item.rank);
+
+                return (
+                  <View
+                    key={item.userId}
+                    style={[
+                      styles.podiumCard,
+                      isFirst ? styles.podiumCardFirst : styles.podiumCardSide,
+                      topThree.length === 1 ? styles.podiumCardSolo : null,
+                      cardShadow,
+                      {
+                        backgroundColor: cfg.bg,
+                        borderColor: isMe ? colors.primary : cfg.border,
+                        borderWidth: isMe ? 2 : 1.5,
+                        borderRadius: radiusCard,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.medalCircle,
+                        { backgroundColor: cfg.medalBg },
+                      ]}
+                    >
+                      <FontAwesome6
+                        name={cfg.icon}
+                        size={isFirst ? 17 : 14}
+                        color={cfg.accent}
+                      />
+                    </View>
+
+                    <Text
+                      style={[
+                        styles.podiumRankText,
+                        { color: cfg.accent, fontVariant: typography.fontVariant },
+                      ]}
+                    >
+                      #{item.rank}
+                    </Text>
+
+                    <Text
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      style={[styles.podiumName, { color: colors.text }]}
+                    >
+                      {item.nickname}
+                    </Text>
+
+                    {isMe ? (
+                      <View style={[styles.youPill, { backgroundColor: colors.primary }]}>
+                        <Text style={[styles.youPillText, { color: colors.primaryText }]}>
+                          Você
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.podiumPoints,
+                        { color: cfg.accent, fontVariant: typography.fontVariant },
+                      ]}
+                    >
+                      {item.totalPoints} {item.totalPoints === 1 ? 'pt' : 'pts'}
+                    </Text>
+
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.podiumBreakdown,
+                        { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                      ]}
+                    >
+                      {formatContributionBreakdown(item, true)}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+
+            {/* Demais colocações (#4 em diante) */}
+            {remaining.length > 0 ? (
+              <View style={styles.listSection}>
+                <Text style={[styles.listSectionTitle, { color: colors.textSecondary }]}>
+                  Demais colaboradores ({remaining.length})
+                </Text>
+                <View style={styles.listStack}>
+                  {remaining.map((entry) => {
+                    const isMe = Boolean(currentUserId && entry.userId === currentUserId);
+                    return (
+                      <View
+                        key={entry.userId}
+                        style={[
+                          styles.rankRowCard,
+                          cardShadow,
+                          {
+                            backgroundColor: isMe ? colors.accentSoft : colors.card,
+                            borderColor: isMe ? colors.primary : colors.border,
+                            borderWidth: isMe ? 1.5 : borderWidth,
+                            borderRadius: radiusCard,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.rankNumberBadge,
+                            {
+                              backgroundColor: isMe ? colors.primary : colors.surfaceMuted,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.rankNumberText,
+                              {
+                                color: isMe ? colors.primaryText : colors.text,
+                                fontVariant: typography.fontVariant,
+                              },
+                            ]}
+                          >
+                            #{entry.rank}
+                          </Text>
+                        </View>
+
+                        <View style={styles.rankInfoCol}>
+                          <View style={styles.rankNameRow}>
+                            <Text
+                              numberOfLines={1}
+                              ellipsizeMode="tail"
+                              style={[styles.rankNameText, { color: colors.text }]}
+                            >
+                              {entry.nickname}
+                            </Text>
+                            {isMe ? (
+                              <View style={[styles.youInlineBadge, { backgroundColor: colors.primary }]}>
+                                <Text
+                                  style={[
+                                    styles.youInlineBadgeText,
+                                    { color: colors.primaryText },
+                                  ]}
+                                >
+                                  (Você)
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.rankBreakdownText,
+                              { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                            ]}
+                          >
+                            {formatContributionBreakdown(entry, false)}
+                          </Text>
+                        </View>
+
+                        <View style={styles.rankPointsCol}>
+                          <Text
+                            style={[
+                              styles.rankPointsValue,
+                              {
+                                color: isMe ? colors.primary : colors.text,
+                                fontVariant: typography.fontVariant,
+                              },
+                            ]}
+                          >
+                            {entry.totalPoints}
+                          </Text>
+                          <Text style={[styles.rankPointsUnit, { color: colors.textMuted }]}>
+                            {entry.totalPoints === 1 ? 'pt' : 'pts'}
+                          </Text>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Rodapé fixo com a posição do usuário atual */}
+      <View
+        style={[
+          !isWeb ? SharedStyles.contentContainer : styles.fullWidth,
+          styles.stickyFooter,
+          {
+            backgroundColor: colors.card,
+            borderTopColor: colors.dividerColor,
+            paddingBottom: isWeb ? 14 : Math.max(16, insets.bottom + 8),
+          },
+        ]}
+      >
+        <View style={styles.footerRow}>
+          <FontAwesome6
+            name={session?.isDemo ? 'lock' : myEntry ? 'trophy' : 'star'}
+            size={15}
+            color={session?.isDemo ? colors.textSecondary : myEntry ? goldPalette.accent : colors.primary}
+          />
+          <View style={styles.footerTextWrap}>
+            {session?.isDemo ? (
+              <Text style={[styles.footerPrimaryText, { color: colors.textSecondary }]}>
+                Modo Demonstração — crie uma conta para pontuar no ranking semanal.
+              </Text>
+            ) : myEntry ? (
+              <>
+                <Text
+                  style={[
+                    styles.footerPrimaryText,
+                    { color: colors.text, fontVariant: typography.fontVariant },
+                  ]}
+                >
+                  Sua posição: #{myEntry.rank} • {myEntry.totalPoints}{' '}
+                  {myEntry.totalPoints === 1 ? 'pt' : 'pts'}
+                </Text>
+                <Text
+                  style={[
+                    styles.footerSecondaryText,
+                    { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                  ]}
+                >
+                  {formatContributionBreakdown(myEntry, false)}
+                </Text>
+              </>
+            ) : (
+              <Text style={[styles.footerPrimaryText, { color: colors.text }]}>
+                Faça sua 1ª contribuição esta semana para entrar no ranking!
+              </Text>
+            )}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+
+  return (
+    <Modal
+      visible={visible}
+      transparent={isWeb}
+      animationType={isWeb ? 'fade' : 'slide'}
+      onRequestClose={onClose}
+    >
+      {isWeb ? (
+        <View
+          style={[
+            styles.webBackdrop,
+            { justifyContent: isCompactWidth ? 'flex-end' : 'center' },
+          ]}
+        >
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          {modalBody}
+        </View>
+      ) : (
+        modalBody
+      )}
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  webBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  cardWeb: {
+    width: '100%',
+    maxWidth: 520,
+    maxHeight: '88dvh',
+    borderRadius: 24,
+    paddingHorizontal: 16,
+    overflow: 'hidden',
+  },
+  screenNative: {
+    flex: 1,
+    paddingHorizontal: 16,
+  },
+  fullWidth: {
+    width: '100%',
+  },
+  webPointer: Platform.select({
+    web: { cursor: 'pointer' },
+    default: {},
+  }),
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingBottom: 12,
+  },
+  headerLeft: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  headerTrophyBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitles: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  headerSubtitle: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  closeBtn: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rulesStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 8,
+    marginBottom: 12,
+  },
+  rulesText: {
+    fontSize: 13,
+    fontWeight: '600',
+    flexShrink: 1,
+    textAlign: 'center',
+  },
+  webScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  nativeScroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 16,
+  },
+  stateCard: {
+    padding: 24,
+    alignItems: 'center',
+    gap: 12,
+  },
+  emptyTrophyCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stateTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  stateBody: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  contentStack: {
+    gap: 16,
+  },
+  podiumRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 8,
+    paddingTop: 6,
+  },
+  podiumCard: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 8,
+    paddingVertical: 12,
+    alignItems: 'center',
+    gap: 5,
+  },
+  podiumCardFirst: {
+    minHeight: 164,
+    paddingVertical: 15,
+  },
+  podiumCardSide: {
+    minHeight: 142,
+  },
+  podiumCardSolo: {
+    maxWidth: 220,
+  },
+  medalCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  podiumRankText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  podiumName: {
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+    maxWidth: '100%',
+  },
+  youPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  youPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  podiumPoints: {
+    fontSize: 16,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  podiumBreakdown: {
+    fontSize: 11,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  listSection: {
+    gap: 10,
+  },
+  listSectionTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    paddingHorizontal: 2,
+  },
+  listStack: {
+    gap: 8,
+  },
+  rankRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 11,
+  },
+  rankNumberBadge: {
+    minWidth: 38,
+    height: 34,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rankNumberText: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  rankInfoCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  rankNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  rankNameText: {
+    fontSize: 15,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  youInlineBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  youInlineBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  rankBreakdownText: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  rankPointsCol: {
+    alignItems: 'flex-end',
+  },
+  rankPointsValue: {
+    fontSize: 17,
+    fontWeight: '800',
+    lineHeight: 20,
+  },
+  rankPointsUnit: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  stickyFooter: {
+    borderTopWidth: 1,
+    paddingTop: 12,
+    paddingHorizontal: 4,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  footerTextWrap: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  footerPrimaryText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  footerSecondaryText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+});
+
+export default WeeklyRankingModal;
