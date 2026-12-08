@@ -188,7 +188,40 @@ function publishToGhPages(distDir) {
   });
 }
 
+function assertMainBranchForProductionDeploy() {
+  const hasForceFlag = process.argv.includes('--force');
+  const hasEnvOverride = process.env.ALLOW_NON_MAIN_DEPLOY === '1';
+
+  if (hasForceFlag || hasEnvOverride) {
+    console.warn(
+      '[Olho na Via] Aviso: override de branch ativado (--force / ALLOW_NON_MAIN_DEPLOY=1). Prosseguindo com o deploy...'
+    );
+    return;
+  }
+
+  let currentBranch = '';
+  try {
+    currentBranch = execSync('git rev-parse --abbrev-ref HEAD', {
+      cwd: ROOT_DIR,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch (err) {
+    throw new Error(
+      `Não foi possível verificar a branch Git atual antes do deploy: ${err?.message || err}`
+    );
+  }
+
+  if (currentBranch !== 'main') {
+    throw new Error(
+      `Deploy bloqueado na branch "${currentBranch}". O comando "npm run deploy:web" é restrito à branch "main" (Produção/PRD) para evitar publicação acidental de alterações em desenvolvimento. Faça o merge de "dev" para "main" ("git checkout main && git merge dev && git push origin main") antes de executar o deploy, ou use "--force" / ALLOW_NON_MAIN_DEPLOY=1 apenas se realmente intencional.`
+    );
+  }
+}
+
 async function main() {
+  assertMainBranchForProductionDeploy();
+
   const envFromFile = loadEnvFile(ENV_PATH);
   const mergedEnv = { ...process.env, ...envFromFile };
 
