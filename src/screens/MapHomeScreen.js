@@ -26,7 +26,7 @@ import { NotificationsModal } from '../components/NotificationsModal';
 import { PotholeCameraModal } from '../components/PotholeCameraModal';
 import { PotholeDetailModal } from '../components/PotholeDetailModal';
 import { WeeklyRankingModal } from '../components/WeeklyRankingModal';
-import { WHATS_NEW_V1_9_6_KEY, WhatsNewModal } from '../components/WhatsNewModal';
+import { WHATS_NEW_V1_9_7_KEY, WhatsNewModal } from '../components/WhatsNewModal';
 import {
   getAnonymousModeConfirmationCopy,
   useAppSettings,
@@ -104,6 +104,7 @@ export function MapHomeScreen({
   session,
   onToggleAnonymousMode,
   onSetAnonymousMode,
+  onNicknameUpdated,
   onLogout,
   onRequestCreateAccount,
 }) {
@@ -463,13 +464,13 @@ export function MapHomeScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Exibe modal único "Novidades v1.9.6" somente após entrar no mapa e nunca sobre o Onboarding
+  // Exibe modal único "Novidades v1.9.7" somente após entrar no mapa e nunca sobre o Onboarding
   useEffect(() => {
     if (gpsStatus !== 'granted' || hasCheckedWhatsNewRef.current) return;
     hasCheckedWhatsNewRef.current = true;
     let active = true;
 
-    AsyncStorage.getItem(WHATS_NEW_V1_9_6_KEY)
+    AsyncStorage.getItem(WHATS_NEW_V1_9_7_KEY)
       .then((seen) => {
         if (!active || seen === 'true') return;
         whatsNewTimerRef.current = setTimeout(() => {
@@ -487,17 +488,24 @@ export function MapHomeScreen({
 
   const handleDismissWhatsNew = useCallback(() => {
     setWhatsNewVisible(false);
-    AsyncStorage.setItem(WHATS_NEW_V1_9_6_KEY, 'true').catch(() => {});
+    AsyncStorage.setItem(WHATS_NEW_V1_9_7_KEY, 'true').catch(() => {});
   }, []);
 
   const handleViewRankingFromWhatsNew = useCallback(() => {
     setWhatsNewVisible(false);
-    AsyncStorage.setItem(WHATS_NEW_V1_9_6_KEY, 'true').catch(() => {});
+    AsyncStorage.setItem(WHATS_NEW_V1_9_7_KEY, 'true').catch(() => {});
     setActiveRankingAlerts(rankingNotifications);
     setTimeout(() => {
       setRankingVisible(true);
     }, Platform.OS === 'web' ? 40 : 180);
   }, [rankingNotifications]);
+
+  const handleOpenWhatsNewFromSettings = useCallback(() => {
+    setSettingsVisible(false);
+    setTimeout(() => {
+      setWhatsNewVisible(true);
+    }, Platform.OS === 'web' ? 40 : 180);
+  }, []);
 
   const handleOpenWeeklyRanking = useCallback(() => {
     setActiveRankingAlerts(rankingNotifications);
@@ -1284,6 +1292,8 @@ export function MapHomeScreen({
           session={session}
           radiusKm={radiusKm}
           onSelectRadius={handleSelectRadius}
+          onNicknameUpdated={onNicknameUpdated}
+          onOpenWhatsNew={handleOpenWhatsNewFromSettings}
           onSetAnonymousMode={onSetAnonymousMode}
           onModerationChange={handleManualRefresh}
           onRequestLogout={handleRequestLogoutFromSettings}
@@ -1380,6 +1390,8 @@ export function MapHomeScreen({
           session={session}
           radiusKm={radiusKm}
           onSelectRadius={handleSelectRadius}
+          onNicknameUpdated={onNicknameUpdated}
+          onOpenWhatsNew={handleOpenWhatsNewFromSettings}
           onSetAnonymousMode={onSetAnonymousMode}
           onModerationChange={handleManualRefresh}
           onRequestLogout={handleRequestLogoutFromSettings}
@@ -1591,6 +1603,8 @@ export function MapHomeScreen({
         session={session}
         radiusKm={radiusKm}
         onSelectRadius={handleSelectRadius}
+        onNicknameUpdated={onNicknameUpdated}
+        onOpenWhatsNew={handleOpenWhatsNewFromSettings}
         onSetAnonymousMode={onSetAnonymousMode}
         onModerationChange={handleManualRefresh}
         onRequestLogout={handleRequestLogoutFromSettings}

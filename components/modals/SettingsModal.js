@@ -30,6 +30,7 @@ import {
   getDiagnosticLogs,
   recordDiagnosticEvent,
 } from '../../src/services/diagnosticLogService';
+import { potholeRepository } from '../../src/services/potholeRepository';
 import { AdminPanelModal } from '../../src/components/AdminPanelModal';
 import { OnboardingScreen } from '../../src/screens/OnboardingScreen';
 import { SharedStyles } from '../StyleSheet/Styles';
@@ -46,6 +47,7 @@ if (
 
 function AccordionSection({
   title,
+  subtitle = null,
   icon,
   isOpen,
   onToggle,
@@ -86,14 +88,28 @@ function AccordionSection({
               color={isDanger ? colors.adminCardTitle : colors.primary}
             />
           </View>
-          <Text
-            style={[
-              styles.accordionTitle,
-              { color: isDanger ? colors.adminCardTitle : colors.text },
-            ]}
-          >
-            {title}
-          </Text>
+          <View style={styles.accordionTitleCol}>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.accordionTitle,
+                { color: isDanger ? colors.adminCardTitle : colors.text },
+              ]}
+            >
+              {title}
+            </Text>
+            {subtitle ? (
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.accordionSubtitle,
+                  { color: isDanger ? colors.adminCardTitle : colors.textSecondary },
+                ]}
+              >
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
         </View>
         <View style={{ transform: [{ rotate: isOpen ? '180deg' : '0deg' }] }}>
           <FontAwesome6
@@ -129,6 +145,8 @@ export function SettingsModal({
   session,
   radiusKm: radiusKmProp,
   onSelectRadius,
+  onNicknameUpdated,
+  onOpenWhatsNew,
   onSetAnonymousMode,
   onModerationChange,
   onRequestLogout,
@@ -165,10 +183,13 @@ export function SettingsModal({
   const [diagFeedback, setDiagFeedback] = useState('');
   const [showQuickGuide, setShowQuickGuide] = useState(false);
   const [showAdminPanel, setShowAdminPanel] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState('');
+  const [nicknameInput, setNicknameInput] = useState('');
+  const [savingNickname, setSavingNickname] = useState(false);
+  const [nicknameError, setNicknameError] = useState('');
+  const [nicknameSuccess, setNicknameSuccess] = useState('');
+  const [isPasswordFormOpen, setIsPasswordFormOpen] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
-  const [showCurrentPwd, setShowCurrentPwd] = useState(false);
   const [showNewPwd, setShowNewPwd] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState('');
@@ -230,25 +251,53 @@ export function SettingsModal({
       setDiagFeedback('');
       setShowQuickGuide(false);
       setShowAdminPanel(false);
-      setCurrentPassword('');
+      setNicknameInput(session?.nickname || '');
+      setSavingNickname(false);
+      setNicknameError('');
+      setNicknameSuccess('');
+      setIsPasswordFormOpen(false);
       setNewPassword('');
       setConfirmNewPassword('');
-      setShowCurrentPwd(false);
       setShowNewPwd(false);
       setPasswordError('');
       setPasswordSuccess('');
     }
-  }, [visible, effectiveIsAdmin, loadLogs]);
+  }, [visible, effectiveIsAdmin, loadLogs, session?.nickname]);
 
-  const handleChangePassword = async () => {
+  const handleSaveNickname = async () => {
+    if (savingNickname) return;
+    setNicknameError('');
+    setNicknameSuccess('');
+
+    const cleanNickname = String(nicknameInput || '').trim();
+    if (cleanNickname.length < 2 || cleanNickname.length > 40) {
+      setNicknameError('Informe um apelido entre 2 e 40 caracteres.');
+      return;
+    }
+
+    setSavingNickname(true);
+    try {
+      const result = await potholeRepository.updateUserAuthorNickname(cleanNickname, {
+        isDemoSession: Boolean(session?.isDemo),
+      });
+      const finalNickname = result?.nickname || cleanNickname;
+      await authService.updateSession({ nickname: finalNickname });
+      setNicknameInput(finalNickname);
+      onNicknameUpdated?.(finalNickname);
+      onModerationChange?.();
+      setNicknameSuccess('Apelido atualizado em seus relatos e comentários!');
+    } catch (err) {
+      setNicknameError(err?.message || 'Não foi possível atualizar seu apelido.');
+    } finally {
+      setSavingNickname(false);
+    }
+  };
+
+  const handleUpdatePassword = async () => {
     if (changingPassword) return;
     setPasswordError('');
     setPasswordSuccess('');
 
-    if (!currentPassword) {
-      setPasswordError('Informe sua senha atual.');
-      return;
-    }
     if (newPassword.length < 6) {
       setPasswordError('A nova senha deve ter no mínimo 6 caracteres.');
       return;
@@ -260,13 +309,13 @@ export function SettingsModal({
 
     setChangingPassword(true);
     try {
-      const result = await authService.changeOwnPassword(currentPassword, newPassword);
-      setCurrentPassword('');
+      const result = await authService.updateOwnPassword(newPassword);
       setNewPassword('');
       setConfirmNewPassword('');
-      setPasswordSuccess(result?.message || 'Senha alterada com sucesso!');
+      setIsPasswordFormOpen(false);
+      setPasswordSuccess(result?.message || 'Senha atualizada com sucesso!');
     } catch (err) {
-      setPasswordError(err?.message || 'Não foi possível alterar a senha agora.');
+      setPasswordError(err?.message || 'Não foi possível atualizar a senha agora.');
     } finally {
       setChangingPassword(false);
     }
@@ -394,82 +443,73 @@ export function SettingsModal({
         showsVerticalScrollIndicator={false}
       >
           <View style={styles.accordionsContainer}>
-            {/* Primeira seção fixa: Raio de exibição no mapa */}
-            <View
-              style={[
-                styles.accordionCard,
-                cardShadow,
-                styles.radiusSectionCard,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                  borderWidth,
-                  borderRadius: radiusCard,
-                },
-              ]}
+            {/* Primeira seção retrátil: Raio de exibição no mapa */}
+            <AccordionSection
+              title="Raio de exibição no mapa"
+              subtitle={`Atual: ${
+                resolvedRadiusKm === null || resolvedRadiusKm === 'all'
+                  ? 'Tudo'
+                  : `${resolvedRadiusKm} km`
+              }`}
+              icon="bullseye"
+              isOpen={openSection === 'radius'}
+              onToggle={() => toggleSection('radius')}
             >
-              <View style={styles.radiusSectionHeader}>
-                <View style={[styles.accordionIcon, { backgroundColor: colors.accentSoft }]}>
-                  <FontAwesome6 name="bullseye" size={15} color={colors.primary} />
-                </View>
-                <Text style={[styles.accordionTitle, { color: colors.text }]}>
-                  Raio de exibição no mapa
-                </Text>
-              </View>
-
-              <View style={styles.radiusSegmentsRow}>
-                {MAP_RADIUS_OPTIONS.map((option) => {
-                  const normalizedCurrent =
-                    resolvedRadiusKm === null || resolvedRadiusKm === 'all'
-                      ? null
-                      : Number(resolvedRadiusKm);
-                  const isSelected = normalizedCurrent === option.value;
-                  return (
-                    <Pressable
-                      key={option.value === null ? 'all' : String(option.value)}
-                      onPress={() => {
-                        if (typeof onSelectRadius === 'function') {
-                          onSelectRadius(option.value);
-                        } else {
-                          setMapRadiusKm(option.value);
-                        }
-                      }}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isSelected }}
-                      accessibilityLabel={`Raio ${option.label}`}
-                      android_ripple={{ color: colors.accentSoft }}
-                      style={({ pressed, hovered }) => [
-                        styles.radiusSegmentBtn,
-                        Platform.OS === 'web' ? { cursor: 'pointer' } : null,
-                        {
-                          backgroundColor: isSelected ? colors.primary : colors.surfaceMuted,
-                          borderColor: isSelected ? colors.primary : colors.border,
-                          borderRadius: radiusButton,
-                          opacity: pressed ? 0.85 : hovered ? 0.94 : 1,
-                        },
-                      ]}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.radiusSegmentText,
+              <View style={styles.subsectionList}>
+                <View style={styles.radiusSegmentsRow}>
+                  {MAP_RADIUS_OPTIONS.map((option) => {
+                    const normalizedCurrent =
+                      resolvedRadiusKm === null || resolvedRadiusKm === 'all'
+                        ? null
+                        : Number(resolvedRadiusKm);
+                    const isSelected = normalizedCurrent === option.value;
+                    return (
+                      <Pressable
+                        key={option.value === null ? 'all' : String(option.value)}
+                        onPress={() => {
+                          if (typeof onSelectRadius === 'function') {
+                            onSelectRadius(option.value);
+                          } else {
+                            setMapRadiusKm(option.value);
+                          }
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                        accessibilityLabel={`Raio ${option.label}`}
+                        android_ripple={{ color: colors.accentSoft }}
+                        style={({ pressed, hovered }) => [
+                          styles.radiusSegmentBtn,
+                          Platform.OS === 'web' ? { cursor: 'pointer' } : null,
                           {
-                            color: isSelected ? colors.primaryText : colors.text,
-                            fontVariant: typography.fontVariant,
+                            backgroundColor: isSelected ? colors.primary : colors.surfaceMuted,
+                            borderColor: isSelected ? colors.primary : colors.border,
+                            borderRadius: radiusButton,
+                            opacity: pressed ? 0.85 : hovered ? 0.94 : 1,
                           },
                         ]}
                       >
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.radiusSegmentText,
+                            {
+                              color: isSelected ? colors.primaryText : colors.text,
+                              fontVariant: typography.fontVariant,
+                            },
+                          ]}
+                        >
+                          {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
 
-              <Text style={[styles.radiusHelperText, { color: colors.textSecondary }]}>
-                Define a distância máxima dos relatos exibidos ao redor da sua localização
-              </Text>
-            </View>
+                <Text style={[styles.radiusHelperText, { color: colors.textSecondary }]}>
+                  Define a distância máxima dos relatos exibidos ao redor da sua localização
+                </Text>
+              </View>
+            </AccordionSection>
 
             {/* Toggle exclusivo de Modo Administrador para admins reais */}
             {isRealAdmin ? (
@@ -510,37 +550,270 @@ export function SettingsModal({
               </View>
             ) : null}
 
-            {/* 0. Perfil & Apelido */}
+            {/* 0. Perfil e Segurança (Apelido + Senha condicional) */}
             <AccordionSection
-              title="Perfil & Apelido"
+              title="Perfil e Segurança"
               icon="user"
               isOpen={openSection === 'profile'}
               onToggle={() => toggleSection('profile')}
             >
               <View style={styles.subsectionList}>
-                <View
-                  style={[
-                    styles.subCard,
-                    {
-                      backgroundColor: colors.surfaceMuted,
-                      borderColor: colors.border,
-                      borderWidth: 1,
-                      borderRadius: radiusInput,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.subCardTitle, { color: colors.text }]}>
-                    Apelido: {session?.nickname || 'Visitante'}
-                  </Text>
-                  <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                    Tipo de conta:{' '}
-                    {session?.isDemo
-                      ? 'Modo Demonstração (Somente Leitura)'
-                      : effectiveIsAdmin
-                        ? 'Administrador Autorizado'
-                        : 'Cidadão Autenticado'}
-                  </Text>
-                </View>
+                {session?.isDemo || currentAnonymousValue ? (
+                  <View
+                    style={[
+                      styles.subCard,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                        borderWidth: 1,
+                        borderRadius: radiusInput,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 10,
+                      },
+                    ]}
+                  >
+                    <FontAwesome6
+                      name={session?.isDemo ? 'lock' : 'user-secret'}
+                      size={14}
+                      color={colors.primary}
+                    />
+                    <Text style={[styles.helperText, { color: colors.textSecondary, flex: 1 }]}>
+                      {session?.isDemo
+                        ? 'Modo Demonstração (Somente Leitura): edição de apelido e senha disponível apenas para contas autenticadas.'
+                        : 'Modo Anônimo ativo: desative o Modo Anônimo para editar seu apelido público ou alterar a senha da conta.'}
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    <View style={styles.pwdFieldGroup}>
+                      <Text style={[styles.pwdLabel, { color: colors.text }]}>Apelido</Text>
+                      <View
+                        style={[
+                          styles.pwdInputWrap,
+                          {
+                            backgroundColor: colors.inputBackground,
+                            borderColor: colors.border,
+                            borderWidth,
+                            borderRadius: radiusInput,
+                          },
+                        ]}
+                      >
+                        <FontAwesome6 name="user" size={14} color={colors.textMuted} />
+                        <TextInput
+                          value={nicknameInput}
+                          onChangeText={(text) => {
+                            setNicknameInput(text);
+                            if (nicknameError) setNicknameError('');
+                            if (nicknameSuccess) setNicknameSuccess('');
+                          }}
+                          placeholder="Seu apelido público"
+                          placeholderTextColor={colors.textMuted}
+                          maxLength={40}
+                          autoCapitalize="words"
+                          style={[styles.pwdInput, { color: colors.text }]}
+                        />
+                      </View>
+                    </View>
+
+                    {nicknameError ? (
+                      <View
+                        style={[
+                          styles.pwdFeedbackBanner,
+                          {
+                            backgroundColor: colors.dangerSoft,
+                            borderColor: colors.danger,
+                            borderRadius: radiusInput,
+                          },
+                        ]}
+                      >
+                        <FontAwesome6 name="circle-exclamation" size={14} color={colors.danger} />
+                        <Text style={[styles.pwdFeedbackText, { color: colors.dangerText }]}>
+                          {nicknameError}
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {nicknameSuccess ? (
+                      <View
+                        style={[
+                          styles.pwdFeedbackBanner,
+                          {
+                            backgroundColor: colors.successSoft,
+                            borderColor: colors.success,
+                            borderRadius: radiusInput,
+                          },
+                        ]}
+                      >
+                        <FontAwesome6 name="circle-check" size={14} color={colors.success} />
+                        <Text style={[styles.pwdFeedbackText, { color: colors.success }]}>
+                          {nicknameSuccess}
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    <PrimaryButton
+                      compact
+                      label={savingNickname ? 'Salvando...' : 'Salvar apelido'}
+                      icon="check"
+                      loading={savingNickname}
+                      disabled={savingNickname}
+                      onPress={handleSaveNickname}
+                    />
+
+                    <View
+                      style={[
+                        styles.profileSectionDivider,
+                        { borderTopColor: colors.dividerColor },
+                      ]}
+                    />
+
+                    {!isPasswordFormOpen ? (
+                      <>
+                        {passwordSuccess ? (
+                          <View
+                            style={[
+                              styles.pwdFeedbackBanner,
+                              {
+                                backgroundColor: colors.successSoft,
+                                borderColor: colors.success,
+                                borderRadius: radiusInput,
+                              },
+                            ]}
+                          >
+                            <FontAwesome6 name="circle-check" size={14} color={colors.success} />
+                            <Text style={[styles.pwdFeedbackText, { color: colors.success }]}>
+                              {passwordSuccess}
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        <SecondaryButton
+                          compact
+                          icon="key"
+                          label="Alterar senha"
+                          onPress={() => {
+                            setPasswordError('');
+                            setPasswordSuccess('');
+                            setIsPasswordFormOpen(true);
+                          }}
+                        />
+                      </>
+                    ) : (
+                      <View style={styles.subsectionList}>
+                        <View style={styles.pwdFieldGroup}>
+                          <Text style={[styles.pwdLabel, { color: colors.text }]}>
+                            Nova senha (mín. 6 caracteres)
+                          </Text>
+                          <View
+                            style={[
+                              styles.pwdInputWrap,
+                              {
+                                backgroundColor: colors.inputBackground,
+                                borderColor: colors.border,
+                                borderWidth,
+                                borderRadius: radiusInput,
+                              },
+                            ]}
+                          >
+                            <FontAwesome6 name="key" size={14} color={colors.textMuted} />
+                            <TextInput
+                              value={newPassword}
+                              onChangeText={setNewPassword}
+                              placeholder="Mínimo de 6 caracteres"
+                              placeholderTextColor={colors.textMuted}
+                              secureTextEntry={!showNewPwd}
+                              autoCapitalize="none"
+                              style={[styles.pwdInput, { color: colors.text }]}
+                            />
+                            <Pressable onPress={() => setShowNewPwd((v) => !v)} hitSlop={8}>
+                              <FontAwesome6
+                                name={showNewPwd ? 'eye-slash' : 'eye'}
+                                size={15}
+                                color={colors.textMuted}
+                              />
+                            </Pressable>
+                          </View>
+                        </View>
+
+                        <View style={styles.pwdFieldGroup}>
+                          <Text style={[styles.pwdLabel, { color: colors.text }]}>
+                            Confirmar nova senha
+                          </Text>
+                          <View
+                            style={[
+                              styles.pwdInputWrap,
+                              {
+                                backgroundColor: colors.inputBackground,
+                                borderColor: colors.border,
+                                borderWidth,
+                                borderRadius: radiusInput,
+                              },
+                            ]}
+                          >
+                            <FontAwesome6 name="check" size={14} color={colors.textMuted} />
+                            <TextInput
+                              value={confirmNewPassword}
+                              onChangeText={setConfirmNewPassword}
+                              placeholder="Repita a nova senha"
+                              placeholderTextColor={colors.textMuted}
+                              secureTextEntry={!showNewPwd}
+                              autoCapitalize="none"
+                              style={[styles.pwdInput, { color: colors.text }]}
+                            />
+                          </View>
+                        </View>
+
+                        {passwordError ? (
+                          <View
+                            style={[
+                              styles.pwdFeedbackBanner,
+                              {
+                                backgroundColor: colors.dangerSoft,
+                                borderColor: colors.danger,
+                                borderRadius: radiusInput,
+                              },
+                            ]}
+                          >
+                            <FontAwesome6
+                              name="circle-exclamation"
+                              size={14}
+                              color={colors.danger}
+                            />
+                            <Text style={[styles.pwdFeedbackText, { color: colors.dangerText }]}>
+                              {passwordError}
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        <View style={styles.gridRow}>
+                          <PrimaryButton
+                            compact
+                            label={changingPassword ? 'Atualizando...' : 'Atualizar senha'}
+                            icon="check"
+                            loading={changingPassword}
+                            disabled={changingPassword}
+                            onPress={handleUpdatePassword}
+                            style={styles.gridCell}
+                          />
+                          <SecondaryButton
+                            compact
+                            label="Cancelar"
+                            icon="xmark"
+                            disabled={changingPassword}
+                            onPress={() => {
+                              setIsPasswordFormOpen(false);
+                              setNewPassword('');
+                              setConfirmNewPassword('');
+                              setPasswordError('');
+                            }}
+                            style={styles.gridCell}
+                          />
+                        </View>
+                      </View>
+                    )}
+                  </>
+                )}
               </View>
             </AccordionSection>
 
@@ -672,166 +945,6 @@ export function SettingsModal({
                 </View>
               </View>
             </AccordionSection>
-
-            {/* 3. Segurança da Conta (usuários autenticados fora do Modo Demo) */}
-            {session && !session.isDemo ? (
-              <AccordionSection
-                title="Segurança da Conta"
-                icon="lock"
-                isOpen={openSection === 'security'}
-                onToggle={() => toggleSection('security')}
-              >
-                <View style={styles.subsectionList}>
-                  <Text style={[styles.subCardTitle, { color: colors.text }]}>
-                    Alterar Minha Senha
-                  </Text>
-                  <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                    Confirme sua senha atual antes de definir uma nova senha de acesso.
-                  </Text>
-
-                  <View style={styles.pwdFieldGroup}>
-                    <Text style={[styles.pwdLabel, { color: colors.text }]}>Senha Atual</Text>
-                    <View
-                      style={[
-                        styles.pwdInputWrap,
-                        {
-                          backgroundColor: colors.inputBackground,
-                          borderColor: colors.border,
-                          borderWidth,
-                          borderRadius: radiusInput,
-                        },
-                      ]}
-                    >
-                      <FontAwesome6 name="lock" size={14} color={colors.textMuted} />
-                      <TextInput
-                        value={currentPassword}
-                        onChangeText={setCurrentPassword}
-                        placeholder="Digite sua senha atual"
-                        placeholderTextColor={colors.textMuted}
-                        secureTextEntry={!showCurrentPwd}
-                        autoCapitalize="none"
-                        style={[styles.pwdInput, { color: colors.text }]}
-                      />
-                      <Pressable onPress={() => setShowCurrentPwd((v) => !v)} hitSlop={8}>
-                        <FontAwesome6
-                          name={showCurrentPwd ? 'eye-slash' : 'eye'}
-                          size={15}
-                          color={colors.textMuted}
-                        />
-                      </Pressable>
-                    </View>
-                  </View>
-
-                  <View style={styles.pwdFieldGroup}>
-                    <Text style={[styles.pwdLabel, { color: colors.text }]}>
-                      Nova Senha (mín. 6 caracteres)
-                    </Text>
-                    <View
-                      style={[
-                        styles.pwdInputWrap,
-                        {
-                          backgroundColor: colors.inputBackground,
-                          borderColor: colors.border,
-                          borderWidth,
-                          borderRadius: radiusInput,
-                        },
-                      ]}
-                    >
-                      <FontAwesome6 name="key" size={14} color={colors.textMuted} />
-                      <TextInput
-                        value={newPassword}
-                        onChangeText={setNewPassword}
-                        placeholder="Mínimo de 6 caracteres"
-                        placeholderTextColor={colors.textMuted}
-                        secureTextEntry={!showNewPwd}
-                        autoCapitalize="none"
-                        style={[styles.pwdInput, { color: colors.text }]}
-                      />
-                      <Pressable onPress={() => setShowNewPwd((v) => !v)} hitSlop={8}>
-                        <FontAwesome6
-                          name={showNewPwd ? 'eye-slash' : 'eye'}
-                          size={15}
-                          color={colors.textMuted}
-                        />
-                      </Pressable>
-                    </View>
-                  </View>
-
-                  <View style={styles.pwdFieldGroup}>
-                    <Text style={[styles.pwdLabel, { color: colors.text }]}>
-                      Confirmar Nova Senha
-                    </Text>
-                    <View
-                      style={[
-                        styles.pwdInputWrap,
-                        {
-                          backgroundColor: colors.inputBackground,
-                          borderColor: colors.border,
-                          borderWidth,
-                          borderRadius: radiusInput,
-                        },
-                      ]}
-                    >
-                      <FontAwesome6 name="check" size={14} color={colors.textMuted} />
-                      <TextInput
-                        value={confirmNewPassword}
-                        onChangeText={setConfirmNewPassword}
-                        placeholder="Repita a nova senha"
-                        placeholderTextColor={colors.textMuted}
-                        secureTextEntry={!showNewPwd}
-                        autoCapitalize="none"
-                        style={[styles.pwdInput, { color: colors.text }]}
-                      />
-                    </View>
-                  </View>
-
-                  {passwordError ? (
-                    <View
-                      style={[
-                        styles.pwdFeedbackBanner,
-                        {
-                          backgroundColor: colors.dangerSoft,
-                          borderColor: colors.danger,
-                          borderRadius: radiusInput,
-                        },
-                      ]}
-                    >
-                      <FontAwesome6 name="circle-exclamation" size={14} color={colors.danger} />
-                      <Text style={[styles.pwdFeedbackText, { color: colors.dangerText }]}>
-                        {passwordError}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  {passwordSuccess ? (
-                    <View
-                      style={[
-                        styles.pwdFeedbackBanner,
-                        {
-                          backgroundColor: colors.successSoft,
-                          borderColor: colors.success,
-                          borderRadius: radiusInput,
-                        },
-                      ]}
-                    >
-                      <FontAwesome6 name="circle-check" size={14} color={colors.success} />
-                      <Text style={[styles.pwdFeedbackText, { color: colors.success }]}>
-                        {passwordSuccess}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  <PrimaryButton
-                    compact
-                    label={changingPassword ? 'Salvando...' : 'Salvar Nova Senha'}
-                    icon="check"
-                    loading={changingPassword}
-                    disabled={changingPassword}
-                    onPress={handleChangePassword}
-                  />
-                </View>
-              </AccordionSection>
-            ) : null}
 
             {/* 4. Diagnóstico Anônimo (somente administradores com Modo Admin ativo) */}
             {effectiveIsAdmin ? (
@@ -990,6 +1103,15 @@ export function SettingsModal({
                   onPress={() => setShowQuickGuide(true)}
                 />
 
+                {typeof onOpenWhatsNew === 'function' ? (
+                  <SecondaryButton
+                    compact
+                    label="Rever novidades da versão"
+                    icon="wand-magic-sparkles"
+                    onPress={onOpenWhatsNew}
+                  />
+                ) : null}
+
                 {effectiveIsAdmin ? (
                   <>
                     <Text style={[styles.helperText, { color: colors.textSecondary }]}>
@@ -1047,8 +1169,8 @@ export function SettingsModal({
             ) : null}
           </View>
 
-          <View style={styles.footerActions}>
-            {typeof onRequestLogout === 'function' ? (
+          {typeof onRequestLogout === 'function' ? (
+            <View style={styles.footerActions}>
               <Pressable
                 onPress={onRequestLogout}
                 accessibilityRole="button"
@@ -1068,10 +1190,8 @@ export function SettingsModal({
                 <FontAwesome6 name="right-from-bracket" size={16} color="#DC2626" />
                 <Text style={styles.logoutActionBtnText}>Sair da Conta</Text>
               </Pressable>
-            ) : null}
-
-            <PrimaryButton label="Concluir" icon="check" onPress={onClose} />
-          </View>
+            </View>
+          ) : null}
         </ScrollView>
       </View>
   );
@@ -1302,6 +1422,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     flex: 1,
+    minWidth: 0,
+  },
+  accordionTitleCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   accordionIcon: {
     width: 32,
@@ -1313,6 +1439,14 @@ const styles = StyleSheet.create({
   accordionTitle: {
     fontSize: 18,
     fontWeight: '700',
+  },
+  accordionSubtitle: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  profileSectionDivider: {
+    borderTopWidth: 1,
+    marginVertical: 4,
   },
   accordionBody: {
     paddingHorizontal: 14,

@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { WHATS_NEW_V1_9_6_KEY } from './src/components/WhatsNewModal';
+import { WHATS_NEW_V1_9_7_KEY } from './src/components/WhatsNewModal';
 import { AppSettingsProvider, useAppSettings } from './src/context/AppSettingsContext';
 import { AuthScreen } from './src/screens/AuthScreen';
 import { MapHomeScreen } from './src/screens/MapHomeScreen';
@@ -87,6 +87,13 @@ function AppRootContent() {
     setSession(null);
   }, []);
 
+  const handleUpdateNickname = useCallback(async (nextNickname) => {
+    const clean = String(nextNickname || '').trim();
+    if (!clean) return;
+    await authService.updateSession({ nickname: clean });
+    setSession((prev) => (prev ? { ...prev, nickname: clean } : prev));
+  }, []);
+
   if (!isSettingsReady || !bootReady) {
     return (
       <View style={[styles.loadingRoot, { backgroundColor: colors.background }]}>
@@ -105,7 +112,7 @@ function AppRootContent() {
       {!onboardingDone ? (
         <OnboardingScreen
           onComplete={() => {
-            AsyncStorage.setItem(WHATS_NEW_V1_9_6_KEY, 'true').catch(() => {});
+            AsyncStorage.setItem(WHATS_NEW_V1_9_7_KEY, 'true').catch(() => {});
             setOnboardingDone(true);
           }}
         />
@@ -114,6 +121,7 @@ function AppRootContent() {
           session={session}
           onToggleAnonymousMode={handleToggleAnonymousMode}
           onSetAnonymousMode={handleSetAnonymousMode}
+          onNicknameUpdated={handleUpdateNickname}
           onLogout={handleLogout}
           onRequestCreateAccount={handleRequestCreateAccount}
         />

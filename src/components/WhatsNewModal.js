@@ -4,7 +4,7 @@ import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 
-export const WHATS_NEW_V1_9_6_KEY = '@olho_na_via_whats_new_v1_9_6';
+export const WHATS_NEW_V1_9_7_KEY = '@olho_na_via_whats_new_v1_9_7';
 
 export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
   const isWeb = Platform.OS === 'web';
@@ -54,7 +54,7 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
             ]}
           >
             <Text style={[styles.versionPillText, { color: goldAccent }]}>
-              Novidade na v1.9.6
+              Novidade na v1.9.7
             </Text>
           </View>
 
@@ -65,7 +65,7 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
           <View style={styles.highlightsList}>
             <View
               style={[
-                styles.highlightRow,
+                styles.ruleCard,
                 {
                   backgroundColor: colors.surfaceMuted,
                   borderColor: colors.border,
@@ -73,16 +73,15 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
                 },
               ]}
             >
-              <FontAwesome6 name="trophy" size={15} color={goldAccent} />
+              <Text style={[styles.pointsBadge, { color: colors.danger }]}>+3 pontos</Text>
               <Text style={[styles.highlightText, { color: colors.text }]}>
-                Acompanhe os colaboradores mais ativos da semana no pódio semanal (Seg a Dom) e veja
-                sua colocação ao lado do seu nome no topo.
+                Novo registro de ocorrência publicado na via
               </Text>
             </View>
 
             <View
               style={[
-                styles.highlightRow,
+                styles.ruleCard,
                 {
                   backgroundColor: colors.surfaceMuted,
                   borderColor: colors.border,
@@ -90,16 +89,15 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
                 },
               ]}
             >
-              <FontAwesome6 name="bell" size={15} color={colors.primary} />
+              <Text style={[styles.pointsBadge, { color: colors.success }]}>+2 pontos</Text>
               <Text style={[styles.highlightText, { color: colors.text }]}>
-                Alertas de subida e movimentação no Ranking Semanal agora aparecem direto no ícone
-                de Troféu, separados das notificações de relatos.
+                Verificação de status (confirmar em aberto ou marcar como resolvido)
               </Text>
             </View>
 
             <View
               style={[
-                styles.highlightRow,
+                styles.ruleCard,
                 {
                   backgroundColor: colors.surfaceMuted,
                   borderColor: colors.border,
@@ -107,13 +105,16 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
                 },
               ]}
             >
-              <FontAwesome6 name="sliders" size={15} color={colors.success} />
+              <Text style={[styles.pointsBadge, { color: colors.primary }]}>+1 ponto</Text>
               <Text style={[styles.highlightText, { color: colors.text }]}>
-                Ajuste a distância de exibição do mapa em Configurações e toque em (i) no Ranking
-                Semanal para ver as regras de pontuação.
+                Comentário útil em relato de outro usuário
               </Text>
             </View>
           </View>
+
+          <Text style={[styles.footnote, { color: colors.textSecondary }]}>
+            A pontuação é reiniciada automaticamente toda segunda-feira à 00h.
+          </Text>
 
           <View style={styles.actionsColumn}>
             <PrimaryButton
@@ -177,19 +178,25 @@ const styles = StyleSheet.create({
     gap: 9,
     marginTop: 2,
   },
-  highlightRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+  ruleCard: {
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    gap: 10,
+    gap: 2,
+  },
+  pointsBadge: {
+    fontSize: 14,
+    fontWeight: '800',
   },
   highlightText: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13.5,
+    lineHeight: 19,
     fontWeight: '500',
+  },
+  footnote: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    textAlign: 'center',
   },
   actionsColumn: {
     width: '100%',

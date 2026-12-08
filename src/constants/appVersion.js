@@ -1,8 +1,19 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.6';
-export const APP_BUILD_TAG = '2026.12.08-settings-radius-rank-badge-and-trophy-alerts';
+export const APP_VERSION = '1.9.7';
+export const APP_BUILD_TAG = '2026.12.08-settings-profile-accordion-whatsnew-and-onboarding-swipe';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.7',
+    date: '08/12/2026',
+    title: 'Acordeões Refinados, Perfil e Segurança Unificado, Novidades e Swipe no Guia',
+    highlights: [
+      'Seção "Raio de exibição no mapa" em Configurações convertida em acordeão retrátil fechado por padrão com subtítulo indicando o valor atual (ex.: "Atual: 5 km") e remoção do botão redundante "Concluir".',
+      'Seções "Perfil & Apelido" e "Segurança da Conta" unificadas em "Perfil e Segurança" com edição e propagação de apelido nos relatos/comentários e formulário condicional para alterar senha.',
+      'Adicionado atalho "Rever novidades da versão" em Sobre e texto de WhatsNewModal focado exclusivamente nas regras de pontuação do Ranking Semanal.',
+      'Corrigida a sincronização em tempo real dos indicadores de paginação e do botão "Começar" ao deslizar horizontalmente no Onboarding.',
+    ],
+  },
   {
     version: '1.9.6',
     date: '08/12/2026',

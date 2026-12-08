@@ -52,8 +52,10 @@ export function OnboardingScreen({ onComplete, isReplay = false }) {
   const { colors, radiusCard, borderWidth, cardShadow, typography } = useAppSettings();
 
   const listRef = useRef(null);
+  const [carouselWidth, setCarouselWidth] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
 
+  const pageWidth = carouselWidth > 0 ? carouselWidth : width;
   const isLastSlide = activeIndex === ONBOARDING_SLIDES.length - 1;
 
   const finishOnboarding = async () => {
@@ -67,22 +69,28 @@ export function OnboardingScreen({ onComplete, isReplay = false }) {
     onComplete?.();
   };
 
+  const goToSlide = (targetIndex) => {
+    const clamped = Math.max(0, Math.min(ONBOARDING_SLIDES.length - 1, targetIndex));
+    setActiveIndex(clamped);
+    listRef.current?.scrollToOffset({
+      offset: clamped * pageWidth,
+      animated: true,
+    });
+  };
+
   const handleNext = () => {
     if (isLastSlide) {
       finishOnboarding();
       return;
     }
-    const nextIdx = activeIndex + 1;
-    setActiveIndex(nextIdx);
-    listRef.current?.scrollToIndex({ index: nextIdx, animated: true });
+    goToSlide(activeIndex + 1);
   };
 
-  const handleMomentumEnd = (event) => {
-    const offsetX = event.nativeEvent.contentOffset.x;
-    const index = Math.round(offsetX / Math.max(1, width));
-    if (index >= 0 && index < ONBOARDING_SLIDES.length) {
-      setActiveIndex(index);
-    }
+  const syncIndexFromScroll = (event) => {
+    const offsetX = event?.nativeEvent?.contentOffset?.x ?? 0;
+    const rawIndex = Math.round(offsetX / Math.max(1, pageWidth));
+    const clamped = Math.max(0, Math.min(ONBOARDING_SLIDES.length - 1, rawIndex));
+    setActiveIndex((prev) => (prev === clamped ? prev : clamped));
   };
 
   return (
@@ -139,14 +147,23 @@ export function OnboardingScreen({ onComplete, isReplay = false }) {
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={handleMomentumEnd}
+        onLayout={(event) => {
+          const nextWidth = Math.round(event.nativeEvent.layout.width);
+          if (nextWidth > 0 && nextWidth !== carouselWidth) {
+            setCarouselWidth(nextWidth);
+          }
+        }}
+        onScroll={syncIndexFromScroll}
+        scrollEventThrottle={16}
+        onScrollEndDrag={syncIndexFromScroll}
+        onMomentumScrollEnd={syncIndexFromScroll}
         getItemLayout={(_, index) => ({
-          length: width,
-          offset: width * index,
+          length: pageWidth,
+          offset: pageWidth * index,
           index,
         })}
         renderItem={({ item }) => (
-          <View style={[styles.slidePage, { width }]}>
+          <View style={[styles.slidePage, { width: pageWidth }]}>
             <View
               style={[
                 styles.slideCard,
@@ -209,8 +226,12 @@ export function OnboardingScreen({ onComplete, isReplay = false }) {
           {ONBOARDING_SLIDES.map((s, idx) => {
             const active = idx === activeIndex;
             return (
-              <View
+              <Pressable
                 key={s.id}
+                onPress={() => goToSlide(idx)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`Ir para slide ${idx + 1} de ${ONBOARDING_SLIDES.length}`}
                 style={[
                   styles.dot,
                   {

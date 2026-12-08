@@ -1137,6 +1137,61 @@ export const LocalAsyncStoragePotholeAdapter = {
     ]);
     return true;
   },
+
+  async updateUserAuthorNickname(newNickname, { userId = null, isDemoSession = false } = {}) {
+    assertNotDemoSession(isDemoSession);
+    const cleanNickname = String(newNickname || '').trim();
+    if (cleanNickname.length < 2 || cleanNickname.length > 40) {
+      throw createRepositoryError('Informe um apelido entre 2 e 40 caracteres.');
+    }
+
+    const [reports, commentsMap] = await Promise.all([
+      this.listReports(),
+      readLocalCommentsMap(),
+    ]);
+
+    let reportsChanged = false;
+    const nextReports = reports.map((rep) => {
+      let updatedRep = rep;
+      if (!rep?.isAnonymous && (!userId || rep?.authorUserId === userId)) {
+        updatedRep = { ...updatedRep, authorNickname: cleanNickname };
+        reportsChanged = true;
+      }
+      if (Array.isArray(rep?.verifications)) {
+        const nextVerifs = rep.verifications.map((v) => {
+          if (!v?.isAnonymous && (!userId || v?.authorUserId === userId)) {
+            reportsChanged = true;
+            return { ...v, authorNickname: cleanNickname };
+          }
+          return v;
+        });
+        updatedRep = { ...updatedRep, verifications: nextVerifs };
+      }
+      return updatedRep;
+    });
+
+    if (reportsChanged) {
+      await AsyncStorage.setItem(REPORTS_STORAGE_KEY, JSON.stringify(nextReports));
+    }
+
+    let commentsChanged = false;
+    const nextCommentsMap = {};
+    for (const [pid, list] of Object.entries(commentsMap)) {
+      const arr = Array.isArray(list) ? list : [];
+      nextCommentsMap[pid] = arr.map((c) => {
+        if (!userId || c?.user_id === userId || c?.userId === userId) {
+          commentsChanged = true;
+          return { ...c, author_nickname: cleanNickname, authorNickname: cleanNickname };
+        }
+        return c;
+      });
+    }
+    if (commentsChanged) {
+      await writeLocalCommentsMap(nextCommentsMap);
+    }
+
+    return { nickname: cleanNickname };
+  },
 };
 
 /**
@@ -1923,6 +1978,75 @@ export const SupabasePotholeAdapter = {
     assertNotDemoSession(options?.isDemoSession);
     return LocalAsyncStoragePotholeAdapter.clearAllReports(options);
   },
+
+  async updateUserAuthorNickname(newNickname, { isDemoSession = false } = {}) {
+    assertNotDemoSession(isDemoSession);
+    const cleanNickname = String(newNickname || '').trim();
+    if (cleanNickname.length < 2 || cleanNickname.length > 40) {
+      throw createRepositoryError('Informe um apelido entre 2 e 40 caracteres.');
+    }
+
+    if (!isSupabaseConfigured()) {
+      return LocalAsyncStoragePotholeAdapter.updateUserAuthorNickname(cleanNickname, {
+        isDemoSession,
+      });
+    }
+
+    const { data: authData, error: authErr } = await supabase.auth.getUser();
+    const activeUserId = authData?.user?.id || null;
+    if (authErr || !activeUserId) {
+      throw createRepositoryError(
+        'Sessão expirada ou conta não autenticada. Entre novamente para alterar seu apelido.'
+      );
+    }
+
+    const { error: metadataError } = await supabase.auth.updateUser({
+      data: { nickname: cleanNickname },
+    });
+    if (metadataError) {
+      throw createRepositoryError(
+        metadataError.message || 'Não foi possível atualizar o apelido na sua conta.'
+      );
+    }
+
+    await Promise.all([
+      supabase
+        .from('profiles')
+        .upsert({ id: activeUserId, nickname: cleanNickname }, { onConflict: 'id' }),
+      Promise.resolve(
+        supabase.rpc('sync_user_author_nickname', { p_nickname: cleanNickname })
+      ).catch(() => ({ error: true })),
+    ]);
+
+    // Fallback direto via RLS caso a função RPC ainda não tenha sido aplicada no banco
+    await Promise.all([
+      supabase
+        .from('potholes')
+        .update({ author_nickname: cleanNickname })
+        .eq('user_id', activeUserId)
+        .eq('is_anonymous', false),
+      supabase
+        .from('pothole_updates')
+        .update({ author_nickname: cleanNickname })
+        .eq('user_id', activeUserId)
+        .eq('is_anonymous', false),
+      supabase
+        .from('pothole_comments')
+        .update({ author_nickname: cleanNickname })
+        .eq('user_id', activeUserId),
+    ]).catch(() => {});
+
+    await LocalAsyncStoragePotholeAdapter.updateUserAuthorNickname(cleanNickname, {
+      userId: activeUserId,
+      isDemoSession: false,
+    }).catch(() => {});
+
+    await recordDiagnosticEvent('PERFIL', 'Apelido atualizado e propagado nos registros', {
+      userId: activeUserId,
+    });
+
+    return { nickname: cleanNickname };
+  },
 };
 
 export function createPotholeRepository(adapter) {
@@ -1941,6 +2065,8 @@ export function createPotholeRepository(adapter) {
     addComment: (potholeId, payload) => adapter.addComment(potholeId, payload),
     deleteComment: (commentId, options) => adapter.deleteComment(commentId, options),
     fetchWeeklyRanking: (options) => adapter.fetchWeeklyRanking(options),
+    updateUserAuthorNickname: (newNickname, options) =>
+      adapter.updateUserAuthorNickname(newNickname, options),
     deleteReport: (id, options) => adapter.deleteReport(id, options),
     clearAllReports: (options) => adapter.clearAllReports(options),
   };
