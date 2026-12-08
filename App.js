@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { WHATS_NEW_V1_9_5_KEY } from './src/components/WhatsNewModal';
 import { AppSettingsProvider, useAppSettings } from './src/context/AppSettingsContext';
 import { AuthScreen } from './src/screens/AuthScreen';
 import { MapHomeScreen } from './src/screens/MapHomeScreen';
@@ -102,7 +103,12 @@ function AppRootContent() {
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       {!onboardingDone ? (
-        <OnboardingScreen onComplete={() => setOnboardingDone(true)} />
+        <OnboardingScreen
+          onComplete={() => {
+            AsyncStorage.setItem(WHATS_NEW_V1_9_5_KEY, 'true').catch(() => {});
+            setOnboardingDone(true);
+          }}
+        />
       ) : session ? (
         <MapHomeScreen
           session={session}

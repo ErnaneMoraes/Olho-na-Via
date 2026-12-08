@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.4';
-export const APP_BUILD_TAG = '2026.12.08-weekly-ranking-and-hud-option3';
+export const APP_VERSION = '1.9.5';
+export const APP_BUILD_TAG = '2026.12.08-ranking-podium-info-demo-privacy-whats-new';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.5',
+    date: '08/12/2026',
+    title: 'Ranking Semanal por Raio, Pódio Escalonado, Regras em (i) e Novidades',
+    highlights: [
+      'Ranking Semanal agora filtra pontuações estritamente dentro do raio selecionado no mapa (5 km, 7 km, 10 km ou Tudo) e exibe pódio escalonado com destaque dominante para o 1º lugar.',
+      'Cabeçalho enxuto com subtítulo "{DD/MM} a {DD/MM} • Raio de X km", botão informativo (i) abrindo as regras completas sem abreviações e ocultação de nomes ("Colaborador #N") no Modo Demonstração/Anônimo.',
+      'Adicionado modal único pós-atualização "Novidade na v1.9.5" ao entrar no mapa (sem sobreposição ao Onboarding inicial) com acesso direto "Ver Ranking Agora".',
+    ],
+  },
   {
     version: '1.9.4',
     date: '08/12/2026',

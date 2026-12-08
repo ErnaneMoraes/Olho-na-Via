@@ -309,7 +309,7 @@ export function getCurrentWeekRange(now = new Date()) {
     999
   );
   const pad2 = (n) => String(n).padStart(2, '0');
-  const rangeLabel = `${pad2(startDate.getDate())}/${pad2(startDate.getMonth() + 1)} – ${pad2(
+  const rangeLabel = `${pad2(startDate.getDate())}/${pad2(startDate.getMonth() + 1)} a ${pad2(
     endDate.getDate()
   )}/${pad2(endDate.getMonth() + 1)}`;
 
@@ -319,6 +319,32 @@ export function getCurrentWeekRange(now = new Date()) {
     startIso: startDate.toISOString(),
     endIso: endDate.toISOString(),
     rangeLabel,
+  };
+}
+
+function buildRadiusScopeChecker(userLocation = null, radiusKm = null) {
+  const isUnboundedAll = radiusKm === null || radiusKm === 'all';
+  const numericRadius = isUnboundedAll ? NaN : Number(radiusKm);
+  const hasValidLocation =
+    userLocation &&
+    Number.isFinite(Number(userLocation.latitude)) &&
+    Number.isFinite(Number(userLocation.longitude));
+  const useRadiusFilter =
+    !isUnboundedAll && hasValidLocation && Number.isFinite(numericRadius) && numericRadius > 0;
+
+  return {
+    resolvedRadiusKm: isUnboundedAll ? null : Number.isFinite(numericRadius) ? numericRadius : null,
+    isWithinSelectedRadius: (lat, lng) => {
+      if (!useRadiusFilter) return true;
+      return (
+        calculateDistanceKm(
+          Number(userLocation.latitude),
+          Number(userLocation.longitude),
+          Number(lat),
+          Number(lng)
+        ) <= numericRadius
+      );
+    },
   };
 }
 
@@ -972,8 +998,9 @@ export const LocalAsyncStoragePotholeAdapter = {
     return true;
   },
 
-  async fetchWeeklyRanking() {
+  async fetchWeeklyRanking({ userLocation = null, radiusKm = null } = {}) {
     const { startDate, endDate, startIso, endIso, rangeLabel } = getCurrentWeekRange();
+    const { resolvedRadiusKm } = buildRadiusScopeChecker(userLocation, radiusKm);
     const startTs = startDate.getTime();
     const endTs = endDate.getTime();
     const isWithinWeek = (iso) => {
@@ -983,7 +1010,7 @@ export const LocalAsyncStoragePotholeAdapter = {
 
     try {
       const [reports, commentsMap] = await Promise.all([
-        this.listReports(),
+        this.listReports({ center: userLocation, radiusKm: resolvedRadiusKm }),
         readLocalCommentsMap(),
       ]);
 
@@ -1048,6 +1075,7 @@ export const LocalAsyncStoragePotholeAdapter = {
       }
 
       for (const [potholeId, list] of Object.entries(commentsMap)) {
+        if (!ownerByPotholeId.has(potholeId)) continue;
         const ownerId = ownerByPotholeId.get(potholeId) || null;
         if (!Array.isArray(list)) continue;
         for (const c of list) {
@@ -1069,6 +1097,7 @@ export const LocalAsyncStoragePotholeAdapter = {
         rangeLabel,
         startIso,
         endIso,
+        radiusKm: resolvedRadiusKm,
         entries: finalizeRankingEntries(buckets),
       };
     } catch {
@@ -1076,6 +1105,7 @@ export const LocalAsyncStoragePotholeAdapter = {
         rangeLabel,
         startIso,
         endIso,
+        radiusKm: resolvedRadiusKm,
         entries: [],
       };
     }
@@ -1668,17 +1698,25 @@ export const SupabasePotholeAdapter = {
     return true;
   },
 
-  async fetchWeeklyRanking({ isDemoSession = false } = {}) {
+  async fetchWeeklyRanking({ userLocation = null, radiusKm = null, isDemoSession = false } = {}) {
     if (!isSupabaseConfigured()) {
-      return LocalAsyncStoragePotholeAdapter.fetchWeeklyRanking({ isDemoSession });
+      return LocalAsyncStoragePotholeAdapter.fetchWeeklyRanking({
+        userLocation,
+        radiusKm,
+        isDemoSession,
+      });
     }
 
     const { startIso, endIso, rangeLabel } = getCurrentWeekRange();
+    const { resolvedRadiusKm, isWithinSelectedRadius } = buildRadiusScopeChecker(
+      userLocation,
+      radiusKm
+    );
 
     const [potholesRes, updatesRes, commentsRes] = await Promise.all([
       supabase
         .from('potholes')
-        .select('id, user_id, author_nickname, is_anonymous, created_at')
+        .select('id, user_id, author_nickname, is_anonymous, latitude, longitude, created_at')
         .gte('created_at', startIso)
         .lte('created_at', endIso),
       supabase
@@ -1716,6 +1754,7 @@ export const SupabasePotholeAdapter = {
       potholeMetaById.set(p.id, {
         userId: p.user_id || null,
         createdAtIso: p.created_at || '',
+        inScope: isWithinSelectedRadius(p.latitude, p.longitude),
       });
     }
 
@@ -1737,7 +1776,7 @@ export const SupabasePotholeAdapter = {
     if (missingPotholeIds.length > 0) {
       const { data: parentRows } = await supabase
         .from('potholes')
-        .select('id, user_id, created_at')
+        .select('id, user_id, latitude, longitude, created_at')
         .in('id', missingPotholeIds);
       if (Array.isArray(parentRows)) {
         for (const p of parentRows) {
@@ -1745,6 +1784,7 @@ export const SupabasePotholeAdapter = {
           potholeMetaById.set(p.id, {
             userId: p.user_id || null,
             createdAtIso: p.created_at || '',
+            inScope: isWithinSelectedRadius(p.latitude, p.longitude),
           });
         }
       }
@@ -1781,6 +1821,8 @@ export const SupabasePotholeAdapter = {
 
     for (const p of weekPotholes) {
       if (!p?.user_id) continue;
+      const meta = potholeMetaById.get(p.id);
+      if (!meta?.inScope) continue;
       const ts = Date.parse(p.created_at || '');
       const bucket = ensureBucket(p.user_id, p.author_nickname, Boolean(p.is_anonymous));
       if (bucket) {
@@ -1795,6 +1837,7 @@ export const SupabasePotholeAdapter = {
     for (const u of weekUpdates) {
       if (!u?.user_id) continue;
       const parentMeta = potholeMetaById.get(u.pothole_id);
+      if (!parentMeta?.inScope) continue;
       if (isInitialSnapshotVerification(u, parentMeta?.createdAtIso)) {
         continue;
       }
@@ -1812,7 +1855,7 @@ export const SupabasePotholeAdapter = {
     for (const c of weekComments) {
       if (!c?.user_id) continue;
       const parentMeta = potholeMetaById.get(c.pothole_id);
-      if (!parentMeta?.userId || parentMeta.userId === c.user_id) {
+      if (!parentMeta?.inScope || !parentMeta?.userId || parentMeta.userId === c.user_id) {
         continue;
       }
       const ts = Date.parse(c.created_at || '');
@@ -1847,6 +1890,7 @@ export const SupabasePotholeAdapter = {
       rangeLabel,
       startIso,
       endIso,
+      radiusKm: resolvedRadiusKm,
       entries: finalizeRankingEntries(buckets),
     };
   },

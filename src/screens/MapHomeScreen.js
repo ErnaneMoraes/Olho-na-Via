@@ -1,4 +1,5 @@
 import { FontAwesome6 } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -25,6 +26,7 @@ import { NewReportModal } from '../components/NewReportModal';
 import { PotholeCameraModal } from '../components/PotholeCameraModal';
 import { PotholeDetailModal } from '../components/PotholeDetailModal';
 import { WeeklyRankingModal } from '../components/WeeklyRankingModal';
+import { WHATS_NEW_V1_9_5_KEY, WhatsNewModal } from '../components/WhatsNewModal';
 import {
   getAnonymousModeConfirmationCopy,
   useAppSettings,
@@ -124,6 +126,8 @@ export function MapHomeScreen({
   const gpsStatusRef = useRef('loading');
   const currentBoundsRef = useRef(null);
   const postSubmitTimerRef = useRef(null);
+  const whatsNewTimerRef = useRef(null);
+  const hasCheckedWhatsNewRef = useRef(false);
   const radiusKmRef = useRef(DEFAULT_RADIUS_KM);
   const isDemoRef = useRef(Boolean(session?.isDemo));
 
@@ -142,6 +146,7 @@ export function MapHomeScreen({
 
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [rankingVisible, setRankingVisible] = useState(false);
+  const [whatsNewVisible, setWhatsNewVisible] = useState(false);
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
   const [pendingAnonymousTarget, setPendingAnonymousTarget] = useState(null);
 
@@ -371,8 +376,46 @@ export function MapHomeScreen({
       if (postSubmitTimerRef.current) {
         clearTimeout(postSubmitTimerRef.current);
       }
+      if (whatsNewTimerRef.current) {
+        clearTimeout(whatsNewTimerRef.current);
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Exibe modal único "Novidades v1.9.5" somente após entrar no mapa e nunca sobre o Onboarding
+  useEffect(() => {
+    if (gpsStatus !== 'granted' || hasCheckedWhatsNewRef.current) return;
+    hasCheckedWhatsNewRef.current = true;
+    let active = true;
+
+    AsyncStorage.getItem(WHATS_NEW_V1_9_5_KEY)
+      .then((seen) => {
+        if (!active || seen === 'true') return;
+        whatsNewTimerRef.current = setTimeout(() => {
+          if (active) {
+            setWhatsNewVisible(true);
+          }
+        }, 450);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [gpsStatus]);
+
+  const handleDismissWhatsNew = useCallback(() => {
+    setWhatsNewVisible(false);
+    AsyncStorage.setItem(WHATS_NEW_V1_9_5_KEY, 'true').catch(() => {});
+  }, []);
+
+  const handleViewRankingFromWhatsNew = useCallback(() => {
+    setWhatsNewVisible(false);
+    AsyncStorage.setItem(WHATS_NEW_V1_9_5_KEY, 'true').catch(() => {});
+    setTimeout(() => {
+      setRankingVisible(true);
+    }, Platform.OS === 'web' ? 40 : 180);
   }, []);
 
   // Ao voltar das Configurações do Android apenas quando a permissão estava negada
@@ -1135,6 +1178,9 @@ export function MapHomeScreen({
         <WeeklyRankingModal
           visible={rankingVisible}
           session={session}
+          isAnonymousMode={isAnonymousActive}
+          radiusKm={radiusKm}
+          userLocation={userCoords || DEFAULT_REGION}
           onClose={() => setRankingVisible(false)}
         />
         <ConfirmModal
@@ -1223,6 +1269,9 @@ export function MapHomeScreen({
         <WeeklyRankingModal
           visible={rankingVisible}
           session={session}
+          isAnonymousMode={isAnonymousActive}
+          radiusKm={radiusKm}
+          userLocation={userCoords || DEFAULT_REGION}
           onClose={() => setRankingVisible(false)}
         />
         <ConfirmModal
@@ -1435,7 +1484,16 @@ export function MapHomeScreen({
       <WeeklyRankingModal
         visible={rankingVisible}
         session={session}
+        isAnonymousMode={isAnonymousActive}
+        radiusKm={radiusKm}
+        userLocation={userCoords || DEFAULT_REGION}
         onClose={() => setRankingVisible(false)}
+      />
+
+      <WhatsNewModal
+        visible={whatsNewVisible}
+        onViewRanking={handleViewRankingFromWhatsNew}
+        onDismiss={handleDismissWhatsNew}
       />
 
       <ConfirmModal
