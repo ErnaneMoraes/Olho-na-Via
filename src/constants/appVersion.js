@@ -1,8 +1,26 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.0';
-export const APP_BUILD_TAG = '2026.12.07-comments-clustering-and-thumbnail-fix';
+export const APP_VERSION = '1.9.2';
+export const APP_BUILD_TAG = '2026.12.08-split-circle-mixed-clusters';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.2',
+    date: '08/12/2026',
+    title: 'Clusters Mistos com Círculo Dividido (Vermelho/Verde)',
+    highlights: [
+      'Agrupamentos de mapa com status misto agora exibem círculo dividido 50/50 nas mesmas dimensões originais, com problemas em aberto em vermelho à esquerda, resolvidos em verde à direita e divisor vertical branco nítido de 1,5px.',
+      'Agrupamentos homogêneos mantêm preenchimento sólido vermelho (em aberto) ou verde (resolvidos) com zoom suave ao toque.',
+    ],
+  },
+  {
+    version: '1.9.1',
+    date: '08/12/2026',
+    title: 'Opção "Tudo" no Seletor de Raio do Mapa',
+    highlights: [
+      'Adicionada a quarta opção "Tudo" no seletor de raio da barra superior (5 km padrão, 7 km, 10 km e Tudo) para visualizar todas as ocorrências do banco de dados sem limite de distância.',
+      'Contadores (Todos, Em Aberto e Resolvidos) e clusterização por zoom preservados integralmente tanto na visão global ("Tudo") quanto ao retornar aos raios numéricos.',
+    ],
+  },
   {
     version: '1.9.0',
     date: '07/12/2026',

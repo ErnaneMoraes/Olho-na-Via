@@ -42,8 +42,14 @@ import { canCapturePotholePhotos } from '../utils/devicePlatform';
 
 const GPS_TIMEOUT_MS = 10000;
 const DEFAULT_REGION = { latitude: -19.4683, longitude: -42.5367 };
-const RADIUS_OPTIONS = [5, 7, 10];
+const RADIUS_OPTIONS = [5, 7, 10, null];
 const DEFAULT_RADIUS_KM = 5;
+
+function normalizeRadiusValue(value) {
+  if (value === null || value === 'all') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_RADIUS_KM;
+}
 
 function getWebPositionWithTimeout(timeoutMs = GPS_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
@@ -192,12 +198,15 @@ export function MapHomeScreen({
     Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 12) + 8;
 
   const syncPotholesForRadius = useCallback(
-    async ({ anchorCoords = null, targetRadiusKm = null, showSpinner = false } = {}) => {
+    async ({ anchorCoords = null, targetRadiusKm = undefined, showSpinner = false } = {}) => {
       if (showSpinner) setIsRefreshing(true);
       try {
         const isSupabaseReady = isSupabaseConfigured();
         const center = anchorCoords || userCoordsRef.current || DEFAULT_REGION;
-        const activeRadius = Number(targetRadiusKm) || radiusKmRef.current || DEFAULT_RADIUS_KM;
+        const activeRadius =
+          targetRadiusKm === undefined
+            ? radiusKmRef.current
+            : normalizeRadiusValue(targetRadiusKm);
 
         const reports = await potholeRepository.listReports({
           center,
@@ -209,15 +218,19 @@ export function MapHomeScreen({
         if (center && !isSupabaseReady) {
           const rawSeeds = generateSeedPotholes(center.latitude, center.longitude);
           const mergedSeeds = await potholeRepository.applySeedOverrides(rawSeeds);
-          combined = [...reports, ...mergedSeeds].filter(
-            (item) =>
-              calculateDistanceKm(
-                center.latitude,
-                center.longitude,
-                Number(item?.latitude),
-                Number(item?.longitude)
-              ) <= activeRadius
-          );
+          const allLocal = [...reports, ...mergedSeeds];
+          combined =
+            typeof activeRadius === 'number' && activeRadius > 0
+              ? allLocal.filter(
+                  (item) =>
+                    calculateDistanceKm(
+                      center.latitude,
+                      center.longitude,
+                      Number(item?.latitude),
+                      Number(item?.longitude)
+                    ) <= activeRadius
+                )
+              : allLocal;
         }
 
         setPotholes(combined);
@@ -441,15 +454,15 @@ export function MapHomeScreen({
 
   const handleSelectRadius = useCallback(
     (nextKm) => {
-      const parsed = Number(nextKm) || DEFAULT_RADIUS_KM;
+      const nextValue = normalizeRadiusValue(nextKm);
       setRadiusMenuOpen(false);
-      if (parsed === radiusKmRef.current) return;
-      radiusKmRef.current = parsed;
-      setRadiusKm(parsed);
+      if (nextValue === radiusKmRef.current) return;
+      radiusKmRef.current = nextValue;
+      setRadiusKm(nextValue);
       syncPotholesForRadius({
         showSpinner: true,
         anchorCoords: userCoordsRef.current || DEFAULT_REGION,
-        targetRadiusKm: parsed,
+        targetRadiusKm: nextValue,
       });
     },
     [syncPotholesForRadius]
@@ -791,7 +804,7 @@ export function MapHomeScreen({
                   { color: colors.text, fontVariant: typography.fontVariant },
                 ]}
               >
-                {radiusKm} km
+                {radiusKm === null ? 'Tudo' : `${radiusKm} km`}
               </Text>
               <FontAwesome6
                 name={radiusMenuOpen ? 'chevron-up' : 'chevron-down'}
@@ -815,9 +828,10 @@ export function MapHomeScreen({
               >
                 {RADIUS_OPTIONS.map((optionKm, idx) => {
                   const isSelected = radiusKm === optionKm;
+                  const optionLabel = optionKm === null ? 'Tudo' : `${optionKm} km`;
                   return (
                     <Pressable
-                      key={optionKm}
+                      key={optionKm === null ? 'all' : String(optionKm)}
                       onPress={() => handleSelectRadius(optionKm)}
                       style={({ pressed, hovered }) => [
                         styles.radiusOptionRow,
@@ -844,7 +858,7 @@ export function MapHomeScreen({
                             },
                           ]}
                         >
-                          {optionKm} km
+                          {optionLabel}
                         </Text>
                         {optionKm === DEFAULT_RADIUS_KM ? (
                           <View

@@ -346,12 +346,13 @@ export const LocalAsyncStoragePotholeAdapter = {
           hasComments: localCount > 0,
         };
       });
+      const isUnboundedAll = radiusKm === null || radiusKm === 'all';
       const hasValidCenter =
         center &&
         Number.isFinite(Number(center.latitude)) &&
         Number.isFinite(Number(center.longitude));
-      const numericRadius = Number(radiusKm);
-      if (hasValidCenter && Number.isFinite(numericRadius) && numericRadius > 0) {
+      const numericRadius = isUnboundedAll ? NaN : Number(radiusKm);
+      if (!isUnboundedAll && hasValidCenter && Number.isFinite(numericRadius) && numericRadius > 0) {
         return list.filter(
           (item) =>
             calculateDistanceKm(
@@ -657,17 +658,20 @@ export const SupabasePotholeAdapter = {
     }
 
     try {
+      const isUnboundedAll = radiusKm === null || radiusKm === 'all';
       const hasValidCenter =
         center &&
         Number.isFinite(Number(center.latitude)) &&
         Number.isFinite(Number(center.longitude));
-      const numericRadius = Number(radiusKm);
+      const numericRadius = isUnboundedAll ? NaN : Number(radiusKm);
       const useRadiusFilter =
-        hasValidCenter && Number.isFinite(numericRadius) && numericRadius > 0;
+        !isUnboundedAll && hasValidCenter && Number.isFinite(numericRadius) && numericRadius > 0;
 
-      const queryBounds = useRadiusFilter
-        ? getBoundingBoxForRadius(center.latitude, center.longitude, numericRadius)
-        : bounds;
+      const queryBounds = isUnboundedAll
+        ? null
+        : useRadiusFilter
+          ? getBoundingBoxForRadius(center.latitude, center.longitude, numericRadius)
+          : bounds;
 
       let query = supabase
         .from('potholes')
@@ -675,7 +679,7 @@ export const SupabasePotholeAdapter = {
           'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at'
         )
         .order('created_at', { ascending: false })
-        .limit(useRadiusFilter ? 300 : 150);
+        .limit(isUnboundedAll ? 1000 : useRadiusFilter ? 300 : 150);
 
       if (
         queryBounds &&
