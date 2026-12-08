@@ -130,6 +130,7 @@ export function MapHomeScreen({
 
   const [selectedPothole, setSelectedPothole] = useState(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
+  const [expandCommentsOnOpen, setExpandCommentsOnOpen] = useState(false);
 
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
@@ -478,6 +479,7 @@ export function MapHomeScreen({
           leafletMapRef.current?.centerOn(target.latitude, target.longitude, 17);
           setSelectedPothole(target);
           setPendingVerificationDraft(null);
+          setExpandCommentsOnOpen(item.type === 'pothole_comment');
           setTimeout(() => {
             setDetailModalVisible(true);
           }, Platform.OS === 'web' ? 40 : 160);
@@ -496,6 +498,7 @@ export function MapHomeScreen({
       setRadiusMenuOpen(false);
       setSelectedPothole(found);
       setPendingVerificationDraft(null);
+      setExpandCommentsOnOpen(false);
       setDetailModalVisible(true);
     },
     [potholes]
@@ -619,6 +622,23 @@ export function MapHomeScreen({
     );
     setSelectedPothole((prev) =>
       prev && prev.id === potholeId ? { ...prev, viewCount: nextViewCount } : prev
+    );
+  }, []);
+
+  const handleCommentCountUpdated = useCallback((potholeId, nextCommentsCount) => {
+    if (!potholeId || !Number.isFinite(nextCommentsCount)) return;
+    const normalized = Math.max(0, Number(nextCommentsCount));
+    setPotholes((prev) =>
+      prev.map((item) =>
+        item.id === potholeId
+          ? { ...item, commentsCount: normalized, hasComments: normalized > 0 }
+          : item
+      )
+    );
+    setSelectedPothole((prev) =>
+      prev && prev.id === potholeId
+        ? { ...prev, commentsCount: normalized, hasComments: normalized > 0 }
+        : prev
     );
   }, []);
 
@@ -1407,6 +1427,7 @@ export function MapHomeScreen({
         pothole={selectedPothole}
         session={session}
         initialAnonymous={isAnonymousActive}
+        initialExpandComments={expandCommentsOnOpen}
         pendingVerificationDraft={pendingVerificationDraft}
         pendingReviewNotification={
           pendingReviewNotifications.find((n) => n.pothole_id === selectedPothole?.id) || null
@@ -1414,11 +1435,13 @@ export function MapHomeScreen({
         onClose={() => {
           setDetailModalVisible(false);
           setPendingVerificationDraft(null);
+          setExpandCommentsOnOpen(false);
         }}
         onStartVerification={handleStartVerification}
         onCancelVerificationDraft={() => setPendingVerificationDraft(null)}
         onVerificationSaved={handleVerificationSaved}
         onViewCountUpdated={handleViewCountUpdated}
+        onCommentAdded={handleCommentCountUpdated}
         onAuthorReviewCompleted={refreshNotifications}
         onAdminPotholeDeleted={handleAdminPotholeDeleted}
         onAdminUpdateDeleted={handleAdminUpdateDeleted}
@@ -1530,51 +1553,60 @@ export function MapHomeScreen({
                   </Text>
                 </View>
               ) : (
-                unreadNotifications.map((item) => (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => handleOpenNotification(item)}
-                    disabled={openingNotificationId === item.id}
-                    style={({ pressed }) => [
-                      styles.notifItemCard,
-                      {
-                        backgroundColor: colors.surfaceMuted,
-                        borderColor: colors.primary,
-                        borderWidth: 1,
-                        borderRadius: radiusCard,
-                        opacity: pressed ? 0.85 : 1,
-                      },
-                    ]}
-                  >
-                    <View style={styles.notifItemTop}>
-                      <View style={[styles.notifTypePill, { backgroundColor: colors.accentSoft }]}>
-                        <FontAwesome6 name="circle-check" size={11} color={colors.primary} />
-                        <Text style={[styles.notifTypeText, { color: colors.primary }]}>
-                          Revisão solicitada
+                unreadNotifications.map((item) => {
+                  const isCommentNotif = item.type === 'pothole_comment';
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => handleOpenNotification(item)}
+                      disabled={openingNotificationId === item.id}
+                      style={({ pressed }) => [
+                        styles.notifItemCard,
+                        {
+                          backgroundColor: colors.surfaceMuted,
+                          borderColor: colors.primary,
+                          borderWidth: 1,
+                          borderRadius: radiusCard,
+                          opacity: pressed ? 0.85 : 1,
+                        },
+                      ]}
+                    >
+                      <View style={styles.notifItemTop}>
+                        <View style={[styles.notifTypePill, { backgroundColor: colors.accentSoft }]}>
+                          <FontAwesome6
+                            name={isCommentNotif ? 'comment-dots' : 'circle-check'}
+                            size={11}
+                            color={colors.primary}
+                          />
+                          <Text style={[styles.notifTypeText, { color: colors.primary }]}>
+                            {isCommentNotif ? 'Novo comentário' : 'Revisão solicitada'}
+                          </Text>
+                        </View>
+                        <Text
+                          style={[
+                            styles.notifDate,
+                            { color: colors.textMuted, fontVariant: typography.fontVariant },
+                          ]}
+                        >
+                          {item.createdAtFormatted}
                         </Text>
                       </View>
-                      <Text
-                        style={[
-                          styles.notifDate,
-                          { color: colors.textMuted, fontVariant: typography.fontVariant },
-                        ]}
-                      >
-                        {item.createdAtFormatted}
+                      <Text style={[styles.notifItemTitle, { color: colors.text }]}>
+                        {item.title}
                       </Text>
-                    </View>
-                    <Text style={[styles.notifItemTitle, { color: colors.text }]}>
-                      {item.title}
-                    </Text>
-                    <Text style={[styles.notifItemBody, { color: colors.textSecondary }]}>
-                      {item.body}
-                    </Text>
-                    <Text style={[styles.notifItemAction, { color: colors.primary }]}>
-                      {openingNotificationId === item.id
-                        ? 'Abrindo relato...'
-                        : 'Toque para abrir e avaliar'}
-                    </Text>
-                  </Pressable>
-                ))
+                      <Text style={[styles.notifItemBody, { color: colors.textSecondary }]}>
+                        {item.body}
+                      </Text>
+                      <Text style={[styles.notifItemAction, { color: colors.primary }]}>
+                        {openingNotificationId === item.id
+                          ? 'Abrindo relato...'
+                          : isCommentNotif
+                            ? 'Toque para abrir e ver o comentário'
+                            : 'Toque para abrir e avaliar'}
+                      </Text>
+                    </Pressable>
+                  );
+                })
               )}
             </ScrollView>
           </View>

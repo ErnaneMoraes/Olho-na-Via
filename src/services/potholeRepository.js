@@ -16,6 +16,7 @@ import { isSupabaseConfigured, supabase } from './supabaseClient';
 
 const REPORTS_STORAGE_KEY = '@olhonavia:reports';
 const SEED_UPDATES_STORAGE_KEY = '@olhonavia:seed_updates';
+const COMMENTS_STORAGE_KEY = '@olhonavia:comments';
 const VISITOR_DEVICE_ID_KEY = '@olhonavia:visitor_device_id';
 
 const EARTH_RADIUS_KM = 6371;
@@ -218,11 +219,67 @@ async function mapCloudVerificationRow(row) {
   };
 }
 
+async function readLocalCommentsMap() {
+  try {
+    const raw = await AsyncStorage.getItem(COMMENTS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeLocalCommentsMap(map) {
+  await AsyncStorage.setItem(COMMENTS_STORAGE_KEY, JSON.stringify(map || {}));
+}
+
+function mapCommentRow(row, isDemoSession = false) {
+  return {
+    id: row.id,
+    potholeId: row.pothole_id || row.potholeId || null,
+    userId: isDemoSession ? null : row.user_id || row.userId || null,
+    authorNickname: isDemoSession
+      ? 'Cidadão (oculto)'
+      : String(row.author_nickname || row.authorNickname || 'Cidadão').trim() || 'Cidadão',
+    content: String(row.content || ''),
+    createdAt: row.createdAt || formatDateTimePtBr(row.created_at),
+    createdAtIso: row.created_at || row.createdAtIso || '',
+  };
+}
+
+async function fetchCommentsCountByPotholeIds(potholeIds = []) {
+  const cleanIds = Array.isArray(potholeIds) ? potholeIds.filter(Boolean) : [];
+  if (!isSupabaseConfigured() || cleanIds.length === 0) {
+    return {};
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('pothole_comments')
+      .select('pothole_id')
+      .in('pothole_id', cleanIds);
+
+    if (error || !Array.isArray(data)) {
+      return {};
+    }
+
+    const counts = {};
+    for (const row of data) {
+      if (!row?.pothole_id) continue;
+      counts[row.pothole_id] = (counts[row.pothole_id] || 0) + 1;
+    }
+    return counts;
+  } catch {
+    return {};
+  }
+}
+
 async function mapCloudPotholeRow(
   row,
   updates = [],
   cachedThumbOverride = null,
-  pendingSummary = null
+  pendingSummary = null,
+  commentsCount = 0
 ) {
   const isAnon = Boolean(row.is_anonymous);
   const isFixed = row.status === 'fixed';
@@ -235,7 +292,7 @@ async function mapCloudPotholeRow(
       : [];
 
   const updatesList = Array.isArray(updates) ? updates : [];
-  const hasComments = Boolean(String(row.comment || '').trim()) || updatesList.length > 0;
+  const resolvedCommentsCount = Number(commentsCount) || 0;
 
   return {
     id: row.id,
@@ -259,7 +316,8 @@ async function mapCloudPotholeRow(
     pendingReviewCount: pendingCount,
     pendingReviewUpdateIds: pendingUpdateIds,
     updatesCount: updatesList.length,
-    hasComments,
+    commentsCount: resolvedCommentsCount,
+    hasComments: resolvedCommentsCount > 0,
     verifications: updatesList,
     isCloudReport: true,
   };
@@ -271,10 +329,23 @@ async function mapCloudPotholeRow(
 export const LocalAsyncStoragePotholeAdapter = {
   async listReports({ center = null, radiusKm = null } = {}) {
     try {
-      const raw = await AsyncStorage.getItem(REPORTS_STORAGE_KEY);
+      const [raw, commentsMap] = await Promise.all([
+        AsyncStorage.getItem(REPORTS_STORAGE_KEY),
+        readLocalCommentsMap(),
+      ]);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
-      const list = Array.isArray(parsed) ? parsed : [];
+      const rawList = Array.isArray(parsed) ? parsed : [];
+      const list = rawList.map((item) => {
+        const localCount = Array.isArray(commentsMap[item?.id])
+          ? commentsMap[item.id].length
+          : Number(item?.commentsCount) || 0;
+        return {
+          ...item,
+          commentsCount: localCount,
+          hasComments: localCount > 0,
+        };
+      });
       const hasValidCenter =
         center &&
         Number.isFinite(Number(center.latitude)) &&
@@ -484,6 +555,65 @@ export const LocalAsyncStoragePotholeAdapter = {
     return current.find((item) => item.id === potholeId) || null;
   },
 
+  async listComments(potholeId, { isDemoSession = false } = {}) {
+    if (!potholeId) return [];
+    const map = await readLocalCommentsMap();
+    const list = Array.isArray(map[potholeId]) ? map[potholeId] : [];
+    return list.map((row) => mapCommentRow(row, isDemoSession));
+  },
+
+  async addComment(
+    potholeId,
+    { content, authorNickname, authorUserId = null, isDemoSession = false } = {}
+  ) {
+    assertNotDemoSession(isDemoSession);
+    if (!potholeId) {
+      throw createRepositoryError('Relato inválido para comentar.');
+    }
+    const cleanContent = String(content || '').trim();
+    if (!cleanContent || cleanContent.length > 500) {
+      throw createRepositoryError('O comentário deve ter entre 1 e 500 caracteres.');
+    }
+
+    const now = new Date();
+    const entry = {
+      id: `cmt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      pothole_id: potholeId,
+      user_id: authorUserId || null,
+      author_nickname: String(authorNickname || 'Cidadão').trim() || 'Cidadão',
+      content: cleanContent,
+      created_at: now.toISOString(),
+    };
+
+    const map = await readLocalCommentsMap();
+    const existing = Array.isArray(map[potholeId]) ? map[potholeId] : [];
+    map[potholeId] = [...existing, entry];
+    await writeLocalCommentsMap(map);
+    return mapCommentRow(entry, false);
+  },
+
+  async deleteComment(commentId, { isDemoSession = false } = {}) {
+    assertNotDemoSession(isDemoSession);
+    if (!commentId) return false;
+    const map = await readLocalCommentsMap();
+    let changed = false;
+    const nextMap = {};
+    for (const [pid, list] of Object.entries(map)) {
+      const arr = Array.isArray(list) ? list : [];
+      const filtered = arr.filter((item) => item?.id !== commentId);
+      if (filtered.length !== arr.length) {
+        changed = true;
+      }
+      if (filtered.length > 0) {
+        nextMap[pid] = filtered;
+      }
+    }
+    if (changed) {
+      await writeLocalCommentsMap(nextMap);
+    }
+    return changed;
+  },
+
   async deleteReport(id, { isDemoSession = false } = {}) {
     assertNotDemoSession(isDemoSession);
     const current = await this.listReports();
@@ -583,7 +713,7 @@ export const SupabasePotholeAdapter = {
       }
 
       const ids = potholeRows.map((r) => r.id);
-      const [{ data: updateRows }, pendingByPothole] = await Promise.all([
+      const [{ data: updateRows }, pendingByPothole, commentsCountByPothole] = await Promise.all([
         supabase
           .from('pothole_updates')
           .select(
@@ -592,6 +722,7 @@ export const SupabasePotholeAdapter = {
           .in('pothole_id', ids)
           .order('created_at', { ascending: false }),
         fetchPendingReviewsSummaryByPotholeIds(ids),
+        fetchCommentsCountByPotholeIds(ids),
       ]);
 
       const updatesByPothole = {};
@@ -616,7 +747,8 @@ export const SupabasePotholeAdapter = {
             row,
             updatesByPothole[row.id] || [],
             null,
-            pendingByPothole[row.id] || null
+            pendingByPothole[row.id] || null,
+            commentsCountByPothole[row.id] || 0
           )
         )
       );
@@ -899,7 +1031,8 @@ export const SupabasePotholeAdapter = {
       updatedRow,
       [mappedEntry, ...previousVerifications],
       uploaded.cachedThumbUri,
-      pendingSummary
+      pendingSummary,
+      Number(currentPothole?.commentsCount) || 0
     );
   },
 
@@ -924,7 +1057,7 @@ export const SupabasePotholeAdapter = {
         return isDemoSession ? maskPotholeForDemo(localItem) : localItem;
       }
 
-      const [{ data: updateRows }, pendingByPothole] = await Promise.all([
+      const [{ data: updateRows }, pendingByPothole, commentsCountByPothole] = await Promise.all([
         supabase
           .from('pothole_updates')
           .select(
@@ -933,6 +1066,7 @@ export const SupabasePotholeAdapter = {
           .eq('pothole_id', potholeId)
           .order('created_at', { ascending: false }),
         fetchPendingReviewsSummaryByPotholeIds([potholeId]),
+        fetchCommentsCountByPotholeIds([potholeId]),
       ]);
 
       const mappedUpdates = Array.isArray(updateRows)
@@ -943,13 +1077,118 @@ export const SupabasePotholeAdapter = {
         row,
         mappedUpdates,
         null,
-        pendingByPothole[row.id] || null
+        pendingByPothole[row.id] || null,
+        commentsCountByPothole[row.id] || 0
       );
       return isDemoSession ? maskPotholeForDemo(mapped) : mapped;
     } catch {
       const localItem = await LocalAsyncStoragePotholeAdapter.getReportById(potholeId);
       return isDemoSession ? maskPotholeForDemo(localItem) : localItem;
     }
+  },
+
+  async listComments(potholeId, { isDemoSession = false } = {}) {
+    if (!potholeId) return [];
+    const idStr = String(potholeId);
+    if (!isSupabaseConfigured() || idStr.startsWith('seed-') || idStr.startsWith('rep_')) {
+      return LocalAsyncStoragePotholeAdapter.listComments(potholeId, { isDemoSession });
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('pothole_comments')
+        .select('id, pothole_id, user_id, author_nickname, content, created_at')
+        .eq('pothole_id', potholeId)
+        .order('created_at', { ascending: true });
+
+      if (error || !Array.isArray(data)) {
+        return [];
+      }
+
+      return data.map((row) => mapCommentRow(row, isDemoSession));
+    } catch {
+      return [];
+    }
+  },
+
+  async addComment(potholeId, { content, authorNickname, isDemoSession = false } = {}) {
+    assertNotDemoSession(isDemoSession);
+    if (!potholeId) {
+      throw createRepositoryError('Relato inválido para comentar.');
+    }
+
+    const cleanContent = String(content || '').trim();
+    if (!cleanContent || cleanContent.length > 500) {
+      throw createRepositoryError('O comentário deve ter entre 1 e 500 caracteres.');
+    }
+
+    const idStr = String(potholeId);
+    if (!isSupabaseConfigured() || idStr.startsWith('seed-') || idStr.startsWith('rep_')) {
+      return LocalAsyncStoragePotholeAdapter.addComment(potholeId, {
+        content: cleanContent,
+        authorNickname,
+        isDemoSession,
+      });
+    }
+
+    const { data: authData, error: authErr } = await supabase.auth.getUser();
+    const activeUserId = authData?.user?.id || null;
+    if (authErr || !activeUserId) {
+      throw createRepositoryError(
+        'Sessão expirada ou conta não autenticada. Entre novamente para comentar.'
+      );
+    }
+
+    const cleanNickname = String(authorNickname || 'Cidadão').trim() || 'Cidadão';
+    const { data, error } = await supabase
+      .from('pothole_comments')
+      .insert({
+        pothole_id: potholeId,
+        user_id: activeUserId,
+        author_nickname: cleanNickname,
+        content: cleanContent,
+      })
+      .select('id, pothole_id, user_id, author_nickname, content, created_at')
+      .single();
+
+    if (error || !data) {
+      if (error?.code === '42P01' || error?.code === 'PGRST205') {
+        throw createRepositoryError(
+          'Tabela pothole_comments não encontrada no Supabase. Execute supabase/migrations/20261207_add_pothole_comments.sql no SQL Editor.'
+        );
+      }
+      throw createRepositoryError(
+        error?.message || 'Não foi possível enviar seu comentário.'
+      );
+    }
+
+    await recordDiagnosticEvent('COMENTARIO', 'Comentário publicado no relato', {
+      potholeId,
+    });
+
+    return mapCommentRow(data, false);
+  },
+
+  async deleteComment(commentId, { isDemoSession = false } = {}) {
+    assertNotDemoSession(isDemoSession);
+    if (!commentId) return false;
+    const idStr = String(commentId);
+    if (!isSupabaseConfigured() || idStr.startsWith('cmt_')) {
+      return LocalAsyncStoragePotholeAdapter.deleteComment(commentId, { isDemoSession });
+    }
+
+    const { error } = await supabase
+      .from('pothole_comments')
+      .delete()
+      .eq('id', commentId);
+
+    if (error) {
+      throw createRepositoryError(
+        error?.message || 'Não foi possível excluir o comentário.'
+      );
+    }
+
+    return true;
   },
 
   async deleteReport(id, options = {}) {
@@ -974,6 +1213,9 @@ export function createPotholeRepository(adapter) {
     addVerification: (potholeId, payload) => adapter.addVerification(potholeId, payload),
     addPotholeUpdate: (potholeId, payload) => adapter.addVerification(potholeId, payload),
     updatePotholeStatus: (potholeId, payload) => adapter.addVerification(potholeId, payload),
+    listComments: (potholeId, options) => adapter.listComments(potholeId, options),
+    addComment: (potholeId, payload) => adapter.addComment(potholeId, payload),
+    deleteComment: (commentId, options) => adapter.deleteComment(commentId, options),
     deleteReport: (id, options) => adapter.deleteReport(id, options),
     clearAllReports: (options) => adapter.clearAllReports(options),
   };

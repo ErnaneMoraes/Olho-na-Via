@@ -1,8 +1,19 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.8.4';
-export const APP_BUILD_TAG = '2026.12.07-filter-row-width-and-marker-polish';
+export const APP_VERSION = '1.9.0';
+export const APP_BUILD_TAG = '2026.12.07-comments-clustering-and-thumbnail-fix';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.0',
+    date: '07/12/2026',
+    title: 'Comentários em Relatos, Clusterização no Mapa e Miniaturas Full-Bleed',
+    highlights: [
+      'Adicionada seção expansível "Comentários (N)" nos detalhes do relato (recolhida por padrão) com envio em tempo real, remoção pelo autor/admin e notificação automática ao autor da ocorrência.',
+      'Descrição inicial do autor destacada em cartão próprio "Relato inicial do autor" no topo dos detalhes da ocorrência.',
+      'Implementada clusterização espacial por nível de zoom com contador de relatos agrupados e zoom suave ao toque.',
+      'Corrigido falso positivo do balão de comentários no mapa (exibido apenas quando há comentários reais) e preenchimento 100% full-bleed nas miniaturas quadradas de fotos em retrato.',
+    ],
+  },
   {
     version: '1.8.4',
     date: '07/12/2026',
