@@ -45,6 +45,7 @@ import {
 } from '../services/notificationService';
 import { deletePotholePhotos } from '../services/potholeMediaService';
 import {
+  isInitialSnapshotVerification,
   potholeRepository,
   recordUniquePotholeView,
 } from '../services/potholeRepository';
@@ -179,6 +180,7 @@ export function PotholeDetailModal({
   const [submittingComment, setSubmittingComment] = useState(false);
   const [commentError, setCommentError] = useState('');
   const [deletingCommentId, setDeletingCommentId] = useState(null);
+  const [recoveredOriginalPhoto, setRecoveredOriginalPhoto] = useState(null);
   const [adminBusy, setAdminBusy] = useState(false);
   const [adminIdentities, setAdminIdentities] = useState({});
   const [anonToastMsg, setAnonToastMsg] = useState('');
@@ -477,6 +479,40 @@ export function PotholeDetailModal({
       setVerificationError('');
     }
   }, [pendingVerificationDraft, initialAnonymous]);
+
+  useEffect(() => {
+    setRecoveredOriginalPhoto(null);
+    if (
+      !visible ||
+      !pothole?.id ||
+      !pothole?.isCloudReport ||
+      pothole?.originalThumbUri ||
+      pothole?.originalFullUri
+    ) {
+      return undefined;
+    }
+
+    let active = true;
+    potholeRepository
+      .recoverOriginalPhoto(pothole)
+      .then((recovered) => {
+        if (active && recovered) {
+          setRecoveredOriginalPhoto(recovered);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [
+    visible,
+    pothole,
+    pothole?.id,
+    pothole?.isCloudReport,
+    pothole?.originalThumbUri,
+    pothole?.originalFullUri,
+  ]);
 
   useEffect(() => {
     if (!visible || !effectiveIsAdmin || !pothole) {
@@ -931,6 +967,29 @@ export function PotholeDetailModal({
       ? 'clock'
       : 'triangle-exclamation';
   const verifications = Array.isArray(pothole.verifications) ? pothole.verifications : [];
+  const nonInitialVerifications = verifications.filter(
+    (entry) =>
+      entry?.id !== pothole.originalSnapshotUpdateId &&
+      !isInitialSnapshotVerification(entry, pothole.createdAtIso)
+  );
+  const fallbackLocalInitialThumb =
+    !pothole.isCloudReport && verifications.length === 0 ? pothole.thumbUri || null : null;
+  const fallbackLocalInitialFull =
+    !pothole.isCloudReport && verifications.length === 0
+      ? pothole.fullUri || pothole.thumbUri || null
+      : null;
+  const originalThumbUri =
+    pothole.originalThumbUri ||
+    recoveredOriginalPhoto?.thumbUri ||
+    fallbackLocalInitialThumb ||
+    null;
+  const originalFullUri =
+    pothole.originalFullUri ||
+    recoveredOriginalPhoto?.fullUri ||
+    originalThumbUri ||
+    fallbackLocalInitialFull ||
+    null;
+  const totalTimelineCount = nonInitialVerifications.length + 1;
   const pendingUpdateIdSet = new Set([
     ...(Array.isArray(pothole.pendingReviewUpdateIds) ? pothole.pendingReviewUpdateIds : []),
     ...effectivePendingReviews.map((r) => r.pothole_update_id).filter(Boolean),
@@ -2067,17 +2126,12 @@ export function PotholeDetailModal({
                 <View style={styles.timelineHeaderRow}>
                   <FontAwesome6 name="clock-rotate-left" size={14} color={colors.primary} />
                   <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                    Histórico de Verificações ({verifications.length})
+                    Histórico de Verificações ({totalTimelineCount})
                   </Text>
                 </View>
 
-                {verifications.length === 0 ? (
-                  <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                    Nenhuma verificação comunitária ainda. Seja o primeiro a atualizar!
-                  </Text>
-                ) : (
-                  <View style={styles.timelineList}>
-                    {verifications.map((entry, idx) => {
+                <View style={styles.timelineList}>
+                  {nonInitialVerifications.map((entry, idx) => {
                       const entryThumb = entry.thumbUri || entry.fullUri;
                       const entryFixed = entry.status === 'fixed';
                       const isAuthorApproval = Boolean(
@@ -2266,8 +2320,123 @@ export function PotholeDetailModal({
                         </View>
                       );
                     })}
+
+                  {/* Entrada canônica do Registro Inicial preservando a foto original do relato */}
+                  <View
+                    key="initial-report"
+                    style={[styles.timelineItem, { borderLeftColor: colors.primary }]}
+                  >
+                    <View style={styles.timelineItemTop}>
+                      <View
+                        style={[
+                          styles.miniBadge,
+                          {
+                            backgroundColor: colors.accentSoft,
+                            borderColor: colors.primary,
+                            borderWidth: 1,
+                          },
+                        ]}
+                      >
+                        <FontAwesome6 name="flag" size={10} color={colors.primary} />
+                        <Text style={[styles.miniBadgeText, { color: colors.primary }]}>
+                          Registro inicial
+                        </Text>
+                      </View>
+                      <Text
+                        style={[
+                          styles.timelineDate,
+                          { color: colors.textMuted, fontVariant: typography.fontVariant },
+                        ]}
+                      >
+                        {pothole.createdAt}
+                      </Text>
+                    </View>
+
+                    <View style={styles.timelineContentRow}>
+                      <View style={styles.flexOne}>
+                        <View style={styles.timelineAuthorRow}>
+                          <FontAwesome6
+                            name={isDemo || pothole.isAnonymous ? 'user-secret' : 'user'}
+                            size={11}
+                            color={colors.textSecondary}
+                          />
+                          <Text style={[styles.timelineAuthor, { color: colors.text }]}>
+                            {isDemo
+                              ? 'Cidadão (oculto)'
+                              : pothole.isAnonymous
+                                ? 'Usuário Anônimo'
+                                : pothole.authorNickname}
+                          </Text>
+                        </View>
+                        {effectiveIsAdmin && pothole.isAnonymous ? (
+                          <View
+                            style={[
+                              styles.adminAuthorBadge,
+                              {
+                                backgroundColor: colors.adminCardBg,
+                                borderColor: colors.adminCardBorder,
+                              },
+                            ]}
+                          >
+                            <FontAwesome6
+                              name="user-shield"
+                              size={11}
+                              color={colors.adminCardTitle}
+                            />
+                            <Text
+                              style={[
+                                styles.adminAuthorBadgeText,
+                                { color: colors.adminCardTitle },
+                              ]}
+                            >
+                              {formatAdminRealAuthorLabel(
+                                adminIdentities[pothole.authorUserId],
+                                pothole.authorUserId
+                              )}
+                            </Text>
+                          </View>
+                        ) : null}
+                        <Text style={[styles.timelineNote, { color: colors.textSecondary }]}>
+                          {pothole.comment?.trim() || 'Problema na via reportado.'}
+                        </Text>
+                      </View>
+
+                      {originalThumbUri || originalFullUri ? (
+                        <Pressable
+                          onPress={() =>
+                            openZoomViewer({
+                              thumbUri: originalThumbUri || originalFullUri,
+                              fullUri: originalFullUri || originalThumbUri,
+                            })
+                          }
+                          style={[
+                            styles.timelineThumbWrap,
+                            { borderColor: colors.border, borderRadius: radiusInput },
+                          ]}
+                        >
+                          <Image
+                            source={{ uri: originalThumbUri || originalFullUri }}
+                            style={styles.timelineThumbImg}
+                            resizeMode="cover"
+                          />
+                        </Pressable>
+                      ) : (
+                        <View
+                          style={[
+                            styles.timelineIconBadge,
+                            {
+                              backgroundColor: colors.accentSoft,
+                              borderColor: colors.primary,
+                              borderRadius: radiusInput,
+                            },
+                          ]}
+                        >
+                          <FontAwesome6 name="camera" size={16} color={colors.primary} />
+                        </View>
+                      )}
+                    </View>
                   </View>
-                )}
+                </View>
               </View>
             </ScrollView>
           </KeyboardAvoidingView>

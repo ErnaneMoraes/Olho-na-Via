@@ -370,6 +370,68 @@ export async function submitRepairAuthorReview({
 
   const potholePatch = { status: nextStatus };
   if (approved && approvedReview?.thumb_url && approvedReview?.full_url) {
+    try {
+      const [{ data: dbPothole }, { data: existingUpdates }] = await Promise.all([
+        supabase
+          .from('potholes')
+          .select('id, user_id, author_nickname, is_anonymous, comment, thumb_url, full_url, created_at')
+          .eq('id', targetPotholeId)
+          .maybeSingle(),
+        supabase
+          .from('pothole_updates')
+          .select('id, status, thumb_url, full_url, created_at')
+          .eq('pothole_id', targetPotholeId),
+      ]);
+
+      if (
+        dbPothole &&
+        (dbPothole.thumb_url || dbPothole.full_url) &&
+        dbPothole.thumb_url !== approvedReview.thumb_url &&
+        dbPothole.full_url !== approvedReview.full_url
+      ) {
+        const potholeTs = Date.parse(dbPothole.created_at || '');
+        const alreadyArchived =
+          Array.isArray(existingUpdates) &&
+          existingUpdates.some((u) => {
+            if (
+              (dbPothole.thumb_url && u.thumb_url === dbPothole.thumb_url) ||
+              (dbPothole.full_url && u.full_url === dbPothole.full_url)
+            ) {
+              return true;
+            }
+            const uTs = Date.parse(u.created_at || '');
+            return (
+              u.status === 'open' &&
+              Boolean(u.thumb_url || u.full_url) &&
+              Number.isFinite(potholeTs) &&
+              Number.isFinite(uTs) &&
+              Math.abs(uTs - potholeTs) <= 5000
+            );
+          });
+
+        if (!alreadyArchived) {
+          const isAnon = Boolean(dbPothole.is_anonymous);
+          await supabase.from('pothole_updates').insert({
+            pothole_id: targetPotholeId,
+            user_id: activeUserId,
+            author_nickname: isAnon
+              ? 'Usuário Anônimo'
+              : String(dbPothole.author_nickname || 'Cidadão').trim() || 'Cidadão',
+            is_anonymous: isAnon,
+            status: 'open',
+            note:
+              String(dbPothole.comment || '').trim() ||
+              'Registro inicial do problema na via.',
+            thumb_url: dbPothole.thumb_url || null,
+            full_url: dbPothole.full_url || null,
+            created_at: dbPothole.created_at || new Date().toISOString(),
+          });
+        }
+      }
+    } catch {
+      // Preservação best-effort; não impede a aprovação principal
+    }
+
     potholePatch.thumb_url = approvedReview.thumb_url;
     potholePatch.full_url = approvedReview.full_url;
   }
