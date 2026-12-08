@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.0';
-export const APP_BUILD_TAG = '2026.12.07-comments-clustering-and-thumbnail-fix';
+export const APP_VERSION = '1.9.1';
+export const APP_BUILD_TAG = '2026.12.08-radius-option-tudo';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.1',
+    date: '08/12/2026',
+    title: 'Opção "Tudo" no Seletor de Raio do Mapa',
+    highlights: [
+      'Adicionada a quarta opção "Tudo" no seletor de raio da barra superior (5 km padrão, 7 km, 10 km e Tudo) para visualizar todas as ocorrências do banco de dados sem limite de distância.',
+      'Contadores (Todos, Em Aberto e Resolvidos) e clusterização por zoom preservados integralmente tanto na visão global ("Tudo") quanto ao retornar aos raios numéricos.',
+    ],
+  },
   {
     version: '1.9.0',
     date: '07/12/2026',
