@@ -1563,7 +1563,7 @@ export function PotholeDetailModal({
                         { backgroundColor: colors.accentSoft },
                       ]}
                     >
-                      <FontAwesome6 name="camera" size={14} color={colors.primary} />
+                      <FontAwesome6 name="camera" size={18} color={colors.primary} />
                     </View>
                     <View style={styles.updateAccordionTitleWrap}>
                       <Text style={[styles.sectionTitle, { color: colors.text }]}>
@@ -1578,7 +1578,7 @@ export function PotholeDetailModal({
                     </View>
                     <FontAwesome6
                       name={isUpdateCardExpanded ? 'chevron-up' : 'chevron-down'}
-                      size={14}
+                      size={16}
                       color={colors.textSecondary}
                     />
                   </Pressable>
@@ -1595,20 +1595,16 @@ export function PotholeDetailModal({
                         problema na via continua em aberto ou já foi resolvido.
                       </Text>
 
-                      <View style={styles.actionRow}>
+                      <View style={styles.updateButtonsColumn}>
                         <DangerButton
-                          compact
                           label="Continua em Aberto"
                           icon="triangle-exclamation"
                           onPress={() => onStartVerification(pothole, 'open')}
-                          style={styles.flexOne}
                         />
                         <SaveButton
-                          compact
                           label="Já foi Resolvido"
                           icon="circle-check"
                           onPress={() => onStartVerification(pothole, 'fixed')}
-                          style={styles.flexOne}
                         />
                       </View>
 
@@ -2102,7 +2098,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   statusBadgeText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
   },
   amberPendingPill: {
@@ -2194,9 +2190,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   noPhotoText: {
-    fontSize: 13,
+    fontSize: 15,
     textAlign: 'center',
-    lineHeight: 19,
+    lineHeight: 22,
   },
   sectionCard: {
     padding: 15,
@@ -2217,7 +2213,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   authorName: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
   },
   adminAuthorBadge: {
@@ -2240,7 +2236,7 @@ const styles = StyleSheet.create({
     color: '#8C1D18',
   },
   dateText: {
-    fontSize: 12,
+    fontSize: 13,
   },
   addressRow: {
     flexDirection: 'row',
@@ -2249,13 +2245,13 @@ const styles = StyleSheet.create({
   },
   addressText: {
     flex: 1,
-    fontSize: 14,
-    fontWeight: '600',
-    lineHeight: 20,
+    fontSize: 16,
+    fontWeight: '700',
+    lineHeight: 22,
   },
   commentText: {
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: 15,
+    lineHeight: 22,
   },
   metaFooter: {
     flexDirection: 'row',
@@ -2272,19 +2268,22 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   confirmationsText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '600',
   },
   sectionTitle: {
-    fontSize: 15,
+    fontSize: 18,
     fontWeight: '700',
   },
   helperText: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 15,
+    lineHeight: 22,
   },
   actionRow: {
     flexDirection: 'row',
+    gap: 10,
+  },
+  updateButtonsColumn: {
     gap: 10,
   },
   draftRow: {
@@ -2302,11 +2301,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   noteInput: {
-    minHeight: 74,
+    minHeight: 78,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 15,
+    lineHeight: 22,
   },
   anonSwitchRow: {
     flexDirection: 'row',
@@ -2322,8 +2321,8 @@ const styles = StyleSheet.create({
   },
   infoCalloutText: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: '600',
   },
   toastPill: {
@@ -2341,11 +2340,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   switchLabel: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '700',
   },
   switchHint: {
-    fontSize: 11,
+    fontSize: 13,
+    lineHeight: 19,
   },
   errorText: {
     fontSize: 12,
@@ -2397,12 +2397,12 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   timelineAuthor: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
   },
   timelineNote: {
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: 15,
+    lineHeight: 22,
     marginTop: 2,
   },
   timelineThumbWrap: {
@@ -2516,8 +2516,8 @@ const styles = StyleSheet.create({
   },
   updateScopeHintText: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 14,
+    lineHeight: 20,
   },
   updateAccordionCard: {
     overflow: 'hidden',
@@ -2530,23 +2530,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 14,
-    minHeight: 48,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    minHeight: 52,
   },
   updateAccordionIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
   },
   updateAccordionTitleWrap: {
     flex: 1,
-    gap: 2,
+    gap: 3,
   },
   updateAccordionSubtitle: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 14,
+    lineHeight: 20,
   },
   updateAccordionBody: {
     paddingHorizontal: 14,

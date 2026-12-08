@@ -657,8 +657,14 @@ export function MapHomeScreen({
     }
   }, [pendingAnonymousTarget, onSetAnonymousMode, onToggleAnonymousMode]);
 
+  const handleRequestLogoutFromSettings = useCallback(() => {
+    setSettingsVisible(false);
+    setTimeout(() => {
+      setLogoutModalVisible(true);
+    }, Platform.OS === 'web' ? 40 : 180);
+  }, []);
+
   const anonConfirmCopy = getAnonymousModeConfirmationCopy(Boolean(pendingAnonymousTarget));
-  const compactTopControls = windowWidth < 460 || (isDesktopWeb && windowWidth < 960);
 
   const renderTopBarCard = () => (
     <View
@@ -711,7 +717,7 @@ export function MapHomeScreen({
           name={
             session?.isDemo ? 'eye' : isAnonymousActive ? 'user-secret' : 'user-check'
           }
-          size={13}
+          size={15}
           color={
             session?.isDemo
               ? colors.textSecondary
@@ -726,7 +732,6 @@ export function MapHomeScreen({
           style={[
             styles.identityText,
             {
-              fontSize: compactTopControls ? 13 : 14,
               color: session?.isDemo
                 ? colors.text
                 : isAnonymousActive
@@ -758,7 +763,7 @@ export function MapHomeScreen({
                 },
               ]}
             >
-              <FontAwesome6 name="bullseye" size={11} color={colors.primary} />
+              <FontAwesome6 name="bullseye" size={14} color={colors.primary} />
               <Text
                 numberOfLines={1}
                 style={[
@@ -770,7 +775,7 @@ export function MapHomeScreen({
               </Text>
               <FontAwesome6
                 name={radiusMenuOpen ? 'chevron-up' : 'chevron-down'}
-                size={10}
+                size={12}
                 color={colors.textSecondary}
               />
             </Pressable>
@@ -857,7 +862,6 @@ export function MapHomeScreen({
             accessibilityLabel="Atualizar mapa"
             style={({ pressed, hovered }) => [
               styles.iconActionBtn,
-              compactTopControls ? styles.iconActionBtnCompact : null,
               Platform.OS === 'web' ? styles.webPointer : null,
               {
                 backgroundColor: colors.surfaceMuted,
@@ -869,7 +873,7 @@ export function MapHomeScreen({
             {isRefreshing ? (
               <ActivityIndicator size="small" color={colors.primary} />
             ) : (
-              <FontAwesome6 name="rotate" size={14} color={colors.primary} />
+              <FontAwesome6 name="rotate" size={20} color={colors.primary} />
             )}
           </Pressable>
         ) : null}
@@ -884,7 +888,6 @@ export function MapHomeScreen({
             accessibilityLabel="Abrir Notificações"
             style={({ pressed, hovered }) => [
               styles.iconActionBtn,
-              compactTopControls ? styles.iconActionBtnCompact : null,
               Platform.OS === 'web' ? styles.webPointer : null,
               {
                 backgroundColor:
@@ -896,7 +899,7 @@ export function MapHomeScreen({
           >
             <FontAwesome6
               name="bell"
-              size={14}
+              size={20}
               color={unreadNotifications.length > 0 ? colors.primary : colors.text}
             />
             {unreadNotifications.length > 0 ? (
@@ -917,7 +920,6 @@ export function MapHomeScreen({
           accessibilityLabel="Abrir Configurações"
           style={({ pressed, hovered }) => [
             styles.iconActionBtn,
-            compactTopControls ? styles.iconActionBtnCompact : null,
             Platform.OS === 'web' ? styles.webPointer : null,
             {
               backgroundColor: colors.surfaceMuted,
@@ -926,27 +928,7 @@ export function MapHomeScreen({
             },
           ]}
         >
-          <FontAwesome6 name="gear" size={15} color={colors.text} />
-        </Pressable>
-
-        <Pressable
-          onPress={() => {
-            setRadiusMenuOpen(false);
-            setLogoutModalVisible(true);
-          }}
-          accessibilityLabel="Sair da conta"
-          style={({ pressed, hovered }) => [
-            styles.iconActionBtn,
-            compactTopControls ? styles.iconActionBtnCompact : null,
-            Platform.OS === 'web' ? styles.webPointer : null,
-            {
-              backgroundColor: colors.dangerSoft,
-              borderRadius: radiusButton,
-              opacity: pressed ? 0.8 : hovered ? 0.88 : 1,
-            },
-          ]}
-        >
-          <FontAwesome6 name="right-from-bracket" size={15} color={colors.danger} />
+          <FontAwesome6 name="gear" size={20} color={colors.text} />
         </Pressable>
       </View>
     </View>
@@ -960,11 +942,12 @@ export function MapHomeScreen({
     ];
 
     return (
-      <View
-        style={[
-          !isDesktopWeb ? SharedStyles.contentContainer : styles.desktopCardFullWidth,
-          styles.filterRow,
-        ]}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        bounces={false}
+        style={isDesktopWeb ? styles.desktopCardFullWidth : styles.filterScroll}
+        contentContainerStyle={styles.filterRowContent}
       >
         {filterOptions.map((opt) => {
           const active = statusFilter === opt.id;
@@ -1003,11 +986,10 @@ export function MapHomeScreen({
             >
               <FontAwesome6
                 name={opt.icon}
-                size={12}
+                size={16}
                 color={active ? '#FFFFFF' : inactiveIconColor}
               />
               <Text
-                numberOfLines={1}
                 style={[
                   styles.filterPillText,
                   {
@@ -1021,7 +1003,7 @@ export function MapHomeScreen({
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
     );
   };
 
@@ -1051,7 +1033,7 @@ export function MapHomeScreen({
         style={[
           styles.filterBarWrapper,
           {
-            top: topSafeOffset + 64,
+            top: topSafeOffset + 70,
             zIndex: 18,
           },
         ]}
@@ -1110,6 +1092,7 @@ export function MapHomeScreen({
         session={session}
         onSetAnonymousMode={onSetAnonymousMode}
         onModerationChange={handleManualRefresh}
+        onRequestLogout={handleRequestLogoutFromSettings}
         onClose={() => setSettingsVisible(false)}
       />
         <ConfirmModal
@@ -1192,6 +1175,7 @@ export function MapHomeScreen({
         session={session}
         onSetAnonymousMode={onSetAnonymousMode}
         onModerationChange={handleManualRefresh}
+        onRequestLogout={handleRequestLogoutFromSettings}
         onClose={() => setSettingsVisible(false)}
       />
         <ConfirmModal
@@ -1274,8 +1258,8 @@ export function MapHomeScreen({
             bottom: isDesktopWeb
               ? session?.isDemo
                 ? 24
-                : 88
-              : Math.max(20, insets.bottom + 16) + (session?.isDemo ? 74 : 62),
+                : 94
+              : Math.max(20, insets.bottom + 16) + (session?.isDemo ? 78 : 68),
             right: isDesktopWeb ? 24 : 16,
             backgroundColor: colors.card,
             borderColor: colors.border,
@@ -1288,7 +1272,7 @@ export function MapHomeScreen({
         {isCenteringGps ? (
           <ActivityIndicator size="small" color={colors.primary} />
         ) : (
-          <FontAwesome6 name="location-crosshairs" size={18} color={colors.primary} />
+          <FontAwesome6 name="location-crosshairs" size={24} color={colors.primary} />
         )}
       </Pressable>
 
@@ -1347,11 +1331,11 @@ export function MapHomeScreen({
             },
           ]}
         >
-          <FontAwesome6 name="plus" size={16} color={colors.primaryText} />
+          <FontAwesome6 name="plus" size={22} color={colors.primaryText} />
           <Text
             style={[
               styles.fabLabel,
-              { color: colors.primaryText, fontWeight: typography.labelWeight },
+              { color: colors.primaryText, fontWeight: '700' },
             ]}
           >
             Novo Registro
@@ -1364,6 +1348,7 @@ export function MapHomeScreen({
         session={session}
         onSetAnonymousMode={onSetAnonymousMode}
         onModerationChange={handleManualRefresh}
+        onRequestLogout={handleRequestLogoutFromSettings}
         onClose={() => setSettingsVisible(false)}
       />
 
@@ -1686,16 +1671,16 @@ const styles = StyleSheet.create({
   desktopHudWrapper: {
     position: 'absolute',
     left: 16,
-    width: 420,
-    maxWidth: '42%',
+    width: 460,
+    maxWidth: '46%',
     gap: 10,
     zIndex: 20,
   },
   desktopDemoWrapper: {
     position: 'absolute',
     left: 16,
-    width: 420,
-    maxWidth: '42%',
+    width: 460,
+    maxWidth: '46%',
     zIndex: 15,
   },
   desktopCardFullWidth: {
@@ -1720,14 +1705,16 @@ const styles = StyleSheet.create({
   identityPill: {
     flex: 1,
     minWidth: 0,
+    minHeight: 42,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    gap: 6,
+    paddingVertical: 8,
+    gap: 8,
   },
   identityText: {
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
     flexShrink: 1,
   },
   demoBadge: {
@@ -1746,14 +1733,10 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   iconActionBtn: {
-    width: 38,
-    height: 38,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  iconActionBtnCompact: {
-    width: 32,
-    height: 32,
   },
   notifBadge: {
     position: 'absolute',
@@ -1852,16 +1835,22 @@ const styles = StyleSheet.create({
   filterBarWrapper: {
     position: 'absolute',
     left: 16,
-    right: 16,
+    right: 0,
     zIndex: 18,
   },
   filtersSection: {
     gap: 8,
   },
-  filterRow: {
+  filterScroll: {
+    width: '100%',
+    flexGrow: 0,
+  },
+  filterRowContent: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    paddingRight: 16,
+    paddingVertical: 2,
   },
   radiusDismissBackdrop: {
     ...StyleSheet.absoluteFillObject,
@@ -1873,19 +1862,20 @@ const styles = StyleSheet.create({
     zIndex: 35,
   },
   radiusTriggerPill: {
+    height: 42,
+    minHeight: 42,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-    gap: 5,
+    paddingHorizontal: 10,
+    gap: 6,
   },
   radiusTriggerText: {
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '700',
   },
   radiusDropdownMenu: {
     position: 'absolute',
-    top: 40,
+    top: 48,
     right: 0,
     minWidth: 180,
     overflow: 'hidden',
@@ -1918,37 +1908,40 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   filterPill: {
-    flex: 1,
+    flexShrink: 0,
+    minHeight: 42,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 7,
-    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    gap: 7,
   },
   filterPillText: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: '700',
   },
   myLocationFab: {
     position: 'absolute',
-    width: 48,
-    height: 48,
+    width: 52,
+    height: 52,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 15,
   },
   fab: {
     position: 'absolute',
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 18,
+    paddingHorizontal: 22,
     paddingVertical: 14,
-    gap: 9,
+    gap: 10,
     zIndex: 15,
   },
   fabLabel: {
-    fontSize: 15,
+    fontSize: 16,
+    fontWeight: '700',
   },
   demoReadOnlyWrapper: {
     position: 'absolute',

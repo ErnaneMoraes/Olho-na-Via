@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.8.2';
-export const APP_BUILD_TAG = '2026.12.07-topbar-align-and-novo-registro';
+export const APP_VERSION = '1.8.3';
+export const APP_BUILD_TAG = '2026.12.07-larger-ui-and-logout-in-settings';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.8.3',
+    date: '07/12/2026',
+    title: 'Botões e Textos Maiores + Logout nas Configurações',
+    highlights: [
+      'Ação "Sair da Conta" movida da barra superior do mapa para dentro do modal de Configurações, liberando espaço para exibir o nome completo do usuário sem cortes.',
+      'Botões e textos da barra superior (42px, ícones de 20px), dos filtros deslizáveis (sem reticências) e dos botões flutuantes do mapa (+ Novo Registro com 54px e GPS com 52x52px) ampliados para maior conforto ao toque.',
+      'Tipografia e altura mínima de botões (48px) aprimoradas nos modais de Configurações, Detalhes do Relato (incluindo o cartão expansível Atualizar Situação da Via) e Revisão de Foto.',
+    ],
+  },
   {
     version: '1.8.2',
     date: '07/12/2026',
