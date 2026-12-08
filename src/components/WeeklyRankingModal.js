@@ -169,8 +169,128 @@ export function WeeklyRankingModal({
             },
           ]}
         >
-          {/* Cabeçalho enxuto com botão (i) e botão fechar (X) */}
-          <View style={[styles.header, { borderBottomColor: colors.dividerColor }]}>
+          {rulesOverlayVisible ? (
+            <>
+              {/* Cabeçalho da visualização de regras de pontuação */}
+              <View style={[styles.header, { borderBottomColor: colors.dividerColor }]}>
+                <View style={styles.headerLeft}>
+                  <View
+                    style={[
+                      styles.rulesIconCircle,
+                      {
+                        backgroundColor: goldPalette.bg,
+                        borderColor: goldPalette.border,
+                      },
+                    ]}
+                  >
+                    <FontAwesome6 name="info" size={15} color={goldPalette.accent} />
+                  </View>
+                  <View style={styles.headerTitles}>
+                    <Text numberOfLines={1} style={[styles.headerTitle, { color: colors.text }]}>
+                      Como funciona a pontuação
+                    </Text>
+                  </View>
+                </View>
+
+                <Pressable
+                  onPress={() => setRulesOverlayVisible(false)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Voltar para o ranking"
+                  style={({ pressed, hovered }) => [
+                    styles.headerCircleBtn,
+                    isWeb ? styles.webPointer : null,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      opacity: pressed ? 0.8 : hovered ? 0.9 : 1,
+                    },
+                  ]}
+                >
+                  <FontAwesome6 name="arrow-left" size={14} color={colors.text} />
+                </Pressable>
+              </View>
+
+              <ScrollView
+                style={styles.scrollArea}
+                contentContainerStyle={styles.rulesScrollContent}
+                showsVerticalScrollIndicator={false}
+              >
+                <View style={styles.rulesItemsList}>
+                  <View
+                    style={[
+                      styles.ruleItemBox,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                        borderRadius: radiusInput,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.rulePointsBadge, { color: colors.danger }]}>+3 pontos</Text>
+                    <Text style={[styles.ruleItemText, { color: colors.text }]}>
+                      Novo registro de ocorrência publicada na via
+                    </Text>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.ruleItemBox,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                        borderRadius: radiusInput,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.rulePointsBadge, { color: colors.success }]}>+2 pontos</Text>
+                    <Text style={[styles.ruleItemText, { color: colors.text }]}>
+                      Atualização de status (confirmar que continua em aberto ou marcar como resolvido)
+                    </Text>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.ruleItemBox,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                        borderRadius: radiusInput,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.rulePointsBadge, { color: colors.primary }]}>+1 ponto</Text>
+                    <Text style={[styles.ruleItemText, { color: colors.text }]}>
+                      Comentário útil publicado no relato de outro usuário
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={[styles.rulesFootnote, { color: colors.textSecondary }]}>
+                  A pontuação é reiniciada toda segunda-feira à 00h e considera apenas as atividades
+                  dentro do raio selecionado no mapa.
+                </Text>
+              </ScrollView>
+
+              <View
+                style={[
+                  styles.rulesFooterBar,
+                  {
+                    backgroundColor: colors.card,
+                    borderTopColor: colors.dividerColor,
+                  },
+                ]}
+              >
+                <PrimaryButton
+                  label="Entendi"
+                  icon="check"
+                  onPress={() => setRulesOverlayVisible(false)}
+                />
+              </View>
+            </>
+          ) : (
+            <>
+              {/* Cabeçalho enxuto com botão (i) e botão fechar (X) */}
+              <View style={[styles.header, { borderBottomColor: colors.dividerColor }]}>
             <View style={styles.headerLeft}>
               <View
                 style={[
@@ -336,7 +456,6 @@ export function WeeklyRankingModal({
                 <View style={styles.podiumRow}>
                   {podiumSlots.map((item) => {
                     const isFirst = item.rank === 1;
-                    const isSecond = item.rank === 2;
                     const isMe = Boolean(currentUserId && item.userId === currentUserId);
                     const cfg = getPodiumConfig(item.rank);
 
@@ -345,11 +464,7 @@ export function WeeklyRankingModal({
                         key={item.userId}
                         style={[
                           styles.podiumCard,
-                          isFirst
-                            ? styles.podiumCardFirst
-                            : isSecond
-                              ? styles.podiumCardSecond
-                              : styles.podiumCardThird,
+                          isFirst ? styles.podiumCardFirst : styles.podiumCardSide,
                           topThree.length === 1 ? styles.podiumCardSolo : null,
                           isFirst ? styles.firstElevatedShadow : cardShadow,
                           {
@@ -362,17 +477,13 @@ export function WeeklyRankingModal({
                       >
                         <View
                           style={[
-                            isFirst
-                              ? styles.medalCircleFirst
-                              : isSecond
-                                ? styles.medalCircleSecond
-                                : styles.medalCircleThird,
+                            isFirst ? styles.medalCircleFirst : styles.medalCircleSide,
                             { backgroundColor: cfg.medalBg },
                           ]}
                         >
                           <FontAwesome6
                             name={cfg.icon}
-                            size={isFirst ? 19 : isSecond ? 13 : 12}
+                            size={isFirst ? 19 : 13}
                             color={cfg.accent}
                           />
                         </View>
@@ -420,7 +531,7 @@ export function WeeklyRankingModal({
                         <Text
                           numberOfLines={1}
                           style={[
-                            isFirst ? styles.podiumPointsFirst : isSecond ? styles.podiumPointsSecond : styles.podiumPointsThird,
+                            isFirst ? styles.podiumPointsFirst : styles.podiumPointsSide,
                             { color: cfg.accent, fontVariant: typography.fontVariant },
                           ]}
                         >
@@ -603,104 +714,9 @@ export function WeeklyRankingModal({
                 )}
               </View>
             </View>
-          </View>
-
-          {/* Popover/Overlay detalhado das regras de pontuação (aberto pelo botão (i)) */}
-          {rulesOverlayVisible ? (
-            <View style={[styles.rulesOverlayBackdrop, { backgroundColor: colors.overlay }]}>
-              <Pressable
-                style={StyleSheet.absoluteFill}
-                onPress={() => setRulesOverlayVisible(false)}
-              />
-              <View
-                style={[
-                  styles.rulesOverlayCard,
-                  cardShadow,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: colors.border,
-                    borderWidth,
-                    borderRadius: radiusCard,
-                  },
-                ]}
-              >
-                <View style={styles.rulesHeaderRow}>
-                  <View
-                    style={[
-                      styles.rulesIconCircle,
-                      { backgroundColor: goldPalette.bg, borderColor: goldPalette.border },
-                    ]}
-                  >
-                    <FontAwesome6 name="info" size={15} color={goldPalette.accent} />
-                  </View>
-                  <Text style={[styles.rulesOverlayTitle, { color: colors.text }]}>
-                    Como funciona a pontuação semanal
-                  </Text>
-                </View>
-
-                <View style={styles.rulesItemsList}>
-                  <View
-                    style={[
-                      styles.ruleItemBox,
-                      {
-                        backgroundColor: colors.surfaceMuted,
-                        borderColor: colors.border,
-                        borderRadius: radiusInput,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.rulePointsBadge, { color: colors.danger }]}>+3 pontos</Text>
-                    <Text style={[styles.ruleItemText, { color: colors.text }]}>
-                      Novo registro de ocorrência publicada na via
-                    </Text>
-                  </View>
-
-                  <View
-                    style={[
-                      styles.ruleItemBox,
-                      {
-                        backgroundColor: colors.surfaceMuted,
-                        borderColor: colors.border,
-                        borderRadius: radiusInput,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.rulePointsBadge, { color: colors.success }]}>+2 pontos</Text>
-                    <Text style={[styles.ruleItemText, { color: colors.text }]}>
-                      Atualização de status (confirmar que continua em aberto ou marcar como resolvido)
-                    </Text>
-                  </View>
-
-                  <View
-                    style={[
-                      styles.ruleItemBox,
-                      {
-                        backgroundColor: colors.surfaceMuted,
-                        borderColor: colors.border,
-                        borderRadius: radiusInput,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.rulePointsBadge, { color: colors.primary }]}>+1 ponto</Text>
-                    <Text style={[styles.ruleItemText, { color: colors.text }]}>
-                      Comentário útil publicado no relato de outro usuário
-                    </Text>
-                  </View>
-                </View>
-
-                <Text style={[styles.rulesFootnote, { color: colors.textSecondary }]}>
-                  A pontuação é reiniciada toda segunda-feira à 00h e considera apenas as atividades
-                  dentro do raio selecionado no mapa.
-                </Text>
-
-                <PrimaryButton
-                  label="Entendi"
-                  icon="check"
-                  onPress={() => setRulesOverlayVisible(false)}
-                />
               </View>
-            </View>
-          ) : null}
+            </>
+          )}
         </View>
       </View>
     </Modal>
@@ -837,25 +853,22 @@ const styles = StyleSheet.create({
   },
   podiumCard: {
     minWidth: 0,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    overflow: 'hidden',
   },
   podiumCardFirst: {
-    flex: 1.28,
-    minHeight: 168,
-    paddingVertical: 14,
+    flex: 1.25,
+    height: 168,
+    paddingVertical: 12,
+    gap: 3,
   },
-  podiumCardSecond: {
+  podiumCardSide: {
     flex: 0.9,
-    minHeight: 134,
-    paddingVertical: 11,
-  },
-  podiumCardThird: {
-    flex: 0.86,
-    minHeight: 122,
-    paddingVertical: 10,
+    height: 134,
+    paddingVertical: 7,
+    gap: 2,
   },
   podiumCardSolo: {
     maxWidth: 230,
@@ -881,14 +894,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  medalCircleSecond: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  medalCircleThird: {
+  medalCircleSide: {
     width: 28,
     height: 28,
     borderRadius: 14,
@@ -896,8 +902,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rankBadgePill: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
     borderRadius: 999,
   },
   podiumRankTextFirst: {
@@ -905,7 +911,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   podiumRankTextSide: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
   },
   podiumNameFirst: {
@@ -915,18 +921,18 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
   },
   podiumNameSide: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
     textAlign: 'center',
     maxWidth: '100%',
   },
   youPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
     borderRadius: 999,
   },
   youPillText: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '700',
   },
   podiumPointsFirst: {
@@ -934,18 +940,13 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginTop: 2,
   },
-  podiumPointsSecond: {
-    fontSize: 16,
-    fontWeight: '700',
-    marginTop: 1,
-  },
-  podiumPointsThird: {
+  podiumPointsSide: {
     fontSize: 15,
     fontWeight: '700',
     marginTop: 1,
   },
   podiumBreakdown: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '600',
     textAlign: 'center',
   },
@@ -1042,58 +1043,46 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
   },
-  rulesOverlayBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    padding: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 30,
+  rulesScrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 14,
+    gap: 12,
   },
-  rulesOverlayCard: {
-    width: '100%',
-    maxWidth: 400,
-    padding: 18,
-    gap: 14,
-  },
-  rulesHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+  rulesFooterBar: {
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   rulesIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rulesOverlayTitle: {
-    flex: 1,
-    fontSize: 17,
-    fontWeight: '700',
-  },
   rulesItemsList: {
-    gap: 9,
+    gap: 8,
   },
   ruleItemBox: {
     borderWidth: 1,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 3,
+    paddingVertical: 9,
+    gap: 2,
   },
   rulePointsBadge: {
     fontSize: 14,
     fontWeight: '800',
   },
   ruleItemText: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13.5,
+    lineHeight: 19,
     fontWeight: '500',
   },
   rulesFootnote: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
 });
 
