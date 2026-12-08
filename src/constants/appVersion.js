@@ -1,8 +1,19 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.5';
-export const APP_BUILD_TAG = '2026.12.08-ranking-podium-info-demo-privacy-whats-new';
+export const APP_VERSION = '1.9.6';
+export const APP_BUILD_TAG = '2026.12.08-settings-radius-rank-badge-and-trophy-alerts';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.6',
+    date: '08/12/2026',
+    title: 'Raio em Configurações, Colocação no Topo, Alertas no Troféu e Histórico Persistente',
+    highlights: [
+      'Seletor de raio do mapa (5 km, 7 km, 10 km e Tudo) movido para o topo de Configurações ("Raio de exibição no mapa") com persistência local, deixando a barra superior mais limpa.',
+      'Badge de colocação semanal exibida ao lado do apelido do usuário autenticado na barra superior (coroa ouro #1, medalha prata #2, medalha bronze #3 e #4+ discreta).',
+      'Notificações do Ranking Semanal (subida de posição e ultrapassagem no Top 10) direcionadas exclusivamente ao botão de Troféu com banner interno dispensável, mantendo o Sino dedicado a comentários e revisões com histórico persistente (lidas e não lidas) e botão "Marcar todas como lidas".',
+      'Removidas todas as menções ao termo "raio" dos textos do Ranking Semanal e de Novidades.',
+    ],
+  },
   {
     version: '1.9.5',
     date: '08/12/2026',

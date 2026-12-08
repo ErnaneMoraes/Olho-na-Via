@@ -1,5 +1,5 @@
 import { FontAwesome6 } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -30,6 +30,9 @@ export function WeeklyRankingModal({
   isAnonymousMode = false,
   radiusKm = 5,
   userLocation = null,
+  rankingAlerts = [],
+  onMarkAlertsRead,
+  onRankingLoaded,
   onClose,
 }) {
   const isWeb = Platform.OS === 'web';
@@ -39,6 +42,8 @@ export function WeeklyRankingModal({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [rulesOverlayVisible, setRulesOverlayVisible] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const hasMarkedAlertsRef = useRef(false);
   const [rankingData, setRankingData] = useState(() => ({
     rangeLabel: getCurrentWeekRange().rangeLabel,
     entries: [],
@@ -60,23 +65,41 @@ export function WeeklyRankingModal({
         radiusKm,
         isDemoSession: Boolean(session?.isDemo),
       });
+      const nextEntries = Array.isArray(result?.entries) ? result.entries : [];
       setRankingData({
         rangeLabel: result?.rangeLabel || getCurrentWeekRange().rangeLabel,
-        entries: Array.isArray(result?.entries) ? result.entries : [],
+        entries: nextEntries,
       });
+      onRankingLoaded?.(nextEntries);
     } catch (err) {
       setErrorMsg(err?.message || 'Não foi possível carregar o Ranking Semanal.');
     } finally {
       setLoading(false);
     }
-  }, [session?.isDemo, radiusKm, userLat, userLng]);
+  }, [session?.isDemo, radiusKm, userLat, userLng, onRankingLoaded]);
 
   useEffect(() => {
     if (visible) {
       setRulesOverlayVisible(false);
+      setBannerDismissed(false);
       loadRanking();
+    } else {
+      hasMarkedAlertsRef.current = false;
     }
   }, [visible, loadRanking]);
+
+  useEffect(() => {
+    if (
+      visible &&
+      !hasMarkedAlertsRef.current &&
+      Array.isArray(rankingAlerts) &&
+      rankingAlerts.length > 0 &&
+      typeof onMarkAlertsRead === 'function'
+    ) {
+      hasMarkedAlertsRef.current = true;
+      onMarkAlertsRead();
+    }
+  }, [visible, rankingAlerts, onMarkAlertsRead]);
 
   const entries = rankingData.entries || [];
   const topThree = entries.slice(0, 3);
@@ -126,10 +149,8 @@ export function WeeklyRankingModal({
         ? [topThree[1], topThree[0]]
         : [topThree[1], topThree[0], topThree[2]];
 
-  const scopeSubtitle =
-    radiusKm === null || radiusKm === 'all'
-      ? `${rankingData.rangeLabel} • Todos os locais`
-      : `${rankingData.rangeLabel} • Raio de ${radiusKm} km`;
+  const scopeSubtitle = rankingData.rangeLabel;
+  const visibleAlerts = !bannerDismissed && Array.isArray(rankingAlerts) ? rankingAlerts.slice(0, 2) : [];
 
   return (
     <Modal
@@ -266,8 +287,7 @@ export function WeeklyRankingModal({
                 </View>
 
                 <Text style={[styles.rulesFootnote, { color: colors.textSecondary }]}>
-                  A pontuação é reiniciada toda segunda-feira à 00h e considera apenas as atividades
-                  dentro do raio selecionado no mapa.
+                  A pontuação é reiniciada toda segunda-feira à 00h.
                 </Text>
               </ScrollView>
 
@@ -364,6 +384,52 @@ export function WeeklyRankingModal({
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
           >
+            {visibleAlerts.length > 0 ? (
+              <View
+                style={[
+                  styles.rankingAlertBanner,
+                  {
+                    backgroundColor: goldPalette.bg,
+                    borderColor: goldPalette.border,
+                    borderRadius: radiusInput,
+                  },
+                ]}
+              >
+                <View style={styles.rankingAlertHeader}>
+                  <View style={styles.rankingAlertTitleRow}>
+                    <FontAwesome6 name="bell" size={13} color={goldPalette.accent} />
+                    <Text style={[styles.rankingAlertTitle, { color: goldPalette.accent }]}>
+                      Movimentação no Ranking
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => setBannerDismissed(true)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Dispensar aviso do ranking"
+                    style={({ pressed }) => [
+                      styles.rankingAlertDismissBtn,
+                      isWeb ? styles.webPointer : null,
+                      { opacity: pressed ? 0.7 : 1 },
+                    ]}
+                  >
+                    <FontAwesome6 name="xmark" size={13} color={goldPalette.accent} />
+                  </Pressable>
+                </View>
+
+                <View style={styles.rankingAlertBodyList}>
+                  {visibleAlerts.map((alertItem) => (
+                    <Text
+                      key={alertItem.id}
+                      style={[styles.rankingAlertBodyText, { color: colors.text }]}
+                    >
+                      {alertItem.body}
+                    </Text>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
             {shouldMaskNames ? (
               <View
                 style={[
@@ -817,6 +883,44 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
     flexShrink: 1,
+  },
+  rankingAlertBanner: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 6,
+  },
+  rankingAlertHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  rankingAlertTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
+  },
+  rankingAlertTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  rankingAlertDismissBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rankingAlertBodyList: {
+    gap: 4,
+  },
+  rankingAlertBodyText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
   },
   stateCard: {
     padding: 24,

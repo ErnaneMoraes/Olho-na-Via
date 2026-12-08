@@ -4,7 +4,7 @@ import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 
-export const WHATS_NEW_V1_9_5_KEY = '@olho_na_via_whats_new_v1_9_5';
+export const WHATS_NEW_V1_9_6_KEY = '@olho_na_via_whats_new_v1_9_6';
 
 export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
   const isWeb = Platform.OS === 'web';
@@ -54,12 +54,12 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
             ]}
           >
             <Text style={[styles.versionPillText, { color: goldAccent }]}>
-              Novidade na v1.9.5
+              Novidade na v1.9.6
             </Text>
           </View>
 
           <Text style={[styles.title, { color: colors.text }]}>
-            Novo: Ranking Semanal por Raio!
+            Novo: Ranking Semanal!
           </Text>
 
           <View style={styles.highlightsList}>
@@ -75,8 +75,8 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
             >
               <FontAwesome6 name="trophy" size={15} color={goldAccent} />
               <Text style={[styles.highlightText, { color: colors.text }]}>
-                Acompanhe os colaboradores mais ativos da sua região no novo pódio semanal (Seg a
-                Dom).
+                Acompanhe os colaboradores mais ativos da semana no pódio semanal (Seg a Dom) e veja
+                sua colocação ao lado do seu nome no topo.
               </Text>
             </View>
 
@@ -90,10 +90,10 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
                 },
               ]}
             >
-              <FontAwesome6 name="location-dot" size={15} color={colors.primary} />
+              <FontAwesome6 name="bell" size={15} color={colors.primary} />
               <Text style={[styles.highlightText, { color: colors.text }]}>
-                A pontuação acompanha exatamente o raio escolhido no mapa (5 km, 7 km, 10 km ou
-                Tudo).
+                Alertas de subida e movimentação no Ranking Semanal agora aparecem direto no ícone
+                de Troféu, separados das notificações de relatos.
               </Text>
             </View>
 
@@ -107,10 +107,10 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
                 },
               ]}
             >
-              <FontAwesome6 name="rotate" size={15} color={colors.success} />
+              <FontAwesome6 name="sliders" size={15} color={colors.success} />
               <Text style={[styles.highlightText, { color: colors.text }]}>
-                Toque no troféu no topo para ver o ranking ou em (i) dentro dele para conferir as
-                regras.
+                Ajuste a distância de exibição do mapa em Configurações e toque em (i) no Ranking
+                Semanal para ver as regras de pontuação.
               </Text>
             </View>
           </View>

@@ -117,9 +117,18 @@ function AccordionSection({
   );
 }
 
+const MAP_RADIUS_OPTIONS = [
+  { value: 5, label: '5 km' },
+  { value: 7, label: '7 km' },
+  { value: 10, label: '10 km' },
+  { value: null, label: 'Tudo' },
+];
+
 export function SettingsModal({
   visible,
   session,
+  radiusKm: radiusKmProp,
+  onSelectRadius,
   onSetAnonymousMode,
   onModerationChange,
   onRequestLogout,
@@ -136,6 +145,8 @@ export function SettingsModal({
     setCameraShutterSound,
     adminModeEnabled,
     setAdminModeEnabled,
+    mapRadiusKm,
+    setMapRadiusKm,
     radiusCard,
     radiusButton,
     radiusInput,
@@ -143,6 +154,8 @@ export function SettingsModal({
     cardShadow,
     typography,
   } = useAppSettings();
+
+  const resolvedRadiusKm = radiusKmProp !== undefined ? radiusKmProp : mapRadiusKm;
 
   const [openSection, setOpenSection] = useState(null);
   const [anonToastMsg, setAnonToastMsg] = useState('');
@@ -381,6 +394,83 @@ export function SettingsModal({
         showsVerticalScrollIndicator={false}
       >
           <View style={styles.accordionsContainer}>
+            {/* Primeira seção fixa: Raio de exibição no mapa */}
+            <View
+              style={[
+                styles.accordionCard,
+                cardShadow,
+                styles.radiusSectionCard,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                  borderWidth,
+                  borderRadius: radiusCard,
+                },
+              ]}
+            >
+              <View style={styles.radiusSectionHeader}>
+                <View style={[styles.accordionIcon, { backgroundColor: colors.accentSoft }]}>
+                  <FontAwesome6 name="bullseye" size={15} color={colors.primary} />
+                </View>
+                <Text style={[styles.accordionTitle, { color: colors.text }]}>
+                  Raio de exibição no mapa
+                </Text>
+              </View>
+
+              <View style={styles.radiusSegmentsRow}>
+                {MAP_RADIUS_OPTIONS.map((option) => {
+                  const normalizedCurrent =
+                    resolvedRadiusKm === null || resolvedRadiusKm === 'all'
+                      ? null
+                      : Number(resolvedRadiusKm);
+                  const isSelected = normalizedCurrent === option.value;
+                  return (
+                    <Pressable
+                      key={option.value === null ? 'all' : String(option.value)}
+                      onPress={() => {
+                        if (typeof onSelectRadius === 'function') {
+                          onSelectRadius(option.value);
+                        } else {
+                          setMapRadiusKm(option.value);
+                        }
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      accessibilityLabel={`Raio ${option.label}`}
+                      android_ripple={{ color: colors.accentSoft }}
+                      style={({ pressed, hovered }) => [
+                        styles.radiusSegmentBtn,
+                        Platform.OS === 'web' ? { cursor: 'pointer' } : null,
+                        {
+                          backgroundColor: isSelected ? colors.primary : colors.surfaceMuted,
+                          borderColor: isSelected ? colors.primary : colors.border,
+                          borderRadius: radiusButton,
+                          opacity: pressed ? 0.85 : hovered ? 0.94 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.radiusSegmentText,
+                          {
+                            color: isSelected ? colors.primaryText : colors.text,
+                            fontVariant: typography.fontVariant,
+                          },
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Text style={[styles.radiusHelperText, { color: colors.textSecondary }]}>
+                Define a distância máxima dos relatos exibidos ao redor da sua localização
+              </Text>
+            </View>
+
             {/* Toggle exclusivo de Modo Administrador para admins reais */}
             {isRealAdmin ? (
               <View
@@ -1166,6 +1256,36 @@ const styles = StyleSheet.create({
   },
   accordionsContainer: {
     gap: 14,
+  },
+  radiusSectionCard: {
+    padding: 14,
+    gap: 10,
+  },
+  radiusSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  radiusSegmentsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  radiusSegmentBtn: {
+    flex: 1,
+    minHeight: 40,
+    borderWidth: 1,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radiusSegmentText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  radiusHelperText: {
+    fontSize: 13.5,
+    lineHeight: 19,
   },
   accordionCard: {
     overflow: 'hidden',

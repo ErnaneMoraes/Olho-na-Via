@@ -354,6 +354,19 @@ function isDemoPlaceholderNickname(name) {
   return DEMO_PLACEHOLDER_NAMES.has(clean);
 }
 
+async function syncWeeklyRankingSnapshot(actorUserId) {
+  if (!isSupabaseConfigured() || !actorUserId) {
+    return;
+  }
+  try {
+    await supabase.rpc('evaluate_weekly_ranking_notifications', {
+      p_actor_user_id: actorUserId,
+    });
+  } catch {
+    // Execução best-effort caso a migração SQL ainda não tenha sido aplicada
+  }
+}
+
 function finalizeRankingEntries(bucketsMap) {
   const sorted = Array.from(bucketsMap.values())
     .filter((entry) => entry.totalPoints > 0 && !isDemoPlaceholderNickname(entry.nickname))
@@ -1338,6 +1351,8 @@ export const SupabasePotholeAdapter = {
       isAnonymous: anonymousFlag,
     });
 
+    await syncWeeklyRankingSnapshot(activeUserId);
+
     return mapCloudPotholeRow(data, [], uploaded.cachedThumbUri);
   },
 
@@ -1506,6 +1521,8 @@ export const SupabasePotholeAdapter = {
       isAnonymous: anonymousFlag,
     });
 
+    await syncWeeklyRankingSnapshot(activeUserId);
+
     if (isOtherUserSuggestingFix) {
       await notifyRepairSubmitted({
         pothole: {
@@ -1672,6 +1689,8 @@ export const SupabasePotholeAdapter = {
     await recordDiagnosticEvent('COMENTARIO', 'Comentário publicado no relato', {
       potholeId,
     });
+
+    await syncWeeklyRankingSnapshot(activeUserId);
 
     return mapCommentRow(data, false);
   },
