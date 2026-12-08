@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.8.3';
-export const APP_BUILD_TAG = '2026.12.07-larger-ui-and-logout-in-settings';
+export const APP_VERSION = '1.8.4';
+export const APP_BUILD_TAG = '2026.12.07-filter-row-width-and-marker-polish';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.8.4',
+    date: '07/12/2026',
+    title: 'Filtros Alinhados à Barra Superior e Marcadores do Mapa Refinados',
+    highlights: [
+      'Linha de filtros ("Todos", "Em Aberto" e "Resolvidos") ajustada estritamente à mesma largura da barra superior, mantendo os três botões lado a lado sem rolagem horizontal nem cortes de texto.',
+      'Pinos distantes reduzidos para 26px com borda branca nítida de 2px e miniaturas aproximadas exibindo a foto completa sem faixas laterais e sem o emblema flutuante (!).',
+      'Adicionado marcador discreto de balão de fala branco (16x16px) no canto superior direito dos pinos e miniaturas que possuem comentários ou atualizações registradas.',
+    ],
+  },
   {
     version: '1.8.3',
     date: '07/12/2026',

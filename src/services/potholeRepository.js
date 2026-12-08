@@ -234,6 +234,9 @@ async function mapCloudPotholeRow(
       ? pendingSummary.updateIds
       : [];
 
+  const updatesList = Array.isArray(updates) ? updates : [];
+  const hasComments = Boolean(String(row.comment || '').trim()) || updatesList.length > 0;
+
   return {
     id: row.id,
     latitude: Number(row.latitude),
@@ -255,7 +258,9 @@ async function mapCloudPotholeRow(
     viewCount: Number(row.view_count ?? 0),
     pendingReviewCount: pendingCount,
     pendingReviewUpdateIds: pendingUpdateIds,
-    verifications: updates,
+    updatesCount: updatesList.length,
+    hasComments,
+    verifications: updatesList,
     isCloudReport: true,
   };
 }

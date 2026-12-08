@@ -942,12 +942,11 @@ export function MapHomeScreen({
     ];
 
     return (
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        bounces={false}
-        style={isDesktopWeb ? styles.desktopCardFullWidth : styles.filterScroll}
-        contentContainerStyle={styles.filterRowContent}
+      <View
+        style={[
+          !isDesktopWeb ? SharedStyles.contentContainer : styles.desktopCardFullWidth,
+          styles.filterRow,
+        ]}
       >
         {filterOptions.map((opt) => {
           const active = statusFilter === opt.id;
@@ -986,10 +985,13 @@ export function MapHomeScreen({
             >
               <FontAwesome6
                 name={opt.icon}
-                size={16}
+                size={14}
                 color={active ? '#FFFFFF' : inactiveIconColor}
               />
               <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
                 style={[
                   styles.filterPillText,
                   {
@@ -1003,7 +1005,7 @@ export function MapHomeScreen({
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
     );
   };
 
@@ -1835,22 +1837,18 @@ const styles = StyleSheet.create({
   filterBarWrapper: {
     position: 'absolute',
     left: 16,
-    right: 0,
+    right: 16,
     zIndex: 18,
   },
   filtersSection: {
     gap: 8,
   },
-  filterScroll: {
-    width: '100%',
-    flexGrow: 0,
-  },
-  filterRowContent: {
+  filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingRight: 16,
-    paddingVertical: 2,
+    justifyContent: 'space-between',
+    width: '100%',
+    gap: 6,
   },
   radiusDismissBackdrop: {
     ...StyleSheet.absoluteFillObject,
@@ -1908,18 +1906,19 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   filterPill: {
-    flexShrink: 0,
-    minHeight: 42,
+    flexGrow: 1,
+    flexShrink: 1,
+    height: 38,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    gap: 7,
+    paddingHorizontal: 8,
+    gap: 5,
   },
   filterPillText: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '700',
+    flexShrink: 1,
   },
   myLocationFab: {
     position: 'absolute',

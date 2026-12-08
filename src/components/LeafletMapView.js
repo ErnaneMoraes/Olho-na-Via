@@ -66,54 +66,75 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       75% { transform: scale(2.1); opacity: 0; }
       100% { transform: scale(2.1); opacity: 0; }
     }
+    .olho-marker-wrap-far {
+      position: relative;
+      width: 26px;
+      height: 26px;
+      overflow: visible;
+      cursor: pointer;
+    }
     .olho-pin-far {
-      width: 32px;
-      height: 32px;
+      width: 26px;
+      height: 26px;
       border-radius: 50%;
-      border: 2.5px solid #FFFFFF;
+      border: 2px solid #FFFFFF;
       display: flex;
       align-items: center;
       justify-content: center;
       color: #FFFFFF;
-      font-size: 14px;
+      font-size: 12px;
       font-weight: 800;
-      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
+      line-height: 1;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+    }
+    .olho-marker-wrap-close {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      overflow: visible;
       cursor: pointer;
     }
     .olho-thumb-card {
       position: relative;
-      width: 48px;
-      height: 48px;
+      width: 100%;
+      height: 100%;
       border-radius: 12px;
       overflow: hidden;
-      background: #FFFFFF;
+      background: transparent;
       box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+      display: block;
+    }
+    .olho-thumb-card-fallback {
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      cursor: pointer;
+      background: #FFFFFF;
     }
     .olho-thumb-card img {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
+      object-position: center;
       display: block;
     }
-    .olho-thumb-badge {
+    .olho-comment-badge {
       position: absolute;
-      right: 2px;
-      bottom: 2px;
+      top: -4px;
+      right: -4px;
       width: 16px;
       height: 16px;
-      border-radius: 50%;
-      border: 1.5px solid #FFFFFF;
+      border-radius: 8px;
+      background: #FFFFFF;
+      border: 1px solid rgba(15, 23, 42, 0.16);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #FFFFFF;
-      font-size: 9px;
-      font-weight: 800;
+      pointer-events: none;
+      z-index: 6;
     }
     .olho-seed-pill {
       padding: 1px 4px;
@@ -156,6 +177,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
     .olho-div-marker {
       background: transparent;
       border: none;
+      overflow: visible;
     }
     .leaflet-marker-icon.olho-div-marker {
       z-index: 400;
@@ -173,7 +195,8 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       var COLOR_OPEN = '#DC2626';
       var COLOR_PENDING = '#D97706';
       var COLOR_FIXED = '#16A34A';
-      var CLOCK_SVG = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>';
+      var CLOCK_SVG = '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>';
+      var COMMENT_BUBBLE_SVG = '<svg width="10" height="10" viewBox="0 0 24 24" fill="#1F2937" aria-hidden="true"><path d="M12 3C6.48 3 2 6.82 2 11.5c0 2.38 1.15 4.53 3.01 6.06L4 21l3.92-1.45c1.27.42 2.65.65 4.08.65 5.52 0 10-3.82 10-8.5S17.52 3 12 3z"/><circle cx="8.5" cy="11.5" r="1.4" fill="#FFFFFF"/><circle cx="12" cy="11.5" r="1.4" fill="#FFFFFF"/><circle cx="15.5" cy="11.5" r="1.4" fill="#FFFFFF"/></svg>';
 
       var map = null;
       var markerLayer = null;
@@ -200,27 +223,40 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var color = isFixed ? COLOR_FIXED : isPending ? COLOR_PENDING : COLOR_OPEN;
         var symbol = isFixed ? '&#10003;' : isPending ? CLOCK_SVG : '!';
         var borderWidth = m.isSelected ? 3.5 : 3;
+        var commentBadge = m.hasComments
+          ? '<div class="olho-comment-badge">' + COMMENT_BUBBLE_SVG + '</div>'
+          : '';
 
         if (zoom < 15) {
-          var scale = m.isSelected ? 'transform: scale(1.15);' : '';
-          return '<div class="olho-pin-far" style="background:' + color + ';' + scale + '">' + symbol + '</div>';
+          var scale = m.isSelected ? ' style="transform: scale(1.15);"' : '';
+          return (
+            '<div class="olho-marker-wrap-far"' + scale + '>' +
+              '<div class="olho-pin-far" style="background:' + color + ';">' + symbol + '</div>' +
+              commentBadge +
+            '</div>'
+          );
         }
 
         if (m.thumbSrc) {
           return (
-            '<div class="olho-thumb-card" style="border:' + borderWidth + 'px solid ' + color + ';">' +
-              '<img src="' + m.thumbSrc + '" alt="" />' +
-              (isPending ? '<div class="olho-pending-pill">REVISÃO</div>' : '') +
-              '<div class="olho-thumb-badge" style="background:' + color + ';">' + symbol + '</div>' +
+            '<div class="olho-marker-wrap-close">' +
+              '<div class="olho-thumb-card" style="border:' + borderWidth + 'px solid ' + color + ';">' +
+                '<img src="' + m.thumbSrc + '" alt="" />' +
+                (isPending ? '<div class="olho-pending-pill">REVISÃO</div>' : '') +
+              '</div>' +
+              commentBadge +
             '</div>'
           );
         }
 
         var label = isFixed ? 'RESOLVIDO' : isPending ? 'REVISÃO' : 'EM ABERTO';
         return (
-          '<div class="olho-thumb-card" style="border:' + borderWidth + 'px solid ' + color + ';">' +
-            '<div style="color:' + color + ';font-size:15px;font-weight:800;line-height:1;">' + symbol + '</div>' +
-            '<div class="olho-seed-pill" style="background:' + color + ';">' + label + '</div>' +
+          '<div class="olho-marker-wrap-close">' +
+            '<div class="olho-thumb-card olho-thumb-card-fallback" style="border:' + borderWidth + 'px solid ' + color + ';">' +
+              '<div style="color:' + color + ';font-size:15px;font-weight:800;line-height:1;">' + symbol + '</div>' +
+              '<div class="olho-seed-pill" style="background:' + color + ';">' + label + '</div>' +
+            '</div>' +
+            commentBadge +
           '</div>'
         );
       }
@@ -232,8 +268,8 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var tierChanged = lastIsCloseZoom !== isClose;
         lastIsCloseZoom = isClose;
 
-        var size = isClose ? [48, 48] : [32, 32];
-        var anchor = isClose ? [24, 24] : [16, 16];
+        var size = isClose ? [48, 48] : [26, 26];
+        var anchor = isClose ? [24, 24] : [13, 13];
         var seenIds = {};
 
         for (var i = 0; i < currentMarkers.length; i++) {
@@ -246,6 +282,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
               m.status,
               Number(m.pendingReviewCount || 0),
               m.isSelected ? 1 : 0,
+              m.hasComments ? 1 : 0,
               m.thumbSrc || '',
               isClose ? 'close' : 'far',
             ].join('|');
@@ -545,6 +582,12 @@ export const LeafletMapView = forwardRef(function LeafletMapView(
           }
         }
 
+        const hasInitialComment = Boolean(String(item.comment || '').trim());
+        const updatesCount = Array.isArray(item.verifications)
+          ? item.verifications.length
+          : Number(item.updatesCount ?? item.updates_count ?? item.comments_count ?? 0) || 0;
+        const hasComments = Boolean(item.hasComments) || hasInitialComment || updatesCount > 0;
+
         return {
           id: item.id,
           latitude: item.latitude,
@@ -552,6 +595,7 @@ export const LeafletMapView = forwardRef(function LeafletMapView(
           status: item.status === 'fixed' ? 'fixed' : 'open',
           pendingReviewCount: Number(item.pendingReviewCount) || 0,
           isSelected: selectedId === item.id,
+          hasComments,
           thumbSrc,
         };
       })
