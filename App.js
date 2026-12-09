@@ -94,6 +94,10 @@ function AppRootContent() {
     setSession((prev) => (prev ? { ...prev, nickname: clean } : prev));
   }, []);
 
+  const handleForcePasswordChangeResolved = useCallback(() => {
+    setSession((prev) => (prev ? { ...prev, forcePasswordChange: false } : prev));
+  }, []);
+
   if (!isSettingsReady || !bootReady) {
     return (
       <View style={[styles.loadingRoot, { backgroundColor: colors.background }]}>
@@ -125,6 +129,7 @@ function AppRootContent() {
           onToggleAnonymousMode={handleToggleAnonymousMode}
           onSetAnonymousMode={handleSetAnonymousMode}
           onNicknameUpdated={handleUpdateNickname}
+          onForcePasswordChangeResolved={handleForcePasswordChangeResolved}
           onLogout={handleLogout}
           onRequestCreateAccount={handleRequestCreateAccount}
         />

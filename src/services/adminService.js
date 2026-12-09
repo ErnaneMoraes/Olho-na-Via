@@ -268,28 +268,76 @@ export async function adminDeleteFullAccount(targetUserId) {
 }
 
 /**
- * Redefine a senha de qualquer usuário via RPC SECURITY DEFINER restrita a administradores.
+ * Exige ou cancela a troca obrigatória de senha no próximo login de um usuário via RPC SECURITY DEFINER.
  */
-export async function adminResetUserPassword(targetUserId, newPassword) {
+export async function adminSetForcePasswordChange(targetUserId, required = true) {
   if (!targetUserId) throw createAdminError('ID da conta inválido.');
-  const rawPassword = String(newPassword || '');
-  if (rawPassword.length < 6) {
-    throw createAdminError('A nova senha deve ter pelo menos 6 caracteres.');
-  }
 
   await requireAdminSession();
 
-  const { error } = await supabase.rpc('admin_reset_user_password', {
+  const flag = Boolean(required);
+  const { error } = await supabase.rpc('admin_set_force_password_change', {
     target_user_id: targetUserId,
-    new_password: rawPassword,
+    required: flag,
   });
 
   if (error) {
-    throw createAdminError(`Falha ao redefinir senha: ${error.message}`);
+    if (isMissingRpcError(error, 'admin_set_force_password_change')) {
+      throw createAdminError(
+        'Função admin_set_force_password_change não encontrada no Supabase. Execute a migração 20261208_ranking_notifications_admin_test_and_force_pw_reset.sql no SQL Editor.'
+      );
+    }
+    throw createAdminError(
+      `Falha ao atualizar exigência de troca de senha: ${error.message}`
+    );
   }
 
-  await recordDiagnosticEvent('ADMIN', 'Senha de usuário redefinida via RPC administrativa');
+  await recordDiagnosticEvent(
+    'ADMIN',
+    flag
+      ? 'Troca obrigatória de senha ativada para próximo login'
+      : 'Troca obrigatória de senha cancelada pelo administrador'
+  );
   return true;
+}
+
+/**
+ * Envia uma notificação de teste (Ranking/Troféu ou Atividade/Sininho) para qualquer usuário via RPC SECURITY DEFINER.
+ */
+export async function adminSendTestNotification({
+  targetUserId,
+  notifType = 'ranking',
+  customMessage = '',
+} = {}) {
+  if (!targetUserId) throw createAdminError('Selecione um usuário destinatário.');
+
+  await requireAdminSession();
+
+  const normalizedType = ['ranking', 'comment', 'status'].includes(notifType)
+    ? notifType
+    : 'ranking';
+  const cleanMsg = String(customMessage || '').trim();
+
+  const { data, error } = await supabase.rpc('admin_send_test_notification', {
+    target_user_id: targetUserId,
+    notif_type: normalizedType,
+    custom_message: cleanMsg || null,
+  });
+
+  if (error) {
+    if (isMissingRpcError(error, 'admin_send_test_notification')) {
+      throw createAdminError(
+        'Função admin_send_test_notification não encontrada no Supabase. Execute a migração 20261208_ranking_notifications_admin_test_and_force_pw_reset.sql no SQL Editor.'
+      );
+    }
+    throw createAdminError(`Falha ao enviar notificação de teste: ${error.message}`);
+  }
+
+  await recordDiagnosticEvent('ADMIN', 'Notificação de teste enviada via Painel Admin', {
+    targetUserId,
+    notifType: normalizedType,
+  });
+  return { notificationId: data || null };
 }
 
 /**
@@ -388,6 +436,7 @@ export async function fetchAdminUserIdentitiesMap() {
           userId: row.user_id,
           email: row.email || null,
           nickname: row.nickname || 'Cidadão',
+          forcePasswordChange: Boolean(row.force_password_change),
         };
       }
       return map;
@@ -405,6 +454,7 @@ export async function fetchAdminUserIdentitiesMap() {
           userId: p.id,
           email: null,
           nickname: p.nickname || 'Cidadão',
+          forcePasswordChange: false,
         };
       }
     }
@@ -505,6 +555,7 @@ export async function fetchAdminProfiles(limit = 100) {
     email: identitiesMap[row.id]?.email || null,
     is_admin: adminSet.has(row.id),
     is_blocked: Boolean(blockedMap[row.id]),
+    force_password_change: Boolean(identitiesMap[row.id]?.forcePasswordChange),
   }));
 }
 

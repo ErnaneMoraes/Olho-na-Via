@@ -362,16 +362,21 @@ function isDemoPlaceholderNickname(name) {
   return DEMO_PLACEHOLDER_NAMES.has(clean);
 }
 
-async function syncWeeklyRankingSnapshot(actorUserId) {
+export async function syncWeeklyRankingSnapshot(actorUserId) {
   if (!isSupabaseConfigured() || !actorUserId) {
-    return;
+    return null;
   }
   try {
-    await supabase.rpc('evaluate_weekly_ranking_notifications', {
+    const { data, error } = await supabase.rpc('evaluate_weekly_ranking_notifications', {
       p_actor_user_id: actorUserId,
     });
+    if (error) {
+      return null;
+    }
+    return data || { evaluated: true };
   } catch {
     // Execução best-effort caso a migração SQL ainda não tenha sido aplicada
+    return null;
   }
 }
 

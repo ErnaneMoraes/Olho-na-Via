@@ -27,11 +27,13 @@ import { PotholeCameraModal } from '../components/PotholeCameraModal';
 import { PotholeDetailModal } from '../components/PotholeDetailModal';
 import { WeeklyRankingModal } from '../components/WeeklyRankingModal';
 import { WHATS_NEW_V1_9_11_KEY, WhatsNewModal } from '../components/WhatsNewModal';
+import { ForcePasswordChangeModal } from '../components/ForcePasswordChangeModal';
 import { OnboardingScreen } from './OnboardingScreen';
 import {
   getAnonymousModeConfirmationCopy,
   useAppSettings,
 } from '../context/AppSettingsContext';
+import { authService } from '../services/authService';
 import { recordDiagnosticEvent } from '../services/diagnosticLogService';
 import {
   fetchPendingRepairReviews,
@@ -106,6 +108,7 @@ export function MapHomeScreen({
   onToggleAnonymousMode,
   onSetAnonymousMode,
   onNicknameUpdated,
+  onForcePasswordChangeResolved,
   onLogout,
   onRequestCreateAccount,
 }) {
@@ -170,6 +173,11 @@ export function MapHomeScreen({
   const [openingNotificationId, setOpeningNotificationId] = useState(null);
   const [markingAllNotificationsRead, setMarkingAllNotificationsRead] = useState(false);
   const [userWeeklyRank, setUserWeeklyRank] = useState(null);
+  const [forcePasswordChangeRequired, setForcePasswordChangeRequired] = useState(() =>
+    Boolean(!session?.isDemo && session?.forcePasswordChange)
+  );
+  const [passwordResetToast, setPasswordResetToast] = useState('');
+  const passwordToastTimerRef = useRef(null);
 
   const [newReportModalVisible, setNewReportModalVisible] = useState(false);
   const [draftMedia, setDraftMedia] = useState(null);
@@ -209,6 +217,41 @@ export function MapHomeScreen({
   useEffect(() => {
     isDemoRef.current = Boolean(session?.isDemo);
   }, [session?.isDemo]);
+
+  useEffect(() => {
+    if (session?.isDemo || !session?.userId) {
+      setForcePasswordChangeRequired(false);
+      return undefined;
+    }
+
+    let active = true;
+    setForcePasswordChangeRequired(Boolean(session?.forcePasswordChange));
+
+    authService
+      .checkLiveForcePasswordChange()
+      .then((required) => {
+        if (active && required) {
+          setForcePasswordChangeRequired(true);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [session?.isDemo, session?.userId, session?.forcePasswordChange]);
+
+  const handleForcePasswordCompleted = useCallback(() => {
+    setForcePasswordChangeRequired(false);
+    onForcePasswordChangeResolved?.();
+    setPasswordResetToast('Senha atualizada com sucesso! Bem-vindo de volta.');
+    if (passwordToastTimerRef.current) {
+      clearTimeout(passwordToastTimerRef.current);
+    }
+    passwordToastTimerRef.current = setTimeout(() => {
+      setPasswordResetToast('');
+    }, 4500);
+  }, [onForcePasswordChangeResolved]);
 
   const updateGpsStatus = useCallback((next) => {
     gpsStatusRef.current = next;
@@ -462,13 +505,22 @@ export function MapHomeScreen({
       if (whatsNewTimerRef.current) {
         clearTimeout(whatsNewTimerRef.current);
       }
+      if (passwordToastTimerRef.current) {
+        clearTimeout(passwordToastTimerRef.current);
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Exibe modal único "Novidades v1.9.11" somente após entrar no mapa e nunca sobre o Onboarding
+  // Exibe modal único "Novidades v1.9.11" somente após entrar no mapa e nunca sobre Onboarding ou troca de senha
   useEffect(() => {
-    if (gpsStatus !== 'granted' || hasCheckedWhatsNewRef.current) return;
+    if (
+      gpsStatus !== 'granted' ||
+      forcePasswordChangeRequired ||
+      hasCheckedWhatsNewRef.current
+    ) {
+      return;
+    }
     hasCheckedWhatsNewRef.current = true;
     let active = true;
 
@@ -486,7 +538,7 @@ export function MapHomeScreen({
     return () => {
       active = false;
     };
-  }, [gpsStatus]);
+  }, [gpsStatus, forcePasswordChangeRequired]);
 
   const handleDismissWhatsNew = useCallback(() => {
     setWhatsNewVisible(false);
@@ -630,7 +682,7 @@ export function MapHomeScreen({
 
   const handleOpenNotification = useCallback(
     async (item) => {
-      if (!item?.pothole_id || openingNotificationId) return;
+      if (!item || openingNotificationId) return;
       setOpeningNotificationId(item.id);
       try {
         if (!item.is_read) {
@@ -638,6 +690,10 @@ export function MapHomeScreen({
           setReportNotifications((prev) =>
             prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
           );
+        }
+
+        if (!item.pothole_id) {
+          return;
         }
 
         let target = potholes.find((p) => p.id === item.pothole_id) || null;
@@ -1820,6 +1876,38 @@ export function MapHomeScreen({
           </View>
         </View>
       </Modal>
+
+      <ForcePasswordChangeModal
+        visible={forcePasswordChangeRequired}
+        onCompleted={handleForcePasswordCompleted}
+        onLogout={onLogout}
+      />
+
+      {passwordResetToast ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.toastBannerWrap,
+            {
+              bottom: Math.max(24, insets.bottom + 18),
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.toastBanner,
+              cardShadow,
+              {
+                backgroundColor: colors.success,
+                borderRadius: radiusButton,
+              },
+            ]}
+          >
+            <FontAwesome6 name="circle-check" size={14} color="#FFFFFF" />
+            <Text style={styles.toastBannerText}>{passwordResetToast}</Text>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -2099,6 +2187,27 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: 10,
     marginTop: 6,
+  },
+  toastBannerWrap: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    alignItems: 'center',
+    zIndex: 999,
+  },
+  toastBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    maxWidth: 420,
+  },
+  toastBannerText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+    flexShrink: 1,
   },
 });
 
