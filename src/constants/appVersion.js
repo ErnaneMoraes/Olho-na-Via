@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.11';
-export const APP_BUILD_TAG = '2026.12.08-v193-progressive-clustering-with-comment-badges';
+export const APP_VERSION = '1.9.12';
+export const APP_BUILD_TAG = '2026.12.08-ranking-rpc-admin-notif-test-and-force-password-reset';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.12',
+    date: '08/12/2026',
+    title: 'Notificações Cruzadas de Ranking (RPC), Testador Admin e Troca Obrigatória de Senha',
+    highlights: [
+      'Corrigidas notificações automáticas do Ranking Semanal com RPC SECURITY DEFINER evaluate_weekly_ranking_notifications() e seed inicial de snapshots para alertar subidas de posição e ultrapassagens entre usuários distintos.',
+      'Adicionada ferramenta "Testar Notificações" no Painel Administrativo para disparar alertas de teste para Troféu (Ranking) ou Sininho (Atividade/Comentário) com atualização imediata dos selos.',
+      'Substituída a digitação de senha pelo administrador pelo fluxo seguro "Forçar troca de senha no próximo login" com bloqueio obrigatório via ForcePasswordChangeModal ao autenticar.',
+    ],
+  },
   {
     version: '1.9.11',
     date: '08/12/2026',

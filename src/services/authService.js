@@ -328,6 +328,17 @@ export const LocalAsyncStorageAuthAdapter = {
     await recordDiagnosticEvent('AUTH', 'Senha local atualizada pelo usuário');
     return { success: true, message: 'Senha atualizada com sucesso!' };
   },
+
+  async completeForcedPasswordChange(newPassword) {
+    const res = await this.updateOwnPassword(newPassword);
+    await this.updateSession({ forcePasswordChange: false });
+    return res;
+  },
+
+  async checkLiveForcePasswordChange() {
+    const current = await this.getCurrentSession();
+    return Boolean(current?.forcePasswordChange);
+  },
 };
 
 /**
@@ -394,6 +405,9 @@ export const SupabaseAuthAdapter = {
           nickname: resolvedNickname,
           isDemo: false,
           isAdmin: Boolean(isAdmin),
+          forcePasswordChange: Boolean(
+            autoSignIn.data.user.user_metadata?.force_password_change
+          ),
           provider: 'supabase',
           loggedInAt: new Date().toISOString(),
         };
@@ -506,6 +520,7 @@ export const SupabaseAuthAdapter = {
       nickname: resolvedNickname,
       isDemo: false,
       isAdmin: Boolean(isAdmin),
+      forcePasswordChange: Boolean(data.user.user_metadata?.force_password_change),
       provider: 'supabase',
       loggedInAt: new Date().toISOString(),
     };
@@ -544,12 +559,21 @@ export const SupabaseAuthAdapter = {
 
     try {
       const { data } = await supabase.auth.getSession();
-      const activeUser = data?.session?.user;
+      let activeUser = data?.session?.user;
       if (!activeUser) {
         if (cached && !cached.isDemo) {
           await AsyncStorage.removeItem(AUTH_SESSION_KEY);
         }
         return null;
+      }
+
+      try {
+        const { data: liveData } = await supabase.auth.getUser();
+        if (liveData?.user?.id === activeUser.id) {
+          activeUser = liveData.user;
+        }
+      } catch {
+        // Mantém fallback da sessão em cache se estiver offline
       }
 
       let resolvedNickname =
@@ -574,6 +598,7 @@ export const SupabaseAuthAdapter = {
         nickname: resolvedNickname,
         isDemo: false,
         isAdmin: Boolean(isAdmin),
+        forcePasswordChange: Boolean(activeUser.user_metadata?.force_password_change),
         provider: 'supabase',
         loggedInAt: cached?.loggedInAt || new Date().toISOString(),
       };
@@ -638,11 +663,13 @@ export const SupabaseAuthAdapter = {
 
     const { error: updateErr } = await supabase.auth.updateUser({
       password: rawNext,
+      data: { force_password_change: false },
     });
     if (updateErr) {
       throw createAuthError(translateSupabaseAuthError(updateErr));
     }
 
+    await this.updateSession({ forcePasswordChange: false });
     await recordDiagnosticEvent('AUTH', 'Senha da conta alterada pelo usuário');
     return { success: true, message: 'Senha alterada com sucesso!' };
   },
@@ -668,13 +695,36 @@ export const SupabaseAuthAdapter = {
 
     const { error: updateErr } = await supabase.auth.updateUser({
       password: rawNext,
+      data: { force_password_change: false },
     });
     if (updateErr) {
       throw createAuthError(translateSupabaseAuthError(updateErr));
     }
 
+    await this.updateSession({ forcePasswordChange: false });
     await recordDiagnosticEvent('AUTH', 'Senha da conta atualizada pelo usuário');
     return { success: true, message: 'Senha atualizada com sucesso!' };
+  },
+
+  async completeForcedPasswordChange(newPassword) {
+    const res = await this.updateOwnPassword(newPassword);
+    await recordDiagnosticEvent('AUTH', 'Troca obrigatória de senha concluída pelo usuário');
+    return res;
+  },
+
+  async checkLiveForcePasswordChange() {
+    if (!isSupabaseConfigured() || !supabase) {
+      return LocalAsyncStorageAuthAdapter.checkLiveForcePasswordChange();
+    }
+    try {
+      const { data, error } = await supabase.auth.getUser();
+      if (error || !data?.user) return false;
+      const required = Boolean(data.user.user_metadata?.force_password_change);
+      await this.updateSession({ forcePasswordChange: required });
+      return required;
+    } catch {
+      return false;
+    }
   },
 };
 
@@ -692,6 +742,9 @@ export function createAuthService(adapter) {
     changeOwnPassword: (currentPassword, newPassword) =>
       adapter.changeOwnPassword(currentPassword, newPassword),
     updateOwnPassword: (newPassword) => adapter.updateOwnPassword(newPassword),
+    completeForcedPasswordChange: (newPassword) =>
+      adapter.completeForcedPasswordChange(newPassword),
+    checkLiveForcePasswordChange: () => adapter.checkLiveForcePasswordChange(),
     getRememberMePreferences,
     saveRememberMePreferences,
   };

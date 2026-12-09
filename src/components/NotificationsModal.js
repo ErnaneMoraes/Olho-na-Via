@@ -155,6 +155,7 @@ export function NotificationsModal({
               reportItems.map((item) => {
                 const isCommentNotif =
                   item.type === 'pothole_comment' || item.type === 'comment';
+                const isStatusNotif = item.type === 'status';
                 const isReplyNotif =
                   isCommentNotif &&
                   String(item.title || '').toLowerCase().includes('resposta');
@@ -192,7 +193,13 @@ export function NotificationsModal({
                           ]}
                         >
                           <FontAwesome6
-                            name={isCommentNotif ? 'comment-dots' : 'circle-check'}
+                            name={
+                              isCommentNotif
+                                ? 'comment-dots'
+                                : isStatusNotif
+                                  ? 'bell'
+                                  : 'circle-check'
+                            }
                             size={11}
                             color={isUnread ? colors.primary : colors.textSecondary}
                           />
@@ -206,7 +213,9 @@ export function NotificationsModal({
                               ? isReplyNotif
                                 ? 'Nova resposta'
                                 : 'Novo comentário'
-                              : 'Revisão solicitada'}
+                              : isStatusNotif
+                                ? 'Atividade / Status'
+                                : 'Revisão solicitada'}
                           </Text>
                         </View>
 

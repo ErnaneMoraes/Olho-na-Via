@@ -29,8 +29,9 @@ import {
   adminDeletePothole,
   adminDeletePotholeUpdate,
   adminDeleteProfile,
-  adminResetUserPassword,
   adminRestorePotholeOriginalPhoto,
+  adminSendTestNotification,
+  adminSetForcePasswordChange,
   adminSetUserAdminRole,
   adminSetUserBlocked,
   fetchAdminPanelSnapshot,
@@ -102,6 +103,9 @@ function translateAuditAction(action) {
     DELETE_PROFILE: 'Remoção de Perfil Público',
     DELETE_FULL_ACCOUNT: 'Exclusão Completa de Conta',
     RESET_USER_PASSWORD: 'Redefinição de Senha de Usuário',
+    FORCE_PASSWORD_CHANGE_ENABLED: 'Troca Obrigatória de Senha Ativada',
+    FORCE_PASSWORD_CHANGE_CLEARED: 'Troca Obrigatória de Senha Cancelada',
+    ADMIN_TEST_NOTIFICATION: 'Notificação de Teste Enviada',
     GRANT_ADMIN: 'Concessão de Privilégio Admin',
     REVOKE_ADMIN: 'Remoção de Privilégio Admin',
     BLOCK_USER: 'Bloqueio de Usuário',
@@ -147,11 +151,13 @@ export function AdminPanelModal({
   const [moderationBusy, setModerationBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const [passwordTargetProfile, setPasswordTargetProfile] = useState(null);
-  const [resetPasswordInput, setResetPasswordInput] = useState('');
-  const [showResetPassword, setShowResetPassword] = useState(false);
-  const [resetBusy, setResetBusy] = useState(false);
-  const [resetError, setResetError] = useState('');
+  const [testNotifOpen, setTestNotifOpen] = useState(false);
+  const [testNotifTargetUserId, setTestNotifTargetUserId] = useState(session?.userId || '');
+  const [testNotifPickerOpen, setTestNotifPickerOpen] = useState(false);
+  const [testNotifType, setTestNotifType] = useState('ranking'); // 'ranking' | 'comment'
+  const [testNotifMessage, setTestNotifMessage] = useState('');
+  const [testNotifBusy, setTestNotifBusy] = useState(false);
+  const [testNotifFeedback, setTestNotifFeedback] = useState(null);
 
   const [zoomMedia, setZoomMedia] = useState(null);
   const [zoomFullStatus, setZoomFullStatus] = useState('idle');
@@ -184,6 +190,13 @@ export function AdminPanelModal({
         p.id === session?.userId ? { ...p, is_admin: true } : p
       );
       setProfiles(nextProfiles);
+      setTestNotifTargetUserId((prev) => {
+        if (prev && nextProfiles.some((p) => p.id === prev)) return prev;
+        if (session?.userId && nextProfiles.some((p) => p.id === session.userId)) {
+          return session.userId;
+        }
+        return nextProfiles[0]?.id || prev || '';
+      });
       setPotholes(snap.potholes || []);
       setUpdates(snap.updates || []);
       setAuditLogs(snap.auditLogs || []);
@@ -202,10 +215,11 @@ export function AdminPanelModal({
       setSelectedPotholeId(null);
       setUserSearch('');
       setReportStatusFilter('all');
-      setPasswordTargetProfile(null);
-      setResetPasswordInput('');
-      setShowResetPassword(false);
-      setResetError('');
+      setTestNotifOpen(false);
+      setTestNotifPickerOpen(false);
+      setTestNotifType('ranking');
+      setTestNotifMessage('');
+      setTestNotifFeedback(null);
       setZoomMedia(null);
       setZoomFullStatus('idle');
       setPromoteTarget(null);
@@ -385,43 +399,92 @@ export function AdminPanelModal({
     setZoomFullStatus('idle');
   }, []);
 
-  const openResetPasswordPrompt = (profile) => {
-    setPasswordTargetProfile(profile);
-    setResetPasswordInput('');
-    setShowResetPassword(false);
-    setResetError('');
+  const handleToggleForcePasswordChange = (profile) => {
+    if (!profile?.id || busyId) return;
+    const nextRequired = !profile.force_password_change;
+    const targetName = profile.nickname || shortId(profile.id);
+    confirmSingle(
+      nextRequired
+        ? 'Forçar troca de senha no próximo login?'
+        : 'Cancelar troca obrigatória de senha?',
+      nextRequired
+        ? `No próximo login ou acesso ativo, "${targetName}" será obrigado(a) a cadastrar uma nova senha própria antes de acessar o mapa.`
+        : `Remover a pendência de troca obrigatória de senha para "${targetName}"?`,
+      nextRequired ? 'Ativar Exigência' : 'Remover Exigência',
+      async () => {
+        setBusyId(profile.id);
+        try {
+          await adminSetForcePasswordChange(profile.id, nextRequired);
+          setProfiles((prev) =>
+            prev.map((p) =>
+              p.id === profile.id ? { ...p, force_password_change: nextRequired } : p
+            )
+          );
+          notifyAdminInfo(
+            nextRequired ? 'Exigência Ativada' : 'Exigência Removida',
+            nextRequired
+              ? `"${targetName}" precisará criar uma nova senha no próximo acesso.`
+              : `Troca obrigatória cancelada para "${targetName}".`
+          );
+          loadSnapshot();
+        } catch (err) {
+          notifyAdminError(
+            'Erro',
+            err?.message || 'Não foi possível atualizar a exigência de troca de senha.'
+          );
+        } finally {
+          setBusyId(null);
+        }
+      }
+    );
   };
 
-  const closeResetPasswordPrompt = () => {
-    if (resetBusy) return;
-    setPasswordTargetProfile(null);
-    setResetPasswordInput('');
-    setShowResetPassword(false);
-    setResetError('');
-  };
-
-  const handleConfirmResetPassword = async () => {
-    if (!passwordTargetProfile?.id || resetBusy) return;
-    setResetError('');
-    if (resetPasswordInput.length < 6) {
-      setResetError('A nova senha deve ter pelo menos 6 caracteres.');
-      return;
-    }
-
-    setResetBusy(true);
+  const handleSendTestNotification = async () => {
+    if (!testNotifTargetUserId || testNotifBusy) return;
+    setTestNotifBusy(true);
+    setTestNotifFeedback(null);
     try {
-      await adminResetUserPassword(passwordTargetProfile.id, resetPasswordInput);
-      const targetName = passwordTargetProfile.nickname || shortId(passwordTargetProfile.id);
-      setPasswordTargetProfile(null);
-      setResetPasswordInput('');
-      setShowResetPassword(false);
-      notifyAdminInfo('Senha Redefinida', `Senha redefinida com sucesso para ${targetName}.`);
+      await adminSendTestNotification({
+        targetUserId: testNotifTargetUserId,
+        notifType: testNotifType,
+        customMessage: testNotifMessage,
+      });
+      const recipient = profiles.find((p) => p.id === testNotifTargetUserId);
+      const recipientLabel =
+        recipient?.id === session?.userId
+          ? `${recipient?.nickname || 'Você'} (Você)`
+          : recipient?.nickname || shortId(testNotifTargetUserId);
+      const channelLabel =
+        testNotifType === 'ranking'
+          ? 'Ranking Semanal (Troféu)'
+          : 'Atividade / Comentário (Sininho)';
+
+      setTestNotifMessage('');
+      setTestNotifFeedback({
+        type: 'success',
+        text: `Notificação de teste (${channelLabel}) enviada para ${recipientLabel}.`,
+      });
+      if (testNotifTargetUserId === session?.userId) {
+        onModerationChange?.();
+      }
       loadSnapshot();
     } catch (err) {
-      setResetError(err?.message || 'Não foi possível redefinir a senha do usuário.');
+      setTestNotifFeedback({
+        type: 'error',
+        text: err?.message || 'Não foi possível enviar a notificação de teste.',
+      });
     } finally {
-      setResetBusy(false);
+      setTestNotifBusy(false);
     }
+  };
+
+  const handleOpenTestForUser = (profile) => {
+    if (!profile?.id) return;
+    setTestNotifTargetUserId(profile.id);
+    setTestNotifOpen(true);
+    setTestNotifPickerOpen(false);
+    setTestNotifFeedback(null);
+    setSelectedUserId(null);
   };
 
   const handleToggleAdminRole = (profile) => {
@@ -619,10 +682,6 @@ export function AdminPanelModal({
     }
     if (promoteTarget) {
       setPromoteTarget(null);
-      return;
-    }
-    if (passwordTargetProfile) {
-      closeResetPasswordPrompt();
       return;
     }
     if (activeTab === 'users' && selectedUserId) {
@@ -917,12 +976,42 @@ export function AdminPanelModal({
               Ações Administrativas
             </Text>
 
+            {selectedUser.force_password_change ? (
+              <View
+                style={[
+                  styles.adminAuthorBadge,
+                  {
+                    backgroundColor: amberBg,
+                    borderColor: amberBorder,
+                  },
+                ]}
+              >
+                <FontAwesome6 name="key" size={12} color={amberText} />
+                <Text style={[styles.adminAuthorBadgeText, { color: amberText }]}>
+                  Troca pendente no próximo login
+                </Text>
+              </View>
+            ) : null}
+
             <SecondaryButton
               compact
-              label="Alterar Senha"
-              icon="lock"
-              disabled={Boolean(busyId) || resetBusy}
-              onPress={() => openResetPasswordPrompt(selectedUser)}
+              label={
+                selectedUser.force_password_change
+                  ? 'Cancelar troca obrigatória de senha'
+                  : 'Forçar troca de senha no próximo login'
+              }
+              icon="key"
+              disabled={Boolean(busyId)}
+              loading={isRowBusy}
+              onPress={() => handleToggleForcePasswordChange(selectedUser)}
+            />
+
+            <SecondaryButton
+              compact
+              label="Enviar notificação de teste"
+              icon="bell"
+              disabled={Boolean(busyId)}
+              onPress={() => handleOpenTestForUser(selectedUser)}
             />
 
             <View style={styles.actionsGridRow}>
@@ -993,8 +1082,298 @@ export function AdminPanelModal({
       );
     }
 
+    const selectedTestRecipient =
+      profiles.find((p) => p.id === testNotifTargetUserId) || profiles[0] || null;
+    const isSelectedTestRecipientSelf =
+      Boolean(selectedTestRecipient?.id) && selectedTestRecipient.id === session?.userId;
+
     return (
       <View style={styles.listStack}>
+        {/* Ferramenta: Testar Notificações (Troféu ou Sininho) */}
+        <View
+          style={[
+            styles.itemCard,
+            cardShadow,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderWidth,
+              borderRadius: radiusCard,
+            },
+          ]}
+        >
+          <Pressable
+            onPress={() => {
+              setTestNotifOpen((prev) => !prev);
+              setTestNotifPickerOpen(false);
+            }}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.testNotifAccordionHeader,
+              { opacity: pressed ? 0.82 : 1 },
+              isWeb ? styles.webPointer : null,
+            ]}
+          >
+            <View style={[styles.testNotifIconCircle, { backgroundColor: colors.accentSoft }]}>
+              <FontAwesome6 name="paper-plane" size={13} color={colors.primary} />
+            </View>
+            <View style={styles.denseRowMain}>
+              <Text style={[styles.sectionHeading, { color: colors.text }]}>
+                Testar Notificações
+              </Text>
+              <Text numberOfLines={1} style={[styles.denseRowSubtitle, { color: colors.textSecondary }]}>
+                Enviar alerta de teste para Ranking (Troféu) ou Atividade (Sininho)
+              </Text>
+            </View>
+            <FontAwesome6
+              name={testNotifOpen ? 'chevron-up' : 'chevron-down'}
+              size={13}
+              color={colors.textMuted}
+            />
+          </Pressable>
+
+          {testNotifOpen ? (
+            <View style={[styles.testNotifBody, { borderTopColor: colors.dividerColor }]}>
+              <Text style={[styles.testFieldLabel, { color: colors.textSecondary }]}>
+                Destinatário
+              </Text>
+              <Pressable
+                onPress={() => setTestNotifPickerOpen((prev) => !prev)}
+                accessibilityRole="button"
+                style={[
+                  styles.pickerTrigger,
+                  {
+                    backgroundColor: colors.inputBackground,
+                    borderColor: colors.border,
+                    borderWidth,
+                    borderRadius: radiusInput,
+                  },
+                  isWeb ? styles.webPointer : null,
+                ]}
+              >
+                <View style={styles.denseRowMain}>
+                  <Text numberOfLines={1} style={[styles.denseRowTitle, { color: colors.text }]}>
+                    {selectedTestRecipient
+                      ? `${selectedTestRecipient.nickname || 'Cidadão'}${isSelectedTestRecipientSelf ? ' (Você)' : ''}`
+                      : 'Selecione um usuário'}
+                  </Text>
+                  {selectedTestRecipient?.email ? (
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.denseRowSubtitle, { color: colors.textSecondary }]}
+                    >
+                      {selectedTestRecipient.email}
+                    </Text>
+                  ) : null}
+                </View>
+                <FontAwesome6
+                  name={testNotifPickerOpen ? 'chevron-up' : 'chevron-down'}
+                  size={12}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+
+              {testNotifPickerOpen ? (
+                <ScrollView
+                  style={[
+                    styles.recipientDropdownList,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      borderColor: colors.border,
+                      borderWidth,
+                      borderRadius: radiusInput,
+                    },
+                  ]}
+                  nestedScrollEnabled
+                >
+                  {profiles.map((p, idx) => {
+                    const isSelfOption = p.id === session?.userId;
+                    const isChosen = p.id === testNotifTargetUserId;
+                    return (
+                      <Pressable
+                        key={p.id}
+                        onPress={() => {
+                          setTestNotifTargetUserId(p.id);
+                          setTestNotifPickerOpen(false);
+                          setTestNotifFeedback(null);
+                        }}
+                        style={[
+                          styles.recipientOptionRow,
+                          idx > 0 ? { borderTopWidth: 1, borderTopColor: colors.dividerColor } : null,
+                          isChosen ? { backgroundColor: colors.accentSoft } : null,
+                          isWeb ? styles.webPointer : null,
+                        ]}
+                      >
+                        <View style={styles.denseRowMain}>
+                          <Text numberOfLines={1} style={[styles.recipientOptionTitle, { color: colors.text }]}>
+                            {p.nickname || 'Cidadão'}
+                            {isSelfOption ? ' (Você)' : ''}
+                          </Text>
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.denseRowSubtitle, { color: colors.textSecondary }]}
+                          >
+                            {p.email || `UID: ${shortId(p.id)}`}
+                          </Text>
+                        </View>
+                        {isChosen ? (
+                          <FontAwesome6 name="check" size={12} color={colors.primary} />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
+
+              <Text style={[styles.testFieldLabel, { color: colors.textSecondary }]}>
+                Canal da notificação
+              </Text>
+              <View style={styles.actionsGridRow}>
+                <Pressable
+                  onPress={() => setTestNotifType('ranking')}
+                  style={[
+                    styles.channelPill,
+                    {
+                      backgroundColor:
+                        testNotifType === 'ranking' ? amberBg : colors.surfaceMuted,
+                      borderColor:
+                        testNotifType === 'ranking' ? amberBorder : colors.border,
+                      borderWidth: testNotifType === 'ranking' ? 1.5 : 1,
+                      borderRadius: radiusInput,
+                    },
+                    isWeb ? styles.webPointer : null,
+                  ]}
+                >
+                  <FontAwesome6
+                    name="trophy"
+                    size={13}
+                    color={testNotifType === 'ranking' ? amberText : colors.textSecondary}
+                  />
+                  <Text
+                    numberOfLines={2}
+                    style={[
+                      styles.channelPillText,
+                      { color: testNotifType === 'ranking' ? amberText : colors.text },
+                    ]}
+                  >
+                    Ranking Semanal (Troféu)
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setTestNotifType('comment')}
+                  style={[
+                    styles.channelPill,
+                    {
+                      backgroundColor:
+                        testNotifType === 'comment' ? colors.accentSoft : colors.surfaceMuted,
+                      borderColor:
+                        testNotifType === 'comment' ? colors.primary : colors.border,
+                      borderWidth: testNotifType === 'comment' ? 1.5 : 1,
+                      borderRadius: radiusInput,
+                    },
+                    isWeb ? styles.webPointer : null,
+                  ]}
+                >
+                  <FontAwesome6
+                    name="bell"
+                    size={13}
+                    color={testNotifType === 'comment' ? colors.primary : colors.textSecondary}
+                  />
+                  <Text
+                    numberOfLines={2}
+                    style={[
+                      styles.channelPillText,
+                      { color: testNotifType === 'comment' ? colors.primary : colors.text },
+                    ]}
+                  >
+                    Atividade / Comentário (Sininho)
+                  </Text>
+                </Pressable>
+              </View>
+
+              <Text style={[styles.testFieldLabel, { color: colors.textSecondary }]}>
+                Mensagem personalizada (opcional)
+              </Text>
+              <TextInput
+                value={testNotifMessage}
+                onChangeText={setTestNotifMessage}
+                placeholder={
+                  testNotifType === 'ranking'
+                    ? 'Ex.: Você subiu para o #1º lugar no Ranking Semanal!'
+                    : 'Ex.: Teste de notificação no histórico do Sininho.'
+                }
+                placeholderTextColor={colors.textMuted}
+                maxLength={180}
+                style={[
+                  styles.testMessageInput,
+                  {
+                    backgroundColor: colors.inputBackground,
+                    borderColor: colors.border,
+                    borderWidth,
+                    borderRadius: radiusInput,
+                    color: colors.text,
+                  },
+                ]}
+              />
+
+              {testNotifFeedback ? (
+                <View
+                  style={[
+                    styles.adminAuthorBadge,
+                    {
+                      backgroundColor:
+                        testNotifFeedback.type === 'success'
+                          ? colors.successSoft
+                          : colors.dangerSoft,
+                      borderColor:
+                        testNotifFeedback.type === 'success'
+                          ? colors.success
+                          : colors.danger,
+                    },
+                  ]}
+                >
+                  <FontAwesome6
+                    name={
+                      testNotifFeedback.type === 'success'
+                        ? 'circle-check'
+                        : 'triangle-exclamation'
+                    }
+                    size={13}
+                    color={
+                      testNotifFeedback.type === 'success'
+                        ? colors.success
+                        : colors.danger
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.adminAuthorBadgeText,
+                      {
+                        color:
+                          testNotifFeedback.type === 'success'
+                            ? colors.success
+                            : colors.danger,
+                      },
+                    ]}
+                  >
+                    {testNotifFeedback.text}
+                  </Text>
+                </View>
+              ) : null}
+
+              <PrimaryButton
+                compact
+                label={testNotifBusy ? 'Enviando...' : 'Enviar Notificação de Teste'}
+                icon="paper-plane"
+                loading={testNotifBusy}
+                disabled={testNotifBusy || !testNotifTargetUserId}
+                onPress={handleSendTestNotification}
+              />
+            </View>
+          ) : null}
+        </View>
+
         <View
           style={[
             styles.searchWrap,
@@ -1075,6 +1454,22 @@ export function AdminPanelModal({
                   </View>
 
                   <View style={styles.denseRowTrailing}>
+                    {profile.force_password_change ? (
+                      <View
+                        style={[
+                          styles.compactPill,
+                          {
+                            backgroundColor: amberBg,
+                            borderColor: amberBorder,
+                            borderWidth: 1,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.compactPillText, { color: amberText }]}>
+                          Troca pendente
+                        </Text>
+                      </View>
+                    ) : null}
                     <View
                       style={[
                         styles.compactPill,
@@ -1675,6 +2070,22 @@ export function AdminPanelModal({
                   </View>
 
                   <View style={styles.denseRowTrailing}>
+                    {profile.force_password_change ? (
+                      <View
+                        style={[
+                          styles.compactPill,
+                          {
+                            backgroundColor: amberBg,
+                            borderColor: amberBorder,
+                            borderWidth: 1,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.compactPillText, { color: amberText }]}>
+                          Troca pendente
+                        </Text>
+                      </View>
+                    ) : null}
                     <View
                       style={[
                         styles.compactPill,
@@ -1792,7 +2203,7 @@ export function AdminPanelModal({
           backgroundColor: colors.background,
           paddingTop: topSafePadding,
           paddingBottom: isWeb ? 16 : Math.max(12, insets.bottom),
-          minHeight: isWeb && (passwordTargetProfile || zoomMedia) ? 340 : undefined,
+          minHeight: isWeb && zoomMedia ? 340 : undefined,
         },
         isWeb ? [cardShadow, { borderColor: colors.border, borderWidth }] : null,
       ]}
@@ -1848,102 +2259,6 @@ export function AdminPanelModal({
       >
         {renderContent()}
       </ScrollView>
-
-      {passwordTargetProfile ? (
-        <View style={styles.resetOverlay}>
-          <View
-            style={[
-              SharedStyles.contentContainer,
-              styles.resetCard,
-              cardShadow,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                borderWidth,
-                borderRadius: radiusCard,
-              },
-            ]}
-          >
-            <View style={styles.itemTopRow}>
-              <Text style={[styles.resetTitle, { color: colors.text }]}>
-                Alterar Senha do Usuário
-              </Text>
-              <Pressable
-                onPress={closeResetPasswordPrompt}
-                disabled={resetBusy}
-                hitSlop={8}
-                style={[
-                  styles.iconBtn,
-                  { backgroundColor: colors.surfaceMuted },
-                  isWeb ? styles.webPointer : null,
-                ]}
-              >
-                <FontAwesome6 name="xmark" size={14} color={colors.text} />
-              </Pressable>
-            </View>
-
-            <Text style={[styles.itemMeta, { color: colors.textSecondary }]}>
-              Usuário: {passwordTargetProfile.nickname || 'Cidadão'}
-              {passwordTargetProfile.email
-                ? ` (${passwordTargetProfile.email})`
-                : ` (UID ${shortId(passwordTargetProfile.id)})`}
-            </Text>
-
-            <View
-              style={[
-                styles.resetInputWrap,
-                {
-                  backgroundColor: colors.inputBackground,
-                  borderColor: colors.border,
-                  borderWidth,
-                  borderRadius: radiusInput,
-                },
-              ]}
-            >
-              <FontAwesome6 name="lock" size={14} color={colors.textMuted} />
-              <TextInput
-                value={resetPasswordInput}
-                onChangeText={setResetPasswordInput}
-                placeholder="Nova senha (mín. 6 caracteres)"
-                placeholderTextColor={colors.textMuted}
-                secureTextEntry={!showResetPassword}
-                autoCapitalize="none"
-                style={[styles.resetInput, { color: colors.text }]}
-              />
-              <Pressable onPress={() => setShowResetPassword((v) => !v)} hitSlop={8}>
-                <FontAwesome6
-                  name={showResetPassword ? 'eye-slash' : 'eye'}
-                  size={15}
-                  color={colors.textMuted}
-                />
-              </Pressable>
-            </View>
-
-            {resetError ? (
-              <Text style={[styles.resetErrorText, { color: colors.danger }]}>{resetError}</Text>
-            ) : null}
-
-            <View style={styles.actionsGridRow}>
-              <SecondaryButton
-                compact
-                label="Cancelar"
-                disabled={resetBusy}
-                onPress={closeResetPasswordPrompt}
-                style={styles.flexOne}
-              />
-              <PrimaryButton
-                compact
-                label={resetBusy ? 'Salvando...' : 'Redefinir Senha'}
-                icon="check"
-                loading={resetBusy}
-                disabled={resetBusy}
-                onPress={handleConfirmResetPassword}
-                style={styles.flexOne}
-              />
-            </View>
-          </View>
-        </View>
-      ) : null}
 
       {promoteTarget ? (
         <AdminPromoteUpdateModal
@@ -2492,38 +2807,74 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     fontWeight: '600',
   },
-  resetOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-    zIndex: 50,
-  },
-  resetCard: {
-    padding: 18,
-    gap: 12,
-  },
-  resetTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    flex: 1,
-  },
-  resetInputWrap: {
+  testNotifAccordionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    minHeight: 48,
     gap: 10,
   },
-  resetInput: {
-    flex: 1,
-    fontSize: 16,
-    paddingVertical: 10,
+  testNotifIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
-  resetErrorText: {
+  testNotifBody: {
+    borderTopWidth: 1,
+    paddingTop: 12,
+    gap: 9,
+  },
+  testFieldLabel: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
+  },
+  pickerTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    minHeight: 46,
+    gap: 8,
+  },
+  recipientDropdownList: {
+    maxHeight: 180,
+    overflow: 'hidden',
+  },
+  recipientOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 8,
+  },
+  recipientOptionTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  channelPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    gap: 7,
+    minHeight: 46,
+  },
+  channelPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    flexShrink: 1,
+    textAlign: 'center',
+  },
+  testMessageInput: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13,
   },
   zoomOverlay: {
     ...StyleSheet.absoluteFillObject,
