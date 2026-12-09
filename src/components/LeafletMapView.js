@@ -677,20 +677,50 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var bounds = window.L.latLngBounds(latLngs);
         var ne = bounds.getNorthEast();
         var sw = bounds.getSouthWest();
-        var hasSpan = Math.abs(ne.lat - sw.lat) > 0.00005 || Math.abs(ne.lng - sw.lng) > 0.00005;
-        var padded = bounds.pad(0.35);
-        var fitZoom = map.getBoundsZoom(padded, false);
-        var detailZoom = Math.min(19, Math.max(STREET_DETAIL_ZOOM, currentZoom + 2));
+        var latSpan = Math.abs(ne.lat - sw.lat);
+        var lngSpan = Math.abs(ne.lng - sw.lng);
 
-        if (hasSpan && fitZoom >= STREET_DETAIL_ZOOM) {
-          map.flyToBounds(padded, {
-            maxZoom: Math.min(19, Math.max(STREET_DETAIL_ZOOM, fitZoom)),
+        // Relatos no mesmo ponto (ou quase idênticos): avança direto para zoom 18 para o Spiderfy abrir em leque
+        if (latSpan < 0.0003 && lngSpan < 0.0003) {
+          map.flyTo([cluster.lat, cluster.lng], Math.min(19, Math.max(18, currentZoom + 1)), {
             duration: 0.45,
           });
           return;
         }
 
-        map.flyTo([cluster.lat, cluster.lng], detailZoom, { duration: 0.45 });
+        var padded = bounds.pad(0.4);
+        var fitZoom = map.getBoundsZoom(padded, false);
+
+        // Sonda níveis intermediários (antes de STREET_DETAIL_ZOOM = 17) para revelar sub-clusters em cascata
+        var firstSplitZoom = null;
+        for (var probeZoom = Math.floor(currentZoom) + 1; probeZoom < STREET_DETAIL_ZOOM; probeZoom++) {
+          var probeEntries = computeDisplayEntries(cluster.items, probeZoom);
+          if (probeEntries.length > 1) {
+            firstSplitZoom = probeZoom;
+            break;
+          }
+        }
+
+        if (firstSplitZoom !== null) {
+          var cascadeZoom = Math.min(
+            STREET_DETAIL_ZOOM - 1,
+            Math.max(firstSplitZoom, Math.min(Math.floor(currentZoom) + 2, fitZoom))
+          );
+          if (fitZoom > currentZoom && fitZoom <= cascadeZoom) {
+            map.flyToBounds(padded, { maxZoom: cascadeZoom, duration: 0.45 });
+          } else {
+            map.flyTo([cluster.lat, cluster.lng], cascadeZoom, { duration: 0.45 });
+          }
+          return;
+        }
+
+        // Sem sub-clusters intermediários (ou já no último sub-cluster): dissolve para fotos em nível de rua (>= 17)
+        var detailZoom = Math.min(18, Math.max(STREET_DETAIL_ZOOM, Math.floor(currentZoom) + 2));
+        if (fitZoom >= STREET_DETAIL_ZOOM && fitZoom <= 18) {
+          map.flyToBounds(padded, { maxZoom: Math.min(18, fitZoom), duration: 0.45 });
+        } else {
+          map.flyTo([cluster.lat, cluster.lng], detailZoom, { duration: 0.45 });
+        }
       }
 
       function reconcileMarkers(forceIconUpdate) {
