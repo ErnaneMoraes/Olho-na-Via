@@ -128,6 +128,17 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       object-position: center !important;
       display: block !important;
     }
+    .olho-cluster-wrap {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      overflow: visible;
+      cursor: pointer;
+    }
+    .olho-cluster-wrap-lg {
+      width: 40px;
+      height: 40px;
+    }
     .olho-cluster-pin {
       width: 36px;
       height: 36px;
@@ -200,6 +211,13 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       pointer-events: none;
       z-index: 6;
     }
+    .olho-comment-badge-cluster {
+      width: 18px;
+      height: 18px;
+      border-radius: 9px;
+      top: -4px;
+      right: -4px;
+    }
     .olho-seed-pill {
       padding: 1px 4px;
       border-radius: 4px;
@@ -263,6 +281,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       var COMMENT_BUBBLE_SVG = '<svg width="10" height="10" viewBox="0 0 24 24" fill="#1F2937" aria-hidden="true"><path d="M12 3C6.48 3 2 6.82 2 11.5c0 2.38 1.15 4.53 3.01 6.06L4 21l3.92-1.45c1.27.42 2.65.65 4.08.65 5.52 0 10-3.82 10-8.5S17.52 3 12 3z"/><circle cx="8.5" cy="11.5" r="1.4" fill="#FFFFFF"/><circle cx="12" cy="11.5" r="1.4" fill="#FFFFFF"/><circle cx="15.5" cy="11.5" r="1.4" fill="#FFFFFF"/></svg>';
 
       var map = null;
+      var spiderfyLayer = null;
       var markerLayer = null;
       var markerInstances = {};
       var userMarker = null;
@@ -270,7 +289,12 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       var moveTimer = null;
       var lastIsCloseZoom = null;
       var lastZoom = null;
+      var PIN_PHOTO_ZOOM_THRESHOLD = 15;
+      var CLUSTER_DISSOLVE_ZOOM = 18;
       var CLUSTER_RADIUS_PX = 44;
+      var SPIDERFY_COLLISION_PX = 44;
+      var SPIDERFY_BASE_RADIUS_PX = 52;
+      var SPIDERFY_SPIRAL_SEPARATION_PX = 60;
 
       function postToNative(payload) {
         try {
@@ -293,7 +317,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           ? '<div class="olho-comment-badge">' + COMMENT_BUBBLE_SVG + '</div>'
           : '';
 
-        if (zoom < 15) {
+        if (zoom < PIN_PHOTO_ZOOM_THRESHOLD) {
           var scale = m.isSelected ? ' style="transform: scale(1.15);"' : '';
           return (
             '<div class="olho-marker-wrap-far"' + scale + '>' +
@@ -330,6 +354,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       function createClusterHtml(cluster) {
         var openCount = 0;
         var resolvedCount = 0;
+        var hasComments = Boolean(cluster.hasComments);
         for (var i = 0; i < cluster.items.length; i++) {
           var item = cluster.items[i];
           if (item.status === 'fixed') {
@@ -337,28 +362,168 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           } else {
             openCount += 1;
           }
+          if (!hasComments && (item.hasComments || Number(item.commentsCount || item.comments_count || 0) > 0)) {
+            hasComments = true;
+          }
         }
         var count = cluster.items.length;
+        var wrapCls = count >= 10 ? 'olho-cluster-wrap olho-cluster-wrap-lg' : 'olho-cluster-wrap';
         var sizeCls = count >= 10 ? 'olho-cluster-pin olho-cluster-pin-lg' : 'olho-cluster-pin';
+        var commentBadge = hasComments
+          ? '<div class="olho-comment-badge olho-comment-badge-cluster">' + COMMENT_BUBBLE_SVG + '</div>'
+          : '';
 
+        var pinHtml = '';
         if (openCount > 0 && resolvedCount === 0) {
-          return '<div class="' + sizeCls + '" style="background:' + COLOR_OPEN + ';">' + openCount + '</div>';
+          pinHtml = '<div class="' + sizeCls + '" style="background:' + COLOR_OPEN + ';">' + openCount + '</div>';
+        } else if (resolvedCount > 0 && openCount === 0) {
+          pinHtml = '<div class="' + sizeCls + '" style="background:' + COLOR_FIXED + ';">' + resolvedCount + '</div>';
+        } else {
+          var halfCls = (openCount >= 10 || resolvedCount >= 10)
+            ? 'olho-cluster-half olho-cluster-half-compact'
+            : 'olho-cluster-half';
+          pinHtml =
+            '<div class="' + sizeCls + ' olho-cluster-pin-split">' +
+              '<div class="' + halfCls + ' olho-cluster-half-open">' + openCount + '</div>' +
+              '<div class="olho-cluster-divider"></div>' +
+              '<div class="' + halfCls + ' olho-cluster-half-fixed">' + resolvedCount + '</div>' +
+            '</div>';
         }
 
-        if (resolvedCount > 0 && openCount === 0) {
-          return '<div class="' + sizeCls + '" style="background:' + COLOR_FIXED + ';">' + resolvedCount + '</div>';
+        return '<div class="' + wrapCls + '">' + pinHtml + commentBadge + '</div>';
+      }
+
+      function computeSpiderfyEntries(markersList, zoom) {
+        var count = markersList.length;
+        var pts = [];
+        for (var i = 0; i < count; i++) {
+          pts.push(map.project([markersList[i].latitude, markersList[i].longitude], zoom));
         }
 
-        var halfCls = (openCount >= 10 || resolvedCount >= 10)
-          ? 'olho-cluster-half olho-cluster-half-compact'
-          : 'olho-cluster-half';
-        return (
-          '<div class="' + sizeCls + ' olho-cluster-pin-split">' +
-            '<div class="' + halfCls + ' olho-cluster-half-open">' + openCount + '</div>' +
-            '<div class="olho-cluster-divider"></div>' +
-            '<div class="' + halfCls + ' olho-cluster-half-fixed">' + resolvedCount + '</div>' +
-          '</div>'
-        );
+        var visited = [];
+        var collisionDistSq = SPIDERFY_COLLISION_PX * SPIDERFY_COLLISION_PX;
+        var directEntries = [];
+
+        for (var start = 0; start < count; start++) {
+          if (visited[start]) continue;
+          visited[start] = true;
+          var queue = [start];
+          var compIndices = [];
+
+          while (queue.length > 0) {
+            var curr = queue.shift();
+            compIndices.push(curr);
+            for (var cand = 0; cand < count; cand++) {
+              if (visited[cand]) continue;
+              var dx = pts[curr].x - pts[cand].x;
+              var dy = pts[curr].y - pts[cand].y;
+              if (dx * dx + dy * dy < collisionDistSq) {
+                visited[cand] = true;
+                queue.push(cand);
+              }
+            }
+          }
+
+          if (compIndices.length === 1) {
+            var isolated = markersList[compIndices[0]];
+            directEntries.push({
+              type: 'single',
+              marker: isolated,
+              displayLat: isolated.latitude,
+              displayLng: isolated.longitude,
+              isSpiderfied: false,
+            });
+            continue;
+          }
+
+          var sumLat = 0;
+          var sumLng = 0;
+          for (var g = 0; g < compIndices.length; g++) {
+            var gm = markersList[compIndices[g]];
+            sumLat += gm.latitude;
+            sumLng += gm.longitude;
+          }
+          var n = compIndices.length;
+          var centerLat = sumLat / n;
+          var centerLng = sumLng / n;
+          var anchorPt = map.project([centerLat, centerLng], zoom);
+
+          var groupMembers = [];
+          for (var s = 0; s < n; s++) {
+            var memberIdx = compIndices[s];
+            var memberPt = pts[memberIdx];
+            var adx = memberPt.x - anchorPt.x;
+            var ady = memberPt.y - anchorPt.y;
+            groupMembers.push({
+              marker: markersList[memberIdx],
+              pt: memberPt,
+              distSq: adx * adx + ady * ady,
+              angle: Math.atan2(ady, adx),
+            });
+          }
+
+          groupMembers.sort(function (a, b) {
+            if (a.distSq > 1 && b.distSq > 1 && Math.abs(a.angle - b.angle) > 0.0001) {
+              return a.angle - b.angle;
+            }
+            return String(a.marker.id).localeCompare(String(b.marker.id));
+          });
+
+          if (n <= 6) {
+            var radiusPx = Math.max(
+              SPIDERFY_BASE_RADIUS_PX,
+              Math.ceil(58 / (2 * Math.sin(Math.PI / n)))
+            );
+            var startAngle = -Math.PI;
+            if (n === 2) {
+              var dxPair = groupMembers[0].pt.x - groupMembers[1].pt.x;
+              var dyPair = groupMembers[0].pt.y - groupMembers[1].pt.y;
+              startAngle = dxPair * dxPair + dyPair * dyPair > 4
+                ? Math.atan2(groupMembers[0].pt.y - anchorPt.y, groupMembers[0].pt.x - anchorPt.x)
+                : 0;
+            }
+
+            for (var pIdx = 0; pIdx < n; pIdx++) {
+              var theta = n === 2
+                ? startAngle + pIdx * Math.PI
+                : startAngle + (2 * Math.PI * pIdx) / n;
+              var vx = anchorPt.x + radiusPx * Math.cos(theta);
+              var vy = anchorPt.y + radiusPx * Math.sin(theta);
+              var visualLatLng = map.unproject(window.L.point(vx, vy), zoom);
+              directEntries.push({
+                type: 'single',
+                marker: groupMembers[pIdx].marker,
+                displayLat: visualLatLng.lat,
+                displayLng: visualLatLng.lng,
+                anchorLat: centerLat,
+                anchorLng: centerLng,
+                isSpiderfied: true,
+              });
+            }
+          } else {
+            var rSpiral = 54;
+            var thetaSpiral = -Math.PI / 2;
+            for (var spIdx = 0; spIdx < n; spIdx++) {
+              var svx = anchorPt.x + rSpiral * Math.cos(thetaSpiral);
+              var svy = anchorPt.y + rSpiral * Math.sin(thetaSpiral);
+              var spiralLatLng = map.unproject(window.L.point(svx, svy), zoom);
+              directEntries.push({
+                type: 'single',
+                marker: groupMembers[spIdx].marker,
+                displayLat: spiralLatLng.lat,
+                displayLng: spiralLatLng.lng,
+                anchorLat: centerLat,
+                anchorLng: centerLng,
+                isSpiderfied: true,
+              });
+              var dTheta = SPIDERFY_SPIRAL_SEPARATION_PX / rSpiral;
+              thetaSpiral += dTheta;
+              rSpiral += (SPIDERFY_SPIRAL_SEPARATION_PX / (2 * Math.PI)) * dTheta;
+            }
+          }
+        }
+
+        return directEntries;
       }
 
       function computeDisplayEntries(markersList, zoom) {
@@ -366,14 +531,12 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           return [];
         }
 
-        if (zoom >= 18) {
-          var directEntries = [];
-          for (var d = 0; d < markersList.length; d++) {
-            directEntries.push({ type: 'single', marker: markersList[d] });
-          }
-          return directEntries;
+        // Modo Rua (zoom >= 18): dissolve todos os grupos e aplica spiderfy em colisões (< 44px)
+        if (zoom >= CLUSTER_DISSOLVE_ZOOM) {
+          return computeSpiderfyEntries(markersList, zoom);
         }
 
+        // Modo Progressivo (v1.9.3): zoom <= 14 mostra círculos/grupos; zoom 15-17 mostra grupos restantes + miniaturas isoladas
         var clusters = [];
         for (var i = 0; i < markersList.length; i++) {
           var m = markersList[i];
@@ -414,6 +577,18 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           if (group.items.length === 1) {
             entries.push({ type: 'single', marker: group.items[0] });
           } else {
+            var totalCommentsCount = 0;
+            var groupHasComments = false;
+            for (var cIdx = 0; cIdx < group.items.length; cIdx++) {
+              var gItem = group.items[cIdx];
+              var itemComments = Number(gItem.commentsCount || gItem.comments_count || 0) || 0;
+              totalCommentsCount += itemComments;
+              if (Boolean(gItem.hasComments) || itemComments > 0) {
+                groupHasComments = true;
+              }
+            }
+            group.hasComments = groupHasComments;
+            group.totalCommentsCount = totalCommentsCount;
             entries.push({ type: 'cluster', cluster: group });
           }
         }
@@ -434,7 +609,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var targetZoom = Math.min(19, Math.max(currentZoom + 2, 16));
 
         if (!hasSpan || currentZoom >= 17) {
-          map.flyTo([cluster.lat, cluster.lng], Math.min(19, Math.max(currentZoom + 2, 18)), {
+          map.flyTo([cluster.lat, cluster.lng], Math.min(19, Math.max(currentZoom + 2, CLUSTER_DISSOLVE_ZOOM)), {
             duration: 0.45,
           });
           return;
@@ -451,8 +626,11 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
 
       function reconcileMarkers(forceIconUpdate) {
         if (!map || !markerLayer || !window.L) return;
+        if (spiderfyLayer) {
+          spiderfyLayer.clearLayers();
+        }
         var zoom = map.getZoom();
-        var isClose = zoom >= 15;
+        var isClose = zoom >= PIN_PHOTO_ZOOM_THRESHOLD;
         var tierChanged = lastIsCloseZoom !== isClose;
         var zoomChanged = lastZoom !== zoom;
         lastIsCloseZoom = isClose;
@@ -461,6 +639,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var size = isClose ? [48, 48] : [26, 26];
         var anchor = isClose ? [24, 24] : [13, 13];
         var seenIds = {};
+        var drawnAnchors = {};
         var entries = computeDisplayEntries(currentMarkers, zoom);
 
         for (var i = 0; i < entries.length; i++) {
@@ -515,7 +694,12 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
               });
               clMarker.on('click', function () {
                 var instance = markerInstances[clusterKey];
-                zoomIntoCluster(instance ? instance.clusterData : cl);
+                var targetCluster = instance ? instance.clusterData : cl;
+                if (targetCluster && targetCluster.items && targetCluster.items.length === 1) {
+                  postToNative({ type: 'MARKER_PRESS', id: targetCluster.items[0].id });
+                } else {
+                  zoomIntoCluster(targetCluster);
+                }
               });
               markerLayer.addLayer(clMarker);
               markerInstances[clusterKey] = {
@@ -527,6 +711,39 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
             }
 
             var m = entry.marker;
+            var targetLat = typeof entry.displayLat === 'number' ? entry.displayLat : m.latitude;
+            var targetLng = typeof entry.displayLng === 'number' ? entry.displayLng : m.longitude;
+
+            if (entry.isSpiderfied && spiderfyLayer) {
+              window.L.polyline(
+                [
+                  [entry.anchorLat, entry.anchorLng],
+                  [targetLat, targetLng],
+                ],
+                {
+                  color: '#64748B',
+                  weight: 1.5,
+                  opacity: 0.65,
+                  dashArray: '4, 3',
+                  interactive: false,
+                  lineCap: 'round',
+                }
+              ).addTo(spiderfyLayer);
+
+              var anchorKey = entry.anchorLat.toFixed(6) + ',' + entry.anchorLng.toFixed(6);
+              if (!drawnAnchors[anchorKey]) {
+                drawnAnchors[anchorKey] = true;
+                window.L.circleMarker([entry.anchorLat, entry.anchorLng], {
+                  radius: 3.5,
+                  color: '#FFFFFF',
+                  weight: 1.5,
+                  fillColor: '#475569',
+                  fillOpacity: 0.9,
+                  interactive: false,
+                }).addTo(spiderfyLayer);
+              }
+            }
+
             var idKey = 'pin:' + String(m.id);
             seenIds[idKey] = true;
             var isPending = m.status !== 'fixed' && Number(m.pendingReviewCount || 0) > 0;
@@ -543,8 +760,8 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
             var existing = markerInstances[idKey];
             if (existing) {
               var latLng = existing.marker.getLatLng();
-              if (latLng.lat !== m.latitude || latLng.lng !== m.longitude) {
-                existing.marker.setLatLng([m.latitude, m.longitude]);
+              if (latLng.lat !== targetLat || latLng.lng !== targetLng) {
+                existing.marker.setLatLng([targetLat, targetLng]);
               }
               if (forceIconUpdate || tierChanged || existing.renderKey !== renderKey) {
                 var nextIcon = window.L.divIcon({
@@ -569,7 +786,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
               iconSize: size,
               iconAnchor: anchor,
             });
-            var marker = window.L.marker([m.latitude, m.longitude], {
+            var marker = window.L.marker([targetLat, targetLng], {
               icon: icon,
               zIndexOffset: zOffset,
             });
@@ -666,8 +883,9 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
 
         primaryTiles.addTo(map);
 
+        spiderfyLayer = window.L.layerGroup().addTo(map);
         markerLayer = window.L.layerGroup().addTo(map);
-        lastIsCloseZoom = map.getZoom() >= 15;
+        lastIsCloseZoom = map.getZoom() >= PIN_PHOTO_ZOOM_THRESHOLD;
         lastZoom = map.getZoom();
 
         map.on('zoomend', function () {
@@ -846,6 +1064,7 @@ export const LeafletMapView = forwardRef(function LeafletMapView(
           status: item.status === 'fixed' ? 'fixed' : 'open',
           pendingReviewCount: Number(item.pendingReviewCount) || 0,
           isSelected: selectedId === item.id,
+          commentsCount,
           hasComments,
           thumbSrc,
         };

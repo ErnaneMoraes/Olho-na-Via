@@ -153,7 +153,11 @@ export function NotificationsModal({
               </View>
             ) : (
               reportItems.map((item) => {
-                const isCommentNotif = item.type === 'pothole_comment';
+                const isCommentNotif =
+                  item.type === 'pothole_comment' || item.type === 'comment';
+                const isReplyNotif =
+                  isCommentNotif &&
+                  String(item.title || '').toLowerCase().includes('resposta');
                 const isUnread = !item.is_read;
 
                 return (
@@ -198,7 +202,11 @@ export function NotificationsModal({
                               { color: isUnread ? colors.primary : colors.textSecondary },
                             ]}
                           >
-                            {isCommentNotif ? 'Novo comentário' : 'Revisão solicitada'}
+                            {isCommentNotif
+                              ? isReplyNotif
+                                ? 'Nova resposta'
+                                : 'Novo comentário'
+                              : 'Revisão solicitada'}
                           </Text>
                         </View>
 

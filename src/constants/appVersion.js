@@ -1,8 +1,37 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.8';
-export const APP_BUILD_TAG = '2026.12.08-onboarding-modal-ranking-tap-details-and-photo-modal';
+export const APP_VERSION = '1.9.11';
+export const APP_BUILD_TAG = '2026.12.08-v193-progressive-clustering-with-comment-badges';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.11',
+    date: '08/12/2026',
+    title: 'Zoom Progressivo da v1.9.3 com Selo de Comentários e Spiderfy na Rua',
+    highlights: [
+      'Restaurada a progressão exata de clusterização da v1.9.3 (CLUSTER_RADIUS_PX = 44): círculos/agrupamentos em zoom <= 14, grupos restantes + miniaturas isoladas em zoom 15-17 e dissolução completa dos clusters em zoom >= 18.',
+      'Mantido o selo circular de balão de fala no canto superior direito tanto nos círculos de agrupamento (sólidos ou divididos) quanto nos pinos individuais com comentários.',
+      'Implementado spiderfy automático em leque (ou espiral suave) com linhas-guia tracejadas e ponto âncora na via quando pinos colidem (< 44px) em zoom de rua (>= 18), preservando as coordenadas reais no banco.',
+    ],
+  },
+  {
+    version: '1.9.10',
+    date: '08/12/2026',
+    title: 'Selo de Comentários em Agrupamentos (Clusters) do Mapa',
+    highlights: [
+      'Clusters do mapa (círculos sólidos verdes/vermelhos ou divididos 50/50 em aberto/resolvido) agora exibem o selo circular de balão de fala no canto superior direito sempre que qualquer relato do grupo possuir comentários.',
+      'Mantida a atualização em tempo real do selo ao publicar ou excluir comentários e o comportamento de zoom suave ao tocar no agrupamento.',
+    ],
+  },
+  {
+    version: '1.9.9',
+    date: '08/12/2026',
+    title: 'Respostas em Comentários (1 Nível) e Limite de 24h por Relato',
+    highlights: [
+      'Adicionadas respostas em comentários com indentação em 1 nível, botão "Responder", menção @apelido, barra dispensável "Respondendo a @..." e foco automático no campo de texto.',
+      'Respostas enviam notificação no Sino (type: "comment") ao autor do comentário respondido e ao autor do relato (sem duplicidade), concedendo +1 ponto no Ranking Semanal quando em relatos de terceiros.',
+      'Implementado limite de 24 horas por usuário e por relato em pothole_updates (via SQL trigger e repositório), desabilitando os botões "Continua em Aberto" e "Já foi Resolvido" com aviso do tempo restante.',
+    ],
+  },
   {
     version: '1.9.8',
     date: '08/12/2026',

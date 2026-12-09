@@ -4,7 +4,7 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from '
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 
-export const WHATS_NEW_V1_9_8_KEY = '@olho_na_via_whats_new_v1_9_8';
+export const WHATS_NEW_V1_9_11_KEY = '@olho_na_via_whats_new_v1_9_11';
 
 export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
   const isWeb = Platform.OS === 'web';
@@ -54,7 +54,7 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
             ]}
           >
             <Text style={[styles.versionPillText, { color: goldAccent }]}>
-              Novidade na v1.9.8
+              Novidade na v1.9.11
             </Text>
           </View>
 
