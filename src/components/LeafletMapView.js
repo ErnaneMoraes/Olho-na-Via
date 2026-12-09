@@ -289,9 +289,8 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       var moveTimer = null;
       var lastIsCloseZoom = null;
       var lastZoom = null;
-      var PIN_PHOTO_ZOOM_THRESHOLD = 15;
-      var CLUSTER_DISSOLVE_ZOOM = 18;
-      var CLUSTER_RADIUS_PX = 44;
+      var STREET_DETAIL_ZOOM = 17;
+      var CLUSTER_RADIUS_PX = 38;
       var SPIDERFY_COLLISION_PX = 44;
       var SPIDERFY_BASE_RADIUS_PX = 52;
       var SPIDERFY_SPIRAL_SEPARATION_PX = 60;
@@ -317,7 +316,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           ? '<div class="olho-comment-badge">' + COMMENT_BUBBLE_SVG + '</div>'
           : '';
 
-        if (zoom < PIN_PHOTO_ZOOM_THRESHOLD) {
+        if (zoom < STREET_DETAIL_ZOOM) {
           var scale = m.isSelected ? ' style="transform: scale(1.15);"' : '';
           return (
             '<div class="olho-marker-wrap-far"' + scale + '>' +
@@ -531,49 +530,122 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           return [];
         }
 
-        // Modo Rua (zoom >= 18): dissolve todos os grupos e aplica spiderfy em colisões (< 44px)
-        if (zoom >= CLUSTER_DISSOLVE_ZOOM) {
+        // Modo Rua (zoom >= 17): 100% dos marcadores como miniaturas individuais com spiderfy em colisões (< 44px)
+        if (zoom >= STREET_DETAIL_ZOOM) {
           return computeSpiderfyEntries(markersList, zoom);
         }
 
-        // Modo Progressivo (v1.9.3): zoom <= 14 mostra círculos/grupos; zoom 15-17 mostra grupos restantes + miniaturas isoladas
+        // Modo Visão Geral / Bairro (zoom < 17): 100% dos marcadores como círculos (clusters numerados ou '!'/check isolado)
+        // Agrupamento aglomerativo pelo par mais próximo (independente da ordem dos pontos)
+        var maxRadiusSq = CLUSTER_RADIUS_PX * CLUSTER_RADIUS_PX;
         var clusters = [];
         for (var i = 0; i < markersList.length; i++) {
           var m = markersList[i];
           var pt = map.project([m.latitude, m.longitude], zoom);
-          var matched = null;
+          clusters.push({
+            active: true,
+            items: [m],
+            x: pt.x,
+            y: pt.y,
+            lat: m.latitude,
+            lng: m.longitude,
+          });
+        }
 
-          for (var c = 0; c < clusters.length; c++) {
-            var cl = clusters[c];
-            var dx = pt.x - cl.x;
-            var dy = pt.y - cl.y;
-            if (dx * dx + dy * dy <= CLUSTER_RADIUS_PX * CLUSTER_RADIUS_PX) {
-              matched = cl;
-              break;
+        var totalClusters = clusters.length;
+        var nnIdx = [];
+        var nnDistSq = [];
+
+        function recomputeNearest(idx) {
+          if (!clusters[idx] || !clusters[idx].active) {
+            nnIdx[idx] = -1;
+            nnDistSq[idx] = Infinity;
+            return;
+          }
+          var bestOther = -1;
+          var bestDist = Infinity;
+          var ca = clusters[idx];
+          for (var j = 0; j < totalClusters; j++) {
+            if (j === idx || !clusters[j].active) continue;
+            var cb = clusters[j];
+            var dx = ca.x - cb.x;
+            var dy = ca.y - cb.y;
+            var dSq = dx * dx + dy * dy;
+            if (dSq < bestDist) {
+              bestDist = dSq;
+              bestOther = j;
+            }
+          }
+          nnIdx[idx] = bestOther;
+          nnDistSq[idx] = bestDist;
+        }
+
+        for (var initIdx = 0; initIdx < totalClusters; initIdx++) {
+          recomputeNearest(initIdx);
+        }
+
+        while (true) {
+          var bestA = -1;
+          var bestB = -1;
+          var minPairDistSq = Infinity;
+
+          for (var a = 0; a < totalClusters; a++) {
+            if (!clusters[a].active) continue;
+            if (nnDistSq[a] <= maxRadiusSq && nnDistSq[a] < minPairDistSq) {
+              var candB = nnIdx[a];
+              if (candB >= 0 && clusters[candB] && clusters[candB].active) {
+                minPairDistSq = nnDistSq[a];
+                bestA = Math.min(a, candB);
+                bestB = Math.max(a, candB);
+              }
             }
           }
 
-          if (!matched) {
-            clusters.push({
-              items: [m],
-              x: pt.x,
-              y: pt.y,
-              lat: m.latitude,
-              lng: m.longitude,
-            });
-          } else {
-            var n = matched.items.length;
-            matched.items.push(m);
-            matched.x = (matched.x * n + pt.x) / (n + 1);
-            matched.y = (matched.y * n + pt.y) / (n + 1);
-            matched.lat = (matched.lat * n + m.latitude) / (n + 1);
-            matched.lng = (matched.lng * n + m.longitude) / (n + 1);
+          if (bestA === -1 || bestB === -1) {
+            break;
+          }
+
+          var clA = clusters[bestA];
+          var clB = clusters[bestB];
+          var countA = clA.items.length;
+          var countB = clB.items.length;
+          var totalCount = countA + countB;
+
+          for (var bItemIdx = 0; bItemIdx < countB; bItemIdx++) {
+            clA.items.push(clB.items[bItemIdx]);
+          }
+          clA.x = (clA.x * countA + clB.x * countB) / totalCount;
+          clA.y = (clA.y * countA + clB.y * countB) / totalCount;
+          clA.lat = (clA.lat * countA + clB.lat * countB) / totalCount;
+          clA.lng = (clA.lng * countA + clB.lng * countB) / totalCount;
+
+          clB.active = false;
+          clB.items = [];
+          nnIdx[bestB] = -1;
+          nnDistSq[bestB] = Infinity;
+
+          recomputeNearest(bestA);
+          for (var u = 0; u < totalClusters; u++) {
+            if (!clusters[u].active || u === bestA) continue;
+            if (nnIdx[u] === bestA || nnIdx[u] === bestB) {
+              recomputeNearest(u);
+            } else {
+              var cu = clusters[u];
+              var udx = cu.x - clA.x;
+              var udy = cu.y - clA.y;
+              var udSq = udx * udx + udy * udy;
+              if (udSq < nnDistSq[u]) {
+                nnIdx[u] = bestA;
+                nnDistSq[u] = udSq;
+              }
+            }
           }
         }
 
         var entries = [];
         for (var k = 0; k < clusters.length; k++) {
           var group = clusters[k];
+          if (!group.active) continue;
           if (group.items.length === 1) {
             entries.push({ type: 'single', marker: group.items[0] });
           } else {
@@ -605,22 +677,49 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var bounds = window.L.latLngBounds(latLngs);
         var ne = bounds.getNorthEast();
         var sw = bounds.getSouthWest();
-        var hasSpan = Math.abs(ne.lat - sw.lat) > 0.00005 || Math.abs(ne.lng - sw.lng) > 0.00005;
-        var targetZoom = Math.min(19, Math.max(currentZoom + 2, 16));
+        var latSpan = Math.abs(ne.lat - sw.lat);
+        var lngSpan = Math.abs(ne.lng - sw.lng);
 
-        if (!hasSpan || currentZoom >= 17) {
-          map.flyTo([cluster.lat, cluster.lng], Math.min(19, Math.max(currentZoom + 2, CLUSTER_DISSOLVE_ZOOM)), {
+        // Relatos no mesmo ponto (ou quase idênticos): avança direto para zoom 18 para o Spiderfy abrir em leque
+        if (latSpan < 0.0003 && lngSpan < 0.0003) {
+          map.flyTo([cluster.lat, cluster.lng], Math.min(19, Math.max(18, currentZoom + 1)), {
             duration: 0.45,
           });
           return;
         }
 
-        var padded = bounds.pad(0.35);
+        var padded = bounds.pad(0.4);
         var fitZoom = map.getBoundsZoom(padded, false);
-        if (fitZoom <= currentZoom) {
-          map.flyTo([cluster.lat, cluster.lng], targetZoom, { duration: 0.45 });
+
+        // Sonda níveis intermediários (antes de STREET_DETAIL_ZOOM = 17) para revelar sub-clusters em cascata
+        var firstSplitZoom = null;
+        for (var probeZoom = Math.floor(currentZoom) + 1; probeZoom < STREET_DETAIL_ZOOM; probeZoom++) {
+          var probeEntries = computeDisplayEntries(cluster.items, probeZoom);
+          if (probeEntries.length > 1) {
+            firstSplitZoom = probeZoom;
+            break;
+          }
+        }
+
+        if (firstSplitZoom !== null) {
+          var cascadeZoom = Math.min(
+            STREET_DETAIL_ZOOM - 1,
+            Math.max(firstSplitZoom, Math.min(Math.floor(currentZoom) + 2, fitZoom))
+          );
+          if (fitZoom > currentZoom && fitZoom <= cascadeZoom) {
+            map.flyToBounds(padded, { maxZoom: cascadeZoom, duration: 0.45 });
+          } else {
+            map.flyTo([cluster.lat, cluster.lng], cascadeZoom, { duration: 0.45 });
+          }
+          return;
+        }
+
+        // Sem sub-clusters intermediários (ou já no último sub-cluster): dissolve para fotos em nível de rua (>= 17)
+        var detailZoom = Math.min(18, Math.max(STREET_DETAIL_ZOOM, Math.floor(currentZoom) + 2));
+        if (fitZoom >= STREET_DETAIL_ZOOM && fitZoom <= 18) {
+          map.flyToBounds(padded, { maxZoom: Math.min(18, fitZoom), duration: 0.45 });
         } else {
-          map.flyToBounds(padded, { maxZoom: targetZoom, duration: 0.45 });
+          map.flyTo([cluster.lat, cluster.lng], detailZoom, { duration: 0.45 });
         }
       }
 
@@ -630,7 +729,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           spiderfyLayer.clearLayers();
         }
         var zoom = map.getZoom();
-        var isClose = zoom >= PIN_PHOTO_ZOOM_THRESHOLD;
+        var isClose = zoom >= STREET_DETAIL_ZOOM;
         var tierChanged = lastIsCloseZoom !== isClose;
         var zoomChanged = lastZoom !== zoom;
         lastIsCloseZoom = isClose;
@@ -885,7 +984,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
 
         spiderfyLayer = window.L.layerGroup().addTo(map);
         markerLayer = window.L.layerGroup().addTo(map);
-        lastIsCloseZoom = map.getZoom() >= PIN_PHOTO_ZOOM_THRESHOLD;
+        lastIsCloseZoom = map.getZoom() >= STREET_DETAIL_ZOOM;
         lastZoom = map.getZoom();
 
         map.on('zoomend', function () {
