@@ -1,14 +1,25 @@
 import { FontAwesome6 } from '@expo/vector-icons';
 import React from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
+import { useModalScaleIn } from '../utils/motion';
 
 export const WHATS_NEW_V1_9_11_KEY = '@olho_na_via_whats_new_v1_9_11';
 
 export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
   const isWeb = Platform.OS === 'web';
   const { colors, isDark, radiusCard, radiusInput, borderWidth, cardShadow } = useAppSettings();
+  const { animatedCardStyle } = useModalScaleIn(visible);
 
   const goldBg = isDark ? 'rgba(217, 119, 6, 0.22)' : '#FFFBEB';
   const goldBorder = isDark ? 'rgba(251, 191, 36, 0.5)' : '#F59E0B';
@@ -25,7 +36,7 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onDismiss} />
 
-        <View
+        <Animated.View
           style={[
             styles.card,
             cardShadow,
@@ -36,6 +47,7 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
               borderRadius: radiusCard,
               maxHeight: isWeb ? '86dvh' : '85%',
             },
+            animatedCardStyle,
           ]}
         >
           <View
@@ -139,7 +151,7 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
               onPress={onDismiss}
             />
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

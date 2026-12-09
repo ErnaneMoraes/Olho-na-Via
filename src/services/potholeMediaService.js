@@ -4,7 +4,12 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 import { canCapturePotholePhotos, isMobileWebBrowser } from '../utils/devicePlatform';
 import { recordDiagnosticEvent } from './diagnosticLogService';
-import { isSupabaseConfigured, supabase } from './supabaseClient';
+import {
+  isSupabaseConfigured,
+  supabase,
+  SUPABASE_ANON_KEY,
+  SUPABASE_URL,
+} from './supabaseClient';
 
 export const POTHOLE_PHOTOS_DIR = FileSystem.documentDirectory
   ? `${FileSystem.documentDirectory}pothole_photos/`
@@ -440,7 +445,7 @@ export async function processPotholePhoto(rawUri, options = {}) {
  * Adaptador local de armazenamento de mídia (Modo Demonstração / Offline).
  */
 export const LocalPotholeMediaAdapter = {
-  async uploadPhotoPair({ thumbUri, fullUri, isDemoSession = false }) {
+  async uploadPhotoPair({ thumbUri, fullUri, isDemoSession = false, onProgress = null }) {
     if (!canCapturePotholePhotos()) {
       throw new Error(
         'Registro exclusivo pelo celular. Abra o Olho na Via no navegador do seu smartphone ou no aplicativo Android.'
@@ -448,6 +453,9 @@ export const LocalPotholeMediaAdapter = {
     }
     if (isDemoSession) {
       throw new Error('Modo Demonstração é somente leitura. Crie uma conta para enviar fotos.');
+    }
+    if (typeof onProgress === 'function') {
+      onProgress(100);
     }
     return {
       thumbUri,
@@ -466,6 +474,81 @@ export const LocalPotholeMediaAdapter = {
   },
 };
 
+function uploadObjectWithProgress(storagePath, body, accessToken, onPartProgress) {
+  if (
+    typeof XMLHttpRequest === 'undefined' ||
+    !SUPABASE_URL ||
+    !SUPABASE_ANON_KEY ||
+    !accessToken
+  ) {
+    return supabase.storage.from(SUPABASE_BUCKET).upload(storagePath, body, {
+      contentType: 'image/jpeg',
+      upsert: false,
+    });
+  }
+
+  return new Promise((resolve) => {
+    try {
+      const xhr = new XMLHttpRequest();
+      const encodedPath = storagePath
+        .split('/')
+        .map((seg) => encodeURIComponent(seg))
+        .join('/');
+      const url = `${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${encodedPath}`;
+
+      xhr.open('POST', url, true);
+      xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+      xhr.setRequestHeader('apikey', SUPABASE_ANON_KEY);
+      xhr.setRequestHeader('x-upsert', 'false');
+      xhr.setRequestHeader('Content-Type', 'image/jpeg');
+      xhr.timeout = 45000;
+
+      if (xhr.upload && typeof onPartProgress === 'function') {
+        xhr.upload.onprogress = (event) => {
+          if (event && event.lengthComputable && event.total > 0) {
+            onPartProgress(Math.min(1, Math.max(0, event.loaded / event.total)));
+          }
+        };
+      }
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          onPartProgress?.(1);
+          resolve({ data: { path: storagePath }, error: null });
+          return;
+        }
+        let errMessage = `HTTP ${xhr.status}`;
+        try {
+          const parsed = JSON.parse(xhr.responseText || '{}');
+          errMessage = parsed.message || parsed.error || errMessage;
+        } catch {}
+        resolve({ data: null, error: new Error(errMessage) });
+      };
+
+      xhr.onerror = () => {
+        resolve({ data: null, error: new Error('Falha de rede no envio da foto.') });
+      };
+      xhr.ontimeout = () => {
+        resolve({ data: null, error: new Error('Tempo limite excedido no envio da foto.') });
+      };
+
+      xhr.send(body);
+    } catch {
+      supabase.storage
+        .from(SUPABASE_BUCKET)
+        .upload(storagePath, body, {
+          contentType: 'image/jpeg',
+          upsert: false,
+        })
+        .then((res) => {
+          if (!res?.error) onPartProgress?.(1);
+          resolve(res);
+        })
+        .catch((err) => resolve({ data: null, error: err }));
+    }
+  });
+}
+
 /**
  * Adaptador Supabase Storage enviando miniatura para thumbs/{uuid}.jpg
  * e foto original para originals/{uuid}.jpg no bucket pothole-photos.
@@ -477,6 +560,7 @@ export const SupabasePotholeMediaAdapter = {
     thumbBase64 = null,
     fullBase64 = null,
     isDemoSession = false,
+    onProgress = null,
   }) {
     if (!canCapturePotholePhotos()) {
       throw new Error(
@@ -490,14 +574,29 @@ export const SupabasePotholeMediaAdapter = {
       throw new Error('Arquivos de foto inválidos para envio à nuvem.');
     }
 
+    let highestPct = 0;
+    const emitProgress = (pct) => {
+      const normalized = Math.max(highestPct, Math.min(100, Math.round(pct)));
+      highestPct = normalized;
+      if (typeof onProgress === 'function') {
+        onProgress(normalized);
+      }
+    };
+
+    emitProgress(8);
+
     const uuid = Crypto.randomUUID();
     const thumbStoragePath = `thumbs/${uuid}.jpg`;
     const fullStoragePath = `originals/${uuid}.jpg`;
 
-    const [thumbBuffer, fullBuffer] = await Promise.all([
+    const [thumbBuffer, fullBuffer, sessionRes] = await Promise.all([
       thumbBase64 ? Promise.resolve(base64ToArrayBuffer(thumbBase64)) : uriToArrayBuffer(thumbUri),
       fullBase64 ? Promise.resolve(base64ToArrayBuffer(fullBase64)) : uriToArrayBuffer(fullUri),
+      supabase.auth.getSession().catch(() => ({ data: { session: null } })),
     ]);
+
+    emitProgress(15);
+    const accessToken = sessionRes?.data?.session?.access_token || null;
 
     const thumbUploadBody =
       Platform.OS === 'web' && typeof Blob !== 'undefined'
@@ -508,14 +607,21 @@ export const SupabasePotholeMediaAdapter = {
         ? new Blob([fullBuffer], { type: 'image/jpeg' })
         : fullBuffer;
 
+    let thumbFrac = 0;
+    let fullFrac = 0;
+    const syncWeightedProgress = () => {
+      const combined = thumbFrac * 0.2 + fullFrac * 0.8;
+      emitProgress(15 + combined * 80);
+    };
+
     const [thumbUpload, fullUpload] = await Promise.all([
-      supabase.storage.from(SUPABASE_BUCKET).upload(thumbStoragePath, thumbUploadBody, {
-        contentType: 'image/jpeg',
-        upsert: false,
+      uploadObjectWithProgress(thumbStoragePath, thumbUploadBody, accessToken, (f) => {
+        thumbFrac = f;
+        syncWeightedProgress();
       }),
-      supabase.storage.from(SUPABASE_BUCKET).upload(fullStoragePath, fullUploadBody, {
-        contentType: 'image/jpeg',
-        upsert: false,
+      uploadObjectWithProgress(fullStoragePath, fullUploadBody, accessToken, (f) => {
+        fullFrac = f;
+        syncWeightedProgress();
       }),
     ]);
 
@@ -529,6 +635,8 @@ export const SupabasePotholeMediaAdapter = {
       const errMsg = thumbUpload.error?.message || fullUpload.error?.message || 'Erro no upload';
       throw new Error(`Falha ao enviar fotos para a nuvem: ${errMsg}`);
     }
+
+    emitProgress(100);
 
     const thumbPublicUrl = supabase.storage.from(SUPABASE_BUCKET).getPublicUrl(thumbStoragePath)
       .data.publicUrl;

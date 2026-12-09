@@ -1469,6 +1469,7 @@ export const SupabasePotholeAdapter = {
       thumbBase64,
       fullBase64,
       isDemoSession: Boolean(payload?.isDemoSession),
+      onProgress: payload?.onUploadProgress,
     });
 
     // Exibe "Usuário Anônimo" ao público preservando user_id ativo (auth.uid()) para RLS e moderação
@@ -1633,6 +1634,7 @@ export const SupabasePotholeAdapter = {
       thumbBase64,
       fullBase64,
       isDemoSession: Boolean(payload?.isDemoSession),
+      onProgress: payload?.onUploadProgress,
     });
 
     // Exibe "Usuário Anônimo" ao público preservando user_id ativo (auth.uid()) para RLS e moderação

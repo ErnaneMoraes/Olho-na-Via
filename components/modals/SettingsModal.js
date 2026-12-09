@@ -1,6 +1,7 @@
 import { FontAwesome6 } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   LayoutAnimation,
   Modal,
   Platform,
@@ -31,6 +32,8 @@ import {
   recordDiagnosticEvent,
 } from '../../src/services/diagnosticLogService';
 import { potholeRepository } from '../../src/services/potholeRepository';
+import { hapticSelection, hapticSuccess } from '../../src/utils/haptics';
+import { useShakeAnimation } from '../../src/utils/motion';
 import { AdminPanelModal } from '../../src/components/AdminPanelModal';
 import { OnboardingScreen } from '../../src/screens/OnboardingScreen';
 import { SharedStyles } from '../StyleSheet/Styles';
@@ -187,6 +190,7 @@ export function SettingsModal({
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [nicknameInput, setNicknameInput] = useState('');
   const [savingNickname, setSavingNickname] = useState(false);
+  const [nicknameStatus, setNicknameStatus] = useState('idle');
   const [nicknameError, setNicknameError] = useState('');
   const [nicknameSuccess, setNicknameSuccess] = useState('');
   const [isPasswordFormOpen, setIsPasswordFormOpen] = useState(false);
@@ -194,8 +198,10 @@ export function SettingsModal({
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showNewPwd, setShowNewPwd] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordStatus, setPasswordStatus] = useState('idle');
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
+  const { shakeStyle: profileShakeStyle, triggerShake: triggerProfileShake } = useShakeAnimation();
 
   const { width: windowWidth } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
@@ -255,12 +261,14 @@ export function SettingsModal({
       setShowAdminPanel(false);
       setNicknameInput(session?.nickname || '');
       setSavingNickname(false);
+      setNicknameStatus('idle');
       setNicknameError('');
       setNicknameSuccess('');
       setIsPasswordFormOpen(false);
       setNewPassword('');
       setConfirmNewPassword('');
       setShowNewPwd(false);
+      setPasswordStatus('idle');
       setPasswordError('');
       setPasswordSuccess('');
     }
@@ -274,10 +282,12 @@ export function SettingsModal({
     const cleanNickname = String(nicknameInput || '').trim();
     if (cleanNickname.length < 2 || cleanNickname.length > 40) {
       setNicknameError('Informe um apelido entre 2 e 40 caracteres.');
+      triggerProfileShake();
       return;
     }
 
     setSavingNickname(true);
+    setNicknameStatus('loading');
     try {
       const result = await potholeRepository.updateUserAuthorNickname(cleanNickname, {
         isDemoSession: Boolean(session?.isDemo),
@@ -287,9 +297,14 @@ export function SettingsModal({
       setNicknameInput(finalNickname);
       onNicknameUpdated?.(finalNickname);
       onModerationChange?.();
+      hapticSuccess();
+      setNicknameStatus('success');
+      setTimeout(() => setNicknameStatus('idle'), 900);
       setNicknameSuccess('Apelido atualizado em seus relatos e comentários!');
     } catch (err) {
+      setNicknameStatus('idle');
       setNicknameError(err?.message || 'Não foi possível atualizar seu apelido.');
+      triggerProfileShake();
     } finally {
       setSavingNickname(false);
     }
@@ -302,28 +317,39 @@ export function SettingsModal({
 
     if (newPassword.length < 6) {
       setPasswordError('A nova senha deve ter no mínimo 6 caracteres.');
+      triggerProfileShake();
       return;
     }
     if (newPassword !== confirmNewPassword) {
       setPasswordError('A confirmação não confere com a nova senha.');
+      triggerProfileShake();
       return;
     }
 
     setChangingPassword(true);
+    setPasswordStatus('loading');
     try {
       const result = await authService.updateOwnPassword(newPassword);
-      setNewPassword('');
-      setConfirmNewPassword('');
-      setIsPasswordFormOpen(false);
-      setPasswordSuccess(result?.message || 'Senha atualizada com sucesso!');
+      hapticSuccess();
+      setPasswordStatus('success');
+      setTimeout(() => {
+        setPasswordStatus('idle');
+        setNewPassword('');
+        setConfirmNewPassword('');
+        setIsPasswordFormOpen(false);
+        setPasswordSuccess(result?.message || 'Senha atualizada com sucesso!');
+      }, 450);
     } catch (err) {
+      setPasswordStatus('idle');
       setPasswordError(err?.message || 'Não foi possível atualizar a senha agora.');
+      triggerProfileShake();
     } finally {
       setChangingPassword(false);
     }
   };
 
   const toggleSection = (key) => {
+    hapticSelection();
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setOpenSection((prev) => (prev === key ? null : key));
   };
@@ -529,6 +555,7 @@ export function SettingsModal({
                       <Pressable
                         key={option.value === null ? 'all' : String(option.value)}
                         onPress={() => {
+                          hapticSelection();
                           if (typeof onSelectRadius === 'function') {
                             onSelectRadius(option.value);
                           } else {
@@ -647,7 +674,7 @@ export function SettingsModal({
                     </Text>
                   </View>
                 ) : (
-                  <>
+                  <Animated.View style={profileShakeStyle}>
                     <View style={styles.pwdFieldGroup}>
                       <Text style={[styles.pwdLabel, { color: colors.text }]}>Apelido</Text>
                       <View
@@ -716,9 +743,10 @@ export function SettingsModal({
 
                     <PrimaryButton
                       compact
-                      label={savingNickname ? 'Salvando...' : 'Salvar apelido'}
+                      label="Salvar apelido"
                       icon="check"
-                      loading={savingNickname}
+                      status={nicknameStatus}
+                      successLabel="Apelido salvo!"
                       disabled={savingNickname}
                       onPress={handleSaveNickname}
                     />
@@ -851,9 +879,10 @@ export function SettingsModal({
                         <View style={styles.gridRow}>
                           <PrimaryButton
                             compact
-                            label={changingPassword ? 'Atualizando...' : 'Atualizar senha'}
+                            label="Atualizar senha"
                             icon="check"
-                            loading={changingPassword}
+                            status={passwordStatus}
+                            successLabel="Atualizada!"
                             disabled={changingPassword}
                             onPress={handleUpdatePassword}
                             style={styles.gridCell}
@@ -874,7 +903,7 @@ export function SettingsModal({
                         </View>
                       </View>
                     )}
-                  </>
+                  </Animated.View>
                 )}
               </View>
             </AccordionSection>

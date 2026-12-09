@@ -1,6 +1,7 @@
 import { FontAwesome6 } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import {
+  Animated,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -17,6 +18,8 @@ import { APP_NAME, APP_VERSION } from '../constants/appVersion';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { authService } from '../services/authService';
 import { recordAppErrorLog } from '../services/diagnosticLogService';
+import { hapticSelection, hapticSuccess } from '../utils/haptics';
+import { useShakeAnimation } from '../utils/motion';
 
 export function AuthScreen({ onAuthenticated, initialMode = 'login' }) {
   const insets = useSafeAreaInsets();
@@ -31,6 +34,7 @@ export function AuthScreen({ onAuthenticated, initialMode = 'login' }) {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [loading, setLoading] = useState(false);
+  const { shakeStyle, triggerShake } = useShakeAnimation();
 
   useEffect(() => {
     setMode(initialMode === 'register' ? 'register' : 'login');
@@ -54,6 +58,7 @@ export function AuthScreen({ onAuthenticated, initialMode = 'login' }) {
   const isRegister = mode === 'register';
 
   const switchMode = (nextMode) => {
+    hapticSelection();
     setMode(nextMode);
     setErrorMsg('');
   };
@@ -65,6 +70,7 @@ export function AuthScreen({ onAuthenticated, initialMode = 'login' }) {
       const session = isRegister
         ? await authService.register({ nickname, email, password })
         : await authService.login({ email, password, rememberMe });
+      hapticSuccess();
       if (typeof onAuthenticated === 'function') {
         onAuthenticated(session);
       }
@@ -89,16 +95,19 @@ export function AuthScreen({ onAuthenticated, initialMode = 'login' }) {
         });
       }
       setErrorMsg(err?.message || 'Não foi possível concluir a operação.');
+      triggerShake();
     } finally {
       setLoading(false);
     }
   };
 
   const handleDemoLogin = async () => {
+    hapticSelection();
     setErrorMsg('');
     setLoading(true);
     try {
       const session = await authService.loginDemo();
+      hapticSuccess();
       if (typeof onAuthenticated === 'function') {
         onAuthenticated(session);
       }
@@ -109,6 +118,7 @@ export function AuthScreen({ onAuthenticated, initialMode = 'login' }) {
         console.error('[AUTH_DEMO_ERROR]', err?.message, err?.stack);
       }
       setErrorMsg(err?.message || 'Falha ao iniciar o modo demonstração.');
+      triggerShake();
     } finally {
       setLoading(false);
     }
@@ -177,10 +187,11 @@ export function AuthScreen({ onAuthenticated, initialMode = 'login' }) {
           </Text>
         </View>
 
-        <View
+        <Animated.View
           style={[
             styles.card,
             cardShadow,
+            shakeStyle,
             {
               backgroundColor: colors.card,
               borderColor: colors.border,
@@ -441,7 +452,7 @@ export function AuthScreen({ onAuthenticated, initialMode = 'login' }) {
               />
             </>
           ) : null}
-        </View>
+        </Animated.View>
 
         <Text style={[styles.footerVersion, { color: colors.textMuted }]}>
           {APP_NAME} • v{APP_VERSION} • Compatível com LGPD

@@ -21,6 +21,9 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { hapticSelection, hapticSuccess } from '../utils/haptics';
+import { USE_NATIVE_DRIVER, useReducedMotion } from '../utils/motion';
+import { UndoSnackbar } from './UndoSnackbar';
 import { SharedStyles } from '../../components/StyleSheet/Styles';
 import {
   CancelButton,
@@ -140,6 +143,7 @@ export function PotholeDetailModal({
   const effectiveIsAdmin = Boolean(session?.isAdmin && !isDemo && adminModeEnabled);
 
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
   const isWeb = Platform.OS === 'web';
   const isCompactWidth = windowWidth < 600;
   const sheetTranslateY = useRef(new Animated.Value(windowHeight)).current;
@@ -163,6 +167,8 @@ export function PotholeDetailModal({
   const [note, setNote] = useState('');
   const [isAnonymous, setIsAnonymous] = useState(Boolean(initialAnonymous));
   const [savingVerification, setSavingVerification] = useState(false);
+  const [verificationUploadProgress, setVerificationUploadProgress] = useState(0);
+  const [verificationSaveStatus, setVerificationSaveStatus] = useState('idle');
   const [verificationError, setVerificationError] = useState('');
   const [submittingAuthorReview, setSubmittingAuthorReview] = useState(false);
   const [submittingReviewId, setSubmittingReviewId] = useState(null);
@@ -181,7 +187,8 @@ export function PotholeDetailModal({
   const [replyingTo, setReplyingTo] = useState(null);
   const [submittingComment, setSubmittingComment] = useState(false);
   const [commentError, setCommentError] = useState('');
-  const [deletingCommentId, setDeletingCommentId] = useState(null);
+  const [pendingCommentDelete, setPendingCommentDelete] = useState(null);
+  const pendingCommentDeleteRef = useRef(null);
   const commentInputRef = useRef(null);
   const [recoveredOriginalPhoto, setRecoveredOriginalPhoto] = useState(null);
   const [adminBusy, setAdminBusy] = useState(false);
@@ -324,26 +331,77 @@ export function PotholeDetailModal({
     }
   };
 
-  const handleDeleteComment = async (commentItem) => {
-    if (!commentItem?.id || deletingCommentId || isDemo || !pothole?.id) return;
-    setDeletingCommentId(commentItem.id);
-    setCommentError('');
-    try {
-      await potholeRepository.deleteComment(commentItem.id, { isDemoSession: isDemo });
-      const nextList = comments.filter(
-        (c) => c.id !== commentItem.id && c.parentId !== commentItem.id
-      );
-      setComments(nextList);
-      setCommentsCount(nextList.length);
-      if (replyingTo?.parentId === commentItem.id) {
-        setReplyingTo(null);
+  const commitPendingCommentDelete = useCallback(
+    async (overridePayload = null) => {
+      const target = overridePayload || pendingCommentDeleteRef.current;
+      if (!target) return;
+      pendingCommentDeleteRef.current = null;
+      setPendingCommentDelete(null);
+      try {
+        await potholeRepository.deleteComment(target.commentItem.id, {
+          isDemoSession: target.isDemoSession,
+        });
+      } catch (err) {
+        setComments(target.previousList);
+        setCommentsCount(target.previousList.length);
+        onCommentAdded?.(target.potholeId, target.previousList.length);
+        setCommentError(err?.message || 'Não foi possível excluir o comentário.');
       }
-      onCommentAdded?.(pothole.id, nextList.length);
-    } catch (err) {
-      setCommentError(err?.message || 'Não foi possível excluir o comentário.');
-    } finally {
-      setDeletingCommentId(null);
+    },
+    [onCommentAdded]
+  );
+
+  const handleUndoCommentDelete = useCallback(() => {
+    const target = pendingCommentDeleteRef.current;
+    if (!target) return;
+    pendingCommentDeleteRef.current = null;
+    setPendingCommentDelete(null);
+    hapticSelection();
+    setComments(target.previousList);
+    setCommentsCount(target.previousList.length);
+    onCommentAdded?.(target.potholeId, target.previousList.length);
+  }, [onCommentAdded]);
+
+  useEffect(() => {
+    if (!visible && pendingCommentDeleteRef.current) {
+      commitPendingCommentDelete();
     }
+  }, [visible, commitPendingCommentDelete]);
+
+  useEffect(
+    () => () => {
+      if (pendingCommentDeleteRef.current) {
+        commitPendingCommentDelete();
+      }
+    },
+    [commitPendingCommentDelete]
+  );
+
+  const handleDeleteComment = async (commentItem) => {
+    if (!commentItem?.id || isDemo || !pothole?.id) return;
+    if (pendingCommentDeleteRef.current) {
+      await commitPendingCommentDelete();
+    }
+    setCommentError('');
+    hapticSelection();
+    const previousList = comments;
+    const nextList = comments.filter(
+      (c) => c.id !== commentItem.id && c.parentId !== commentItem.id
+    );
+    const payload = {
+      commentItem,
+      previousList,
+      potholeId: pothole.id,
+      isDemoSession: isDemo,
+    };
+    setComments(nextList);
+    setCommentsCount(nextList.length);
+    if (replyingTo?.parentId === commentItem.id) {
+      setReplyingTo(null);
+    }
+    pendingCommentDeleteRef.current = payload;
+    setPendingCommentDelete(payload);
+    onCommentAdded?.(pothole.id, nextList.length);
   };
 
   useEffect(() => {
@@ -447,23 +505,28 @@ export function PotholeDetailModal({
   useEffect(() => {
     if (visible) {
       isClosingRef.current = false;
+      if (reducedMotion) {
+        sheetTranslateY.setValue(0);
+        backdropOpacity.setValue(1);
+        return;
+      }
       sheetTranslateY.setValue(windowHeight);
       backdropOpacity.setValue(0);
       Animated.parallel([
         Animated.spring(sheetTranslateY, {
           toValue: 0,
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
           bounciness: 3,
           speed: 14,
         }),
         Animated.timing(backdropOpacity, {
           toValue: 1,
           duration: 220,
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ]).start();
     }
-  }, [visible, windowHeight, sheetTranslateY, backdropOpacity]);
+  }, [visible, windowHeight, sheetTranslateY, backdropOpacity, reducedMotion]);
 
   useEffect(() => {
     if (!visible || !pothole) {
@@ -567,18 +630,7 @@ export function PotholeDetailModal({
   const animateDismiss = useCallback(() => {
     if (savingRef.current || isClosingRef.current) return;
     isClosingRef.current = true;
-    Animated.parallel([
-      Animated.timing(sheetTranslateY, {
-        toValue: windowHeight,
-        duration: 220,
-        useNativeDriver: true,
-      }),
-      Animated.timing(backdropOpacity, {
-        toValue: 0,
-        duration: 200,
-        useNativeDriver: true,
-      }),
-    ]).start(async () => {
+    const finishDismiss = async () => {
       if (pendingVerificationDraft?.media) {
         await deletePotholePhotos(
           pendingVerificationDraft.media.thumbUri,
@@ -588,7 +640,25 @@ export function PotholeDetailModal({
       }
       isClosingRef.current = false;
       onClose();
-    });
+    };
+    if (reducedMotion) {
+      sheetTranslateY.setValue(windowHeight);
+      backdropOpacity.setValue(0);
+      finishDismiss();
+      return;
+    }
+    Animated.parallel([
+      Animated.timing(sheetTranslateY, {
+        toValue: windowHeight,
+        duration: 220,
+        useNativeDriver: USE_NATIVE_DRIVER,
+      }),
+      Animated.timing(backdropOpacity, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: USE_NATIVE_DRIVER,
+      }),
+    ]).start(finishDismiss);
   }, [
     sheetTranslateY,
     backdropOpacity,
@@ -596,6 +666,7 @@ export function PotholeDetailModal({
     pendingVerificationDraft,
     onCancelVerificationDraft,
     onClose,
+    reducedMotion,
   ]);
 
   const closeZoomViewer = useCallback(() => {
@@ -629,7 +700,7 @@ export function PotholeDetailModal({
           } else {
             Animated.spring(sheetTranslateY, {
               toValue: 0,
-              useNativeDriver: true,
+              useNativeDriver: USE_NATIVE_DRIVER,
               bounciness: 5,
             }).start();
           }
@@ -642,9 +713,13 @@ export function PotholeDetailModal({
     const clamped = Math.min(3.5, Math.max(1, Number(nextScale.toFixed(2))));
     currentScaleRef.current = clamped;
     setZoomScaleDisplay(clamped);
+    if (reducedMotion) {
+      scaleAnim.setValue(clamped);
+      return;
+    }
     Animated.spring(scaleAnim, {
       toValue: clamped,
-      useNativeDriver: true,
+      useNativeDriver: USE_NATIVE_DRIVER,
       bounciness: 4,
     }).start();
   };
@@ -726,6 +801,8 @@ export function PotholeDetailModal({
     if (!pothole || !pendingVerificationDraft || savingVerification) return;
     setVerificationError('');
     setSavingVerification(true);
+    setVerificationUploadProgress(5);
+    setVerificationSaveStatus('loading');
     try {
       const updated = await potholeRepository.addVerification(pothole.id, {
         nextStatus: pendingVerificationDraft.nextStatus,
@@ -739,7 +816,14 @@ export function PotholeDetailModal({
         thumbBase64: pendingVerificationDraft.media.thumbBase64,
         fullBase64: pendingVerificationDraft.media.fullBase64,
         currentPothole: pothole,
+        onUploadProgress: (pct) => setVerificationUploadProgress(pct),
       });
+      setVerificationUploadProgress(100);
+      setVerificationSaveStatus('success');
+      hapticSuccess();
+      if (!reducedMotion) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      }
       notifyDataRestored();
       onVerificationSaved(updated);
       await loadPendingReviews();
@@ -747,6 +831,8 @@ export function PotholeDetailModal({
       setVerificationError(err?.message || 'Não foi possível salvar a verificação.');
     } finally {
       setSavingVerification(false);
+      setVerificationSaveStatus('idle');
+      setVerificationUploadProgress(0);
     }
   };
 
@@ -1786,6 +1872,44 @@ export function PotholeDetailModal({
                     </Text>
                   ) : null}
 
+                  {savingVerification ? (
+                    <View style={styles.uploadProgressBox}>
+                      <View style={styles.uploadProgressHeader}>
+                        <Text style={[styles.uploadProgressText, { color: colors.textSecondary }]}>
+                          Enviando fotos...
+                        </Text>
+                        <Text
+                          style={[
+                            styles.uploadProgressText,
+                            {
+                              color: colors.primary,
+                              fontWeight: '700',
+                              fontVariant: typography.fontVariant,
+                            },
+                          ]}
+                        >
+                          {Math.round(verificationUploadProgress)}%
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.uploadProgressTrack,
+                          { backgroundColor: colors.surfaceMuted },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.uploadProgressFill,
+                            {
+                              backgroundColor: colors.primary,
+                              width: `${Math.min(100, Math.max(5, verificationUploadProgress))}%`,
+                            },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                  ) : null}
+
                   <View style={styles.actionRow}>
                     <CancelButton
                       label="Cancelar"
@@ -1794,7 +1918,9 @@ export function PotholeDetailModal({
                       style={styles.flexOne}
                     />
                     <SaveButton
-                      label={savingVerification ? 'Salvando...' : 'Confirmar'}
+                      label={savingVerification ? 'Enviando...' : 'Confirmar'}
+                      status={verificationSaveStatus}
+                      successLabel="Enviado!"
                       icon="check"
                       onPress={handleConfirmVerification}
                       loading={savingVerification}
@@ -2010,7 +2136,6 @@ export function PotholeDetailModal({
                               !isDemo &&
                               ((Boolean(session?.userId) && item.userId === session.userId) ||
                                 effectiveIsAdmin);
-                            const isDeletingThis = deletingCommentId === item.id;
 
                             return (
                               <View
@@ -2054,23 +2179,18 @@ export function PotholeDetailModal({
                                     {canDelete ? (
                                       <Pressable
                                         onPress={() => handleDeleteComment(item)}
-                                        disabled={isDeletingThis}
-                                        hitSlop={8}
+                                        hitSlop={10}
                                         accessibilityLabel="Excluir comentário"
                                         style={[
                                           styles.commentDeleteBtn,
                                           Platform.OS === 'web' ? styles.webPointer : null,
                                         ]}
                                       >
-                                        {isDeletingThis ? (
-                                          <ActivityIndicator size="small" color={colors.danger} />
-                                        ) : (
-                                          <FontAwesome6
-                                            name="trash-can"
-                                            size={13}
-                                            color={colors.danger}
-                                          />
-                                        )}
+                                        <FontAwesome6
+                                          name="trash-can"
+                                          size={13}
+                                          color={colors.danger}
+                                        />
                                       </Pressable>
                                     ) : null}
                                   </View>
@@ -2091,7 +2211,7 @@ export function PotholeDetailModal({
                                   <View style={styles.commentActionsRow}>
                                     <Pressable
                                       onPress={() => handleStartReply(topParentId, item)}
-                                      hitSlop={6}
+                                      hitSlop={10}
                                       accessibilityRole="button"
                                       accessibilityLabel={`Responder a ${item.authorNickname}`}
                                       style={({ pressed, hovered }) => [
@@ -2645,6 +2765,14 @@ export function PotholeDetailModal({
             </ScrollView>
           </KeyboardAvoidingView>
         </Animated.View>
+
+        <UndoSnackbar
+          visible={Boolean(pendingCommentDelete)}
+          message="Comentário excluído"
+          durationMs={4000}
+          onUndo={handleUndoCommentDelete}
+          onTimeout={commitPendingCommentDelete}
+        />
       </View>
     </Modal>
 
@@ -3507,6 +3635,27 @@ const styles = StyleSheet.create({
   commentCounterText: {
     fontSize: 13,
     fontWeight: '600',
+  },
+  uploadProgressBox: {
+    gap: 6,
+  },
+  uploadProgressHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  uploadProgressText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  uploadProgressTrack: {
+    height: 6,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  uploadProgressFill: {
+    height: '100%',
+    borderRadius: 999,
   },
 });
 

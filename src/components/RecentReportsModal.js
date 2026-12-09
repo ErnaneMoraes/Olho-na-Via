@@ -2,6 +2,7 @@ import { FontAwesome6 } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   Image,
   Modal,
@@ -16,6 +17,8 @@ import { SharedStyles } from '../../components/StyleSheet/Styles';
 import { SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { potholeRepository } from '../services/potholeRepository';
+import { hapticSelection } from '../utils/haptics';
+import { StaggeredItem, useModalScaleIn } from '../utils/motion';
 
 const STATUS_FILTERS = [
   { id: 'all', label: 'Todos' },
@@ -56,6 +59,7 @@ export function RecentReportsModal({
 }) {
   const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === 'web';
+  const { animatedCardStyle } = useModalScaleIn(visible);
   const {
     colors,
     isDark,
@@ -138,7 +142,7 @@ export function RecentReportsModal({
   const fixedColor = '#16A34A';
   const fixedBg = isDark ? 'rgba(22, 163, 74, 0.18)' : '#DCFCE7';
 
-  const renderReportCard = ({ item }) => {
+  const renderReportCard = ({ item, index }) => {
     const isFixed = item?.status === 'fixed';
     const statusColor = isFixed ? fixedColor : openColor;
     const statusBg = isFixed ? fixedBg : openBg;
@@ -150,8 +154,12 @@ export function RecentReportsModal({
     const thumbUri = item?.thumbUri || item?.remoteThumbUrl || item?.fullUri || null;
 
     return (
-      <Pressable
-        onPress={() => onSelectReport?.(item)}
+      <StaggeredItem index={Math.min(index || 0, 8)}>
+        <Pressable
+          onPress={() => {
+            hapticSelection();
+            onSelectReport?.(item);
+          }}
         accessibilityRole="button"
         accessibilityLabel={`${statusLabel}, ${authorLabel}, ${address}`}
         style={({ pressed, hovered }) => [
@@ -239,7 +247,8 @@ export function RecentReportsModal({
             <FontAwesome6 name="camera" size={18} color={colors.textMuted} />
           )}
         </View>
-      </Pressable>
+        </Pressable>
+      </StaggeredItem>
     );
   };
 
@@ -263,7 +272,7 @@ export function RecentReportsModal({
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
-        <View
+        <Animated.View
           style={[
             SharedStyles.contentContainer,
             styles.card,
@@ -275,13 +284,14 @@ export function RecentReportsModal({
               borderRadius: radiusCard,
               maxHeight: isWeb ? '88dvh' : '86%',
             },
+            animatedCardStyle,
           ]}
         >
           <View style={styles.header}>
             <View style={styles.headerLeft}>
               <Pressable
                 onPress={onClose}
-                hitSlop={8}
+                hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel="Voltar"
                 style={({ pressed, hovered }) => [
@@ -317,7 +327,7 @@ export function RecentReportsModal({
               <Pressable
                 onPress={() => loadChronologicalReports({ showSpinner: true })}
                 disabled={loading}
-                hitSlop={8}
+                hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel="Atualizar relatos recentes"
                 style={({ pressed, hovered }) => [
@@ -338,7 +348,7 @@ export function RecentReportsModal({
 
               <Pressable
                 onPress={onClose}
-                hitSlop={8}
+                hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel="Fechar relatos recentes"
                 style={({ pressed, hovered }) => [
@@ -362,7 +372,10 @@ export function RecentReportsModal({
               return (
                 <Pressable
                   key={f.id}
-                  onPress={() => setStatusFilter(f.id)}
+                  onPress={() => {
+                    hapticSelection();
+                    setStatusFilter(f.id);
+                  }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                   style={({ pressed, hovered }) => [
@@ -433,7 +446,7 @@ export function RecentReportsModal({
               contentContainerStyle={styles.listContent}
             />
           )}
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -489,9 +502,9 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },

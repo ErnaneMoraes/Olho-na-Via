@@ -683,7 +683,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         // Relatos no mesmo ponto (ou quase idênticos): avança direto para zoom 18 para o Spiderfy abrir em leque
         if (latSpan < 0.0003 && lngSpan < 0.0003) {
           map.flyTo([cluster.lat, cluster.lng], Math.min(19, Math.max(18, currentZoom + 1)), {
-            duration: 0.45,
+            duration: 0.35,
           });
           return;
         }
@@ -707,9 +707,9 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
             Math.max(firstSplitZoom, Math.min(Math.floor(currentZoom) + 2, fitZoom))
           );
           if (fitZoom > currentZoom && fitZoom <= cascadeZoom) {
-            map.flyToBounds(padded, { maxZoom: cascadeZoom, duration: 0.45 });
+            map.flyToBounds(padded, { maxZoom: cascadeZoom, duration: 0.35 });
           } else {
-            map.flyTo([cluster.lat, cluster.lng], cascadeZoom, { duration: 0.45 });
+            map.flyTo([cluster.lat, cluster.lng], cascadeZoom, { duration: 0.35 });
           }
           return;
         }
@@ -717,9 +717,9 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         // Sem sub-clusters intermediários (ou já no último sub-cluster): dissolve para fotos em nível de rua (>= 17)
         var detailZoom = Math.min(18, Math.max(STREET_DETAIL_ZOOM, Math.floor(currentZoom) + 2));
         if (fitZoom >= STREET_DETAIL_ZOOM && fitZoom <= 18) {
-          map.flyToBounds(padded, { maxZoom: Math.min(18, fitZoom), duration: 0.45 });
+          map.flyToBounds(padded, { maxZoom: Math.min(18, fitZoom), duration: 0.35 });
         } else {
-          map.flyTo([cluster.lat, cluster.lng], detailZoom, { duration: 0.45 });
+          map.flyTo([cluster.lat, cluster.lng], detailZoom, { duration: 0.35 });
         }
       }
 

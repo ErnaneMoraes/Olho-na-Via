@@ -1,8 +1,19 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.15';
-export const APP_BUILD_TAG = '2026.12.09-admin-toggle-first-in-settings';
+export const APP_VERSION = '1.9.16';
+export const APP_BUILD_TAG = '2026.12.09-ux-motion-microinteractions-and-upload-progress';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.16',
+    date: '09/12/2026',
+    title: 'Sistema de Movimento, Haptics e Microinterações',
+    highlights: [
+      'Novo sistema de movimento (150–400ms) com respeito total à opção "Reduzir movimento" do sistema: modais entram com escala suave, listas aparecem escalonadas e botões respondem ao toque com efeito elástico.',
+      'Feedback tátil (haptics) no Android em ações importantes, botões com estado "carregando → confirmado", tremida em erros de formulário e motivo explícito quando o botão Publicar está desabilitado.',
+      'Progresso real (%) no envio de fotos de novos relatos e verificações, "Desfazer" por 4s ao excluir comentário ou marcar todas as notificações como lidas, e "segurar para confirmar" nas exclusões do Painel Administrativo.',
+      'Celebração ao publicar relato (+3 pontos no Ranking Semanal) e pulso sutil nos selos do sino e do troféu quando chegam novas notificações.',
+    ],
+  },
   {
     version: '1.9.15',
     date: '09/12/2026',

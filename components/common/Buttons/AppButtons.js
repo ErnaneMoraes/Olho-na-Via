@@ -1,7 +1,9 @@
 import { FontAwesome6 } from '@expo/vector-icons';
-import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { useAppSettings } from '../../../src/context/AppSettingsContext';
+import { hapticLight } from '../../../src/utils/haptics';
+import { USE_NATIVE_DRIVER, useReducedMotion } from '../../../src/utils/motion';
 
 function BaseAppButton({
   label,
@@ -10,6 +12,8 @@ function BaseAppButton({
   variant = 'primary',
   disabled = false,
   loading = false,
+  status = 'idle',
+  successLabel = null,
   compact = false,
   numberOfLines = 1,
   adjustsFontSizeToFit = false,
@@ -18,6 +22,13 @@ function BaseAppButton({
   textStyle,
 }) {
   const { colors, radiusButton, borderWidth, typography } = useAppSettings();
+  const reducedMotion = useReducedMotion();
+  const pressScale = useRef(new Animated.Value(1)).current;
+  const checkPopScale = useRef(new Animated.Value(1)).current;
+
+  const effectiveStatus = loading ? 'loading' : status;
+  const isSuccess = effectiveStatus === 'success';
+  const isLoading = effectiveStatus === 'loading';
 
   const variantMap = {
     primary: {
@@ -53,51 +64,107 @@ function BaseAppButton({
   };
 
   const scheme = variantMap[variant] || variantMap.primary;
-  const isDisabled = disabled || loading;
+  const activeBg = isSuccess ? colors.success : scheme.bg;
+  const activeFg = isSuccess ? '#FFFFFF' : scheme.fg;
+  const activeBorder = isSuccess ? colors.success : scheme.border;
+  const isDisabled = disabled || isLoading;
+
+  useEffect(() => {
+    if (!isSuccess || reducedMotion) {
+      checkPopScale.setValue(1);
+      return;
+    }
+    checkPopScale.setValue(0.75);
+    Animated.spring(checkPopScale, {
+      toValue: 1,
+      friction: 6,
+      tension: 180,
+      useNativeDriver: USE_NATIVE_DRIVER,
+    }).start();
+  }, [isSuccess, reducedMotion, checkPopScale]);
+
+  const handlePressIn = () => {
+    if (isDisabled || isSuccess) return;
+    hapticLight();
+    if (reducedMotion) return;
+    Animated.spring(pressScale, {
+      toValue: 0.97,
+      friction: 7,
+      tension: 260,
+      useNativeDriver: USE_NATIVE_DRIVER,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    if (reducedMotion) {
+      pressScale.setValue(1);
+      return;
+    }
+    Animated.spring(pressScale, {
+      toValue: 1,
+      friction: 7,
+      tension: 220,
+      useNativeDriver: USE_NATIVE_DRIVER,
+    }).start();
+  };
+
+  const resolvedIcon = isSuccess ? 'check' : icon;
+  const resolvedLabel = isSuccess && successLabel ? successLabel : label;
 
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={isDisabled}
-      android_ripple={{ color: colors.accentSoft }}
-      style={({ pressed }) => [
-        styles.button,
-        compact && styles.compactButton,
-        {
-          backgroundColor: isDisabled ? colors.disabledBackground : scheme.bg,
-          borderColor: isDisabled ? colors.border : scheme.border,
-          borderWidth: variant === 'ghost' ? 0 : borderWidth,
-          borderRadius: radiusButton,
-          opacity: pressed && !isDisabled ? 0.86 : 1,
-        },
-        style,
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator size="small" color={scheme.fg} />
-      ) : (
-        <View style={styles.content}>
-          {icon ? <FontAwesome6 name={icon} size={compact ? 14 : 15} color={scheme.fg} /> : null}
-          <Text
-            numberOfLines={numberOfLines}
-            adjustsFontSizeToFit={adjustsFontSizeToFit}
-            minimumFontScale={adjustsFontSizeToFit ? minimumFontScale : undefined}
+    <Animated.View style={[{ transform: [{ scale: pressScale }] }, style]}>
+      <Pressable
+        onPress={isSuccess ? undefined : onPress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        disabled={isDisabled}
+        android_ripple={{ color: colors.accentSoft }}
+        style={({ pressed }) => [
+          styles.button,
+          compact && styles.compactButton,
+          Platform.OS === 'web' && !isDisabled ? styles.webPointer : null,
+          {
+            backgroundColor: isDisabled && !isSuccess ? colors.disabledBackground : activeBg,
+            borderColor: isDisabled && !isSuccess ? colors.border : activeBorder,
+            borderWidth: variant === 'ghost' ? 0 : borderWidth,
+            borderRadius: radiusButton,
+            opacity: pressed && !isDisabled && reducedMotion ? 0.86 : 1,
+          },
+        ]}
+      >
+        {isLoading ? (
+          <ActivityIndicator size="small" color={activeFg} />
+        ) : (
+          <Animated.View
             style={[
-              styles.label,
-              compact && styles.compactLabel,
-              {
-                color: isDisabled ? colors.textMuted : scheme.fg,
-                fontWeight: typography.labelWeight,
-                letterSpacing: typography.letterSpacing,
-              },
-              textStyle,
+              styles.content,
+              isSuccess ? { transform: [{ scale: checkPopScale }] } : null,
             ]}
           >
-            {label}
-          </Text>
-        </View>
-      )}
-    </Pressable>
+            {resolvedIcon ? (
+              <FontAwesome6 name={resolvedIcon} size={compact ? 14 : 15} color={activeFg} />
+            ) : null}
+            <Text
+              numberOfLines={numberOfLines}
+              adjustsFontSizeToFit={adjustsFontSizeToFit}
+              minimumFontScale={adjustsFontSizeToFit ? minimumFontScale : undefined}
+              style={[
+                styles.label,
+                compact && styles.compactLabel,
+                {
+                  color: isDisabled && !isSuccess ? colors.textMuted : activeFg,
+                  fontWeight: typography.labelWeight,
+                  letterSpacing: typography.letterSpacing,
+                },
+                textStyle,
+              ]}
+            >
+              {resolvedLabel}
+            </Text>
+          </Animated.View>
+        )}
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -138,6 +205,9 @@ const styles = StyleSheet.create({
     minHeight: 40,
     paddingHorizontal: 14,
     paddingVertical: 8,
+  },
+  webPointer: {
+    cursor: 'pointer',
   },
   content: {
     flexDirection: 'row',

@@ -3,6 +3,7 @@ import * as Location from 'expo-location';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -23,6 +24,8 @@ import { useAppSettings } from '../context/AppSettingsContext';
 import { reverseGeocodeCoordinate } from '../services/geocodingService';
 import { deletePotholePhotos } from '../services/potholeMediaService';
 import { potholeRepository } from '../services/potholeRepository';
+import { hapticSelection, hapticSuccess } from '../utils/haptics';
+import { useShakeAnimation } from '../utils/motion';
 
 export function NewReportModal({
   visible,
@@ -60,8 +63,12 @@ export function NewReportModal({
   const [anonToastMsg, setAnonToastMsg] = useState('');
   const [privacyConfirmed, setPrivacyConfirmed] = useState(Boolean(capturedMedia?.privacyConfirmed));
   const [saving, setSaving] = useState(false);
+  const [publishStatus, setPublishStatus] = useState('idle');
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
   const anonToastTimerRef = useRef(null);
+  const successTimerRef = useRef(null);
+  const { shakeStyle, triggerShake } = useShakeAnimation();
 
   const triggerAnonToast = () => {
     if (anonToastTimerRef.current) {
@@ -80,6 +87,9 @@ export function NewReportModal({
       if (anonToastTimerRef.current) {
         clearTimeout(anonToastTimerRef.current);
       }
+      if (successTimerRef.current) {
+        clearTimeout(successTimerRef.current);
+      }
     };
   }, []);
 
@@ -93,6 +103,8 @@ export function NewReportModal({
     setComment('');
     setErrorMsg('');
     setAnonToastMsg('');
+    setPublishStatus('idle');
+    setUploadProgress(0);
     setIsAnonymous(Boolean(initialAnonymous));
     setPrivacyConfirmed(Boolean(capturedMedia?.privacyConfirmed));
     setStreetAddress('');
@@ -184,23 +196,45 @@ export function NewReportModal({
     onClose();
   };
 
+  const previewUri = capturedMedia?.fullUri || capturedMedia?.thumbUri;
+  const hasValidCoords = Boolean(
+    coords && Number.isFinite(coords.latitude) && Number.isFinite(coords.longitude)
+  );
+  const publishDisabledReason = !previewUri
+    ? 'Capture uma foto do problema antes de publicar.'
+    : gpsLoading || !hasValidCoords
+      ? 'Aguardando confirmação da localização GPS...'
+      : !privacyConfirmed
+        ? 'Marque a confirmação de privacidade acima para liberar a publicação.'
+        : '';
+
   const handlePublish = async () => {
-    if (saving) return;
+    if (saving || publishStatus === 'success') return;
     setErrorMsg('');
 
     const trimmedComment = comment.trim();
 
-    if (!coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) {
+    if (!previewUri) {
+      setErrorMsg('Capture uma foto do problema na via antes de publicar.');
+      triggerShake();
+      return;
+    }
+
+    if (!hasValidCoords) {
       setErrorMsg('Aguarde a confirmação do GPS ou tente novamente.');
+      triggerShake();
       return;
     }
 
     if (!privacyConfirmed) {
       setErrorMsg('Confirme que a foto respeita as diretrizes de privacidade antes de publicar.');
+      triggerShake();
       return;
     }
 
     setSaving(true);
+    setPublishStatus('loading');
+    setUploadProgress(5);
     try {
       const created = await potholeRepository.createReport({
         latitude: coords.latitude,
@@ -215,18 +249,27 @@ export function NewReportModal({
         fullUri: capturedMedia?.fullUri,
         thumbBase64: capturedMedia?.thumbBase64,
         fullBase64: capturedMedia?.fullBase64,
+        onUploadProgress: (pct) => setUploadProgress(pct),
       });
 
+      setUploadProgress(100);
+      setPublishStatus('success');
+      hapticSuccess();
       notifyDataRestored();
-      onReportPublished(created);
+      successTimerRef.current = setTimeout(() => {
+        successTimerRef.current = null;
+        setPublishStatus('idle');
+        onReportPublished(created);
+      }, 280);
     } catch (err) {
+      setPublishStatus('idle');
+      setUploadProgress(0);
       setErrorMsg(err?.message || 'Não foi possível publicar o relato.');
+      triggerShake();
     } finally {
       setSaving(false);
     }
   };
-
-  const previewUri = capturedMedia?.fullUri || capturedMedia?.thumbUri;
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={handleDismiss}>
@@ -465,7 +508,10 @@ export function NewReportModal({
 
           {/* Confirmação obrigatória de privacidade da imagem */}
           <Pressable
-            onPress={() => setPrivacyConfirmed((v) => !v)}
+            onPress={() => {
+              hapticSelection();
+              setPrivacyConfirmed((v) => !v);
+            }}
             style={[
               styles.privacyCheckCard,
               {
@@ -488,9 +534,10 @@ export function NewReportModal({
           </Pressable>
 
           {errorMsg ? (
-            <View
+            <Animated.View
               style={[
                 styles.errorBanner,
+                shakeStyle,
                 {
                   backgroundColor: colors.dangerSoft,
                   borderColor: colors.danger,
@@ -501,6 +548,60 @@ export function NewReportModal({
             >
               <FontAwesome6 name="circle-exclamation" size={15} color={colors.danger} />
               <Text style={[styles.errorText, { color: colors.dangerText }]}>{errorMsg}</Text>
+            </Animated.View>
+          ) : null}
+
+          {saving ? (
+            <View
+              style={[
+                styles.uploadProgressBox,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.border,
+                  borderRadius: radiusInput,
+                },
+              ]}
+            >
+              <View style={styles.uploadProgressHeader}>
+                <Text style={[styles.uploadProgressLabel, { color: colors.text }]}>
+                  Enviando foto do relato...
+                </Text>
+                <Text
+                  style={[
+                    styles.uploadProgressPct,
+                    { color: colors.primary, fontVariant: typography.fontVariant },
+                  ]}
+                >
+                  {uploadProgress}%
+                </Text>
+              </View>
+              <View style={[styles.uploadProgressTrack, { backgroundColor: colors.border }]}>
+                <View
+                  style={[
+                    styles.uploadProgressFill,
+                    {
+                      width: `${Math.max(4, Math.min(100, uploadProgress))}%`,
+                      backgroundColor: colors.primary,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          ) : publishDisabledReason ? (
+            <View
+              style={[
+                styles.disabledHintBox,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.border,
+                  borderRadius: radiusInput,
+                },
+              ]}
+            >
+              <FontAwesome6 name="circle-info" size={13} color={colors.textSecondary} />
+              <Text style={[styles.disabledHintText, { color: colors.textSecondary }]}>
+                {publishDisabledReason}
+              </Text>
             </View>
           ) : null}
 
@@ -512,11 +613,12 @@ export function NewReportModal({
               style={styles.footerBtn}
             />
             <SaveButton
-              label={saving ? 'Publicando...' : 'Publicar Relato'}
+              label="Publicar Relato"
               icon="check"
               onPress={handlePublish}
-              loading={saving}
-              disabled={!privacyConfirmed || saving}
+              status={publishStatus}
+              successLabel="Publicado!"
+              disabled={Boolean(publishDisabledReason) || saving}
               style={styles.footerBtn}
             />
           </View>
@@ -705,6 +807,48 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     lineHeight: 18,
+  },
+  uploadProgressBox: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 7,
+  },
+  uploadProgressHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  uploadProgressLabel: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  uploadProgressPct: {
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  uploadProgressTrack: {
+    height: 6,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  uploadProgressFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
+  disabledHintBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  disabledHintText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 17,
   },
   footerButtons: {
     flexDirection: 'row',

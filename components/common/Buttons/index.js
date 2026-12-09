@@ -6,3 +6,4 @@ export {
   SaveButton,
   SecondaryButton,
 } from './AppButtons';
+export { HoldToConfirmButton } from './HoldToConfirmButton';

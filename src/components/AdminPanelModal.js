@@ -19,10 +19,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SharedStyles } from '../../components/StyleSheet/Styles';
 import {
   DangerButton,
+  HoldToConfirmButton,
   PrimaryButton,
   SaveButton,
   SecondaryButton,
 } from '../../components/common/Buttons';
+import { hapticSuccess } from '../utils/haptics';
 import { useAppSettings } from '../context/AppSettingsContext';
 import {
   adminDeleteFullAccount,
@@ -64,30 +66,6 @@ function confirmSingle(title, message, confirmLabel, onConfirmed) {
   Alert.alert(title, message, [
     { text: 'Cancelar', style: 'cancel' },
     { text: confirmLabel, style: 'destructive', onPress: onConfirmed },
-  ]);
-}
-
-function confirmDouble(title1, msg1, title2, msg2, confirmLabel, onConfirmed) {
-  if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
-    if (window.confirm(`${title1}\n\n${msg1}`)) {
-      if (window.confirm(`${title2}\n\n${msg2}`)) {
-        onConfirmed();
-      }
-    }
-    return;
-  }
-  Alert.alert(title1, msg1, [
-    { text: 'Cancelar', style: 'cancel' },
-    {
-      text: 'Continuar',
-      style: 'destructive',
-      onPress: () => {
-        Alert.alert(title2, msg2, [
-          { text: 'Voltar', style: 'cancel' },
-          { text: confirmLabel, style: 'destructive', onPress: onConfirmed },
-        ]);
-      },
-    },
   ]);
 }
 
@@ -157,6 +135,7 @@ export function AdminPanelModal({
   const [testNotifType, setTestNotifType] = useState('ranking'); // 'ranking' | 'comment'
   const [testNotifMessage, setTestNotifMessage] = useState('');
   const [testNotifBusy, setTestNotifBusy] = useState(false);
+  const [testNotifStatus, setTestNotifStatus] = useState('idle');
   const [testNotifFeedback, setTestNotifFeedback] = useState(null);
 
   const [zoomMedia, setZoomMedia] = useState(null);
@@ -442,6 +421,7 @@ export function AdminPanelModal({
   const handleSendTestNotification = async () => {
     if (!testNotifTargetUserId || testNotifBusy) return;
     setTestNotifBusy(true);
+    setTestNotifStatus('loading');
     setTestNotifFeedback(null);
     try {
       await adminSendTestNotification({
@@ -460,6 +440,8 @@ export function AdminPanelModal({
           : 'Atividade / Comentário (Sininho)';
 
       setTestNotifMessage('');
+      setTestNotifStatus('success');
+      hapticSuccess();
       setTestNotifFeedback({
         type: 'success',
         text: `Notificação de teste (${channelLabel}) enviada para ${recipientLabel}.`,
@@ -468,7 +450,11 @@ export function AdminPanelModal({
         onModerationChange?.();
       }
       loadSnapshot();
+      setTimeout(() => {
+        setTestNotifStatus('idle');
+      }, 900);
     } catch (err) {
+      setTestNotifStatus('idle');
       setTestNotifFeedback({
         type: 'error',
         text: err?.message || 'Não foi possível enviar a notificação de teste.',
@@ -552,48 +538,36 @@ export function AdminPanelModal({
     );
   };
 
-  const confirmDeleteProfile = (profile) => {
-    confirmSingle(
-      'Apagar Apenas o Perfil?',
-      `Remover o registro de perfil de "${profile.nickname}" (${shortId(profile.id)}) da tabela pública? A conta de autenticação permanecerá ativa.`,
-      'Apagar Perfil',
-      async () => {
-        setBusyId(profile.id);
-        try {
-          await adminDeleteProfile(profile.id);
-          setProfiles((prev) => prev.filter((p) => p.id !== profile.id));
-          setSelectedUserId(null);
-          loadSnapshot();
-        } catch (err) {
-          notifyAdminError('Erro', err?.message || 'Falha ao apagar perfil.');
-        } finally {
-          setBusyId(null);
-        }
-      }
-    );
+  const executeDeleteProfile = async (profile) => {
+    if (!profile?.id || busyId) return;
+    setBusyId(profile.id);
+    try {
+      await adminDeleteProfile(profile.id);
+      hapticSuccess();
+      setProfiles((prev) => prev.filter((p) => p.id !== profile.id));
+      setSelectedUserId(null);
+      loadSnapshot();
+    } catch (err) {
+      notifyAdminError('Erro', err?.message || 'Falha ao apagar perfil.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const confirmDeleteFullAccount = (profile) => {
-    confirmDouble(
-      'Excluir Conta Completa?',
-      `Atenção: isto removerá "${profile.nickname}" (${shortId(profile.id)}) de auth.users e apagará o perfil em cascata.`,
-      'Ação Irreversível',
-      'Tem certeza absoluta de que deseja excluir permanentemente esta conta de usuário?',
-      'Excluir Conta Agora',
-      async () => {
-        setBusyId(profile.id);
-        try {
-          await adminDeleteFullAccount(profile.id);
-          setProfiles((prev) => prev.filter((p) => p.id !== profile.id));
-          setSelectedUserId(null);
-          loadSnapshot();
-        } catch (err) {
-          notifyAdminError('Erro', err?.message || 'Falha ao excluir conta.');
-        } finally {
-          setBusyId(null);
-        }
-      }
-    );
+  const executeDeleteFullAccount = async (profile) => {
+    if (!profile?.id || busyId) return;
+    setBusyId(profile.id);
+    try {
+      await adminDeleteFullAccount(profile.id);
+      hapticSuccess();
+      setProfiles((prev) => prev.filter((p) => p.id !== profile.id));
+      setSelectedUserId(null);
+      loadSnapshot();
+    } catch (err) {
+      notifyAdminError('Erro', err?.message || 'Falha ao excluir conta.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const handleModerationDecision = async (item, approved) => {
@@ -627,30 +601,23 @@ export function AdminPanelModal({
     }
   };
 
-  const confirmDeletePothole = (item) => {
-    confirmDouble(
-      'Excluir Registro e Fotos?',
-      `Registro ${shortId(item.id)} (${item.is_anonymous ? 'Usuário Anônimo' : item.author_nickname || 'Cidadão'}). Esta ação removerá também todas as fotos e comentários ligados a ele.`,
-      'Confirmação Final',
-      'Os arquivos serão apagados permanentemente do Storage. Confirmar exclusão?',
-      'Excluir Agora',
-      async () => {
-        setBusyId(item.id);
-        try {
-          await adminDeletePothole(item.id);
-          setPotholes((prev) => prev.filter((p) => p.id !== item.id));
-          setUpdates((prev) => prev.filter((u) => u.pothole_id !== item.id));
-          setSelectedPotholeId(null);
-          notifyDataRestored();
-          onModerationChange?.();
-          loadSnapshot();
-        } catch (err) {
-          notifyAdminError('Erro', err?.message || 'Falha ao excluir registro.');
-        } finally {
-          setBusyId(null);
-        }
-      }
-    );
+  const executeDeletePothole = async (item) => {
+    if (!item?.id || busyId) return;
+    setBusyId(item.id);
+    try {
+      await adminDeletePothole(item.id);
+      hapticSuccess();
+      setPotholes((prev) => prev.filter((p) => p.id !== item.id));
+      setUpdates((prev) => prev.filter((u) => u.pothole_id !== item.id));
+      setSelectedPotholeId(null);
+      notifyDataRestored();
+      onModerationChange?.();
+      loadSnapshot();
+    } catch (err) {
+      notifyAdminError('Erro', err?.message || 'Falha ao excluir registro.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const confirmDeleteUpdate = (item) => {
@@ -1054,26 +1021,26 @@ export function AdminPanelModal({
             </View>
 
             <View style={styles.actionsGridRow}>
-              <SecondaryButton
+              <HoldToConfirmButton
                 compact
-                label="Apagar Perfil"
+                label="Segurar p/ Apagar Perfil"
+                holdingLabel="Continuar segurando..."
                 icon="user-slash"
+                holdDurationMs={1200}
                 disabled={isSelf || Boolean(busyId)}
                 loading={isRowBusy}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                onPress={() => confirmDeleteProfile(selectedUser)}
+                onConfirm={() => executeDeleteProfile(selectedUser)}
                 style={[styles.flexOne, styles.actionBtnGuard]}
               />
-              <DangerButton
+              <HoldToConfirmButton
                 compact
-                label="Excluir Conta"
+                label="Segurar p/ Excluir Conta"
+                holdingLabel="Continuar segurando..."
                 icon="user-xmark"
+                holdDurationMs={1400}
                 disabled={isSelf || Boolean(busyId)}
                 loading={isRowBusy}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                onPress={() => confirmDeleteFullAccount(selectedUser)}
+                onConfirm={() => executeDeleteFullAccount(selectedUser)}
                 style={[styles.flexOne, styles.actionBtnGuard]}
               />
             </View>
@@ -1365,6 +1332,8 @@ export function AdminPanelModal({
               <PrimaryButton
                 compact
                 label={testNotifBusy ? 'Enviando...' : 'Enviar Notificação de Teste'}
+                status={testNotifStatus}
+                successLabel="Enviada!"
                 icon="paper-plane"
                 loading={testNotifBusy}
                 disabled={testNotifBusy || !testNotifTargetUserId}
@@ -1687,13 +1656,19 @@ export function AdminPanelModal({
               />
             </View>
 
-            <DangerButton
+            <HoldToConfirmButton
               compact
-              label={busyId === selectedPothole.id ? 'Excluindo...' : 'Excluir Registro e Fotos'}
+              label={
+                busyId === selectedPothole.id
+                  ? 'Excluindo...'
+                  : 'Segurar p/ Excluir Registro e Fotos'
+              }
+              holdingLabel="Continuar segurando para excluir..."
               icon="trash-can"
+              holdDurationMs={1400}
               loading={busyId === selectedPothole.id}
               disabled={isRowBusy}
-              onPress={() => confirmDeletePothole(selectedPothole)}
+              onConfirm={() => executeDeletePothole(selectedPothole)}
             />
           </View>
 

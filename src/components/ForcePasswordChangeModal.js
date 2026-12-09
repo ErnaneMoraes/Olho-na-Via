@@ -1,6 +1,7 @@
 import { FontAwesome6 } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   Modal,
   Platform,
   Pressable,
@@ -13,6 +14,8 @@ import {
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { authService } from '../services/authService';
+import { hapticSuccess } from '../utils/haptics';
+import { useModalScaleIn, useShakeAnimation } from '../utils/motion';
 
 export function ForcePasswordChangeModal({
   visible,
@@ -27,17 +30,32 @@ export function ForcePasswordChangeModal({
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [submitStatus, setSubmitStatus] = useState('idle');
   const [errorMsg, setErrorMsg] = useState('');
+  const completeTimerRef = useRef(null);
+  const { animatedCardStyle } = useModalScaleIn(visible);
+  const { shakeStyle, triggerShake } = useShakeAnimation();
 
   useEffect(() => {
     if (!visible) {
+      if (completeTimerRef.current) {
+        clearTimeout(completeTimerRef.current);
+        completeTimerRef.current = null;
+      }
       setNewPassword('');
       setConfirmPassword('');
       setShowNewPassword(false);
       setShowConfirmPassword(false);
       setBusy(false);
+      setSubmitStatus('idle');
       setErrorMsg('');
     }
+    return () => {
+      if (completeTimerRef.current) {
+        clearTimeout(completeTimerRef.current);
+        completeTimerRef.current = null;
+      }
+    };
   }, [visible]);
 
   const amberBg = isDark ? 'rgba(217, 119, 6, 0.22)' : '#FEF3C7';
@@ -53,19 +71,30 @@ export function ForcePasswordChangeModal({
 
     if (rawNext.length < 6) {
       setErrorMsg('A nova senha deve ter pelo menos 6 caracteres.');
+      triggerShake();
       return;
     }
     if (rawNext !== rawConfirm) {
       setErrorMsg('As senhas digitadas não coincidem.');
+      triggerShake();
       return;
     }
 
     setBusy(true);
+    setSubmitStatus('loading');
     try {
       await authService.completeForcedPasswordChange(rawNext);
-      onCompleted?.();
+      hapticSuccess();
+      setSubmitStatus('success');
+      completeTimerRef.current = setTimeout(() => {
+        completeTimerRef.current = null;
+        setSubmitStatus('idle');
+        onCompleted?.();
+      }, 280);
     } catch (err) {
+      setSubmitStatus('idle');
       setErrorMsg(err?.message || 'Não foi possível atualizar sua senha. Tente novamente.');
+      triggerShake();
     } finally {
       setBusy(false);
     }
@@ -80,10 +109,12 @@ export function ForcePasswordChangeModal({
       onRequestClose={() => {}}
     >
       <View style={styles.backdrop}>
-        <View
+        <Animated.View
           style={[
             styles.card,
             cardShadow,
+            animatedCardStyle,
+            shakeStyle,
             {
               backgroundColor: colors.card,
               borderColor: colors.border,
@@ -219,9 +250,10 @@ export function ForcePasswordChangeModal({
 
           <View style={styles.actionsColumn}>
             <PrimaryButton
-              label={busy ? 'Salvando nova senha...' : 'Salvar Nova Senha e Continuar'}
+              label="Salvar Nova Senha e Continuar"
               icon="check"
-              loading={busy}
+              status={submitStatus}
+              successLabel="Senha atualizada!"
               disabled={busy}
               onPress={handleSubmit}
             />
@@ -235,7 +267,7 @@ export function ForcePasswordChangeModal({
               />
             ) : null}
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

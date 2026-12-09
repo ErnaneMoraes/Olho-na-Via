@@ -1,6 +1,7 @@
 import { FontAwesome6 } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
 import {
+  Animated,
   Modal,
   Platform,
   Pressable,
@@ -11,17 +12,23 @@ import {
 } from 'react-native';
 import { SharedStyles } from '../../components/StyleSheet/Styles';
 import { useAppSettings } from '../context/AppSettingsContext';
+import { StaggeredItem, useModalScaleIn } from '../utils/motion';
+import { UndoSnackbar } from './UndoSnackbar';
 
 export function NotificationsModal({
   visible,
   notifications = [],
   openingNotificationId = null,
   markingAllRead = false,
+  undoAllReadVisible = false,
   onSelectNotification,
   onMarkAllRead,
+  onUndoMarkAllRead,
+  onCommitMarkAllRead,
   onClose,
 }) {
   const isWeb = Platform.OS === 'web';
+  const { animatedCardStyle } = useModalScaleIn(visible);
   const {
     colors,
     isDark,
@@ -56,7 +63,7 @@ export function NotificationsModal({
       <View style={[styles.overlay, { backgroundColor: colors.overlay }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
-        <View
+        <Animated.View
           style={[
             SharedStyles.contentContainer,
             styles.card,
@@ -68,6 +75,7 @@ export function NotificationsModal({
               borderRadius: radiusCard,
               maxHeight: isWeb ? '88dvh' : '82%',
             },
+            animatedCardStyle,
           ]}
         >
           <View style={styles.header}>
@@ -152,7 +160,7 @@ export function NotificationsModal({
                 </Text>
               </View>
             ) : (
-              reportItems.map((item) => {
+              reportItems.map((item, idx) => {
                 const isCommentNotif =
                   item.type === 'pothole_comment' || item.type === 'comment';
                 const isStatusNotif = item.type === 'status';
@@ -162,9 +170,9 @@ export function NotificationsModal({
                 const isUnread = !item.is_read;
 
                 return (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => onSelectNotification?.(item)}
+                  <StaggeredItem key={item.id} index={Math.min(idx, 8)}>
+                    <Pressable
+                      onPress={() => onSelectNotification?.(item)}
                     disabled={openingNotificationId === item.id}
                     style={({ pressed, hovered }) => [
                       styles.itemCard,
@@ -282,12 +290,21 @@ export function NotificationsModal({
                           ? 'Toque para abrir e ver o comentário'
                           : 'Toque para abrir e avaliar'}
                     </Text>
-                  </Pressable>
+                    </Pressable>
+                  </StaggeredItem>
                 );
               })
             )}
           </ScrollView>
-        </View>
+        </Animated.View>
+
+        <UndoSnackbar
+          visible={Boolean(undoAllReadVisible)}
+          message="Todas as notificações marcadas como lidas"
+          durationMs={4000}
+          onUndo={onUndoMarkAllRead}
+          onTimeout={onCommitMarkAllRead}
+        />
       </View>
     </Modal>
   );

@@ -1,20 +1,20 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
+export const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
+export const SUPABASE_ANON_KEY = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim();
 
 export function isSupabaseConfigured() {
   return (
     typeof SUPABASE_URL === 'string' &&
-    SUPABASE_URL.trim().startsWith('https://') &&
+    SUPABASE_URL.startsWith('https://') &&
     typeof SUPABASE_ANON_KEY === 'string' &&
-    SUPABASE_ANON_KEY.trim().length > 0
+    SUPABASE_ANON_KEY.length > 0
   );
 }
 
 export const supabase = isSupabaseConfigured()
-  ? createClient(SUPABASE_URL.trim(), SUPABASE_ANON_KEY.trim(), {
+  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: {
         storage: AsyncStorage,
         autoRefreshToken: true,

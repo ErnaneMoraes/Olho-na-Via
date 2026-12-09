@@ -2,6 +2,7 @@ import { FontAwesome6 } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Modal,
   Platform,
   Pressable,
@@ -14,6 +15,8 @@ import {
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { getCurrentWeekRange, potholeRepository } from '../services/potholeRepository';
+import { hapticSelection } from '../utils/haptics';
+import { StaggeredItem, useModalScaleIn } from '../utils/motion';
 
 export function WeeklyRankingModal({
   visible,
@@ -27,6 +30,7 @@ export function WeeklyRankingModal({
   onClose,
 }) {
   const isWeb = Platform.OS === 'web';
+  const { animatedCardStyle } = useModalScaleIn(visible);
   const { colors, isDark, radiusCard, radiusInput, borderWidth, cardShadow, typography } =
     useAppSettings();
 
@@ -192,7 +196,7 @@ export function WeeklyRankingModal({
           accessibilityLabel="Fechar visualização"
         />
 
-        <View
+        <Animated.View
           style={[
             styles.modalCard,
             cardShadow,
@@ -202,6 +206,7 @@ export function WeeklyRankingModal({
               borderWidth,
               maxHeight: isWeb ? '84dvh' : '82%',
             },
+            animatedCardStyle,
           ]}
         >
           {rulesOverlayVisible ? (
@@ -770,29 +775,39 @@ export function WeeklyRankingModal({
 
                 {/* Pódio Top 3 escalonado (alinhado pela base) */}
                 <View style={styles.podiumRow}>
-                  {podiumSlots.map((item) => {
+                  {podiumSlots.map((item, idx) => {
                     const isFirst = item.rank === 1;
                     const isMe = Boolean(currentUserId && item.userId === currentUserId);
                     const cfg = getPodiumConfig(item.rank);
 
                     return (
-                      <TouchableOpacity
+                      <StaggeredItem
                         key={item.userId}
-                        activeOpacity={0.78}
-                        onPress={() => setSelectedUserEntry(item)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Ver detalhes de ${getDisplayName(item)}`}
+                        index={idx}
                         style={[
-                          styles.podiumCard,
-                          isWeb ? styles.webPointer : null,
-                          isFirst ? styles.podiumCardFirst : styles.podiumCardSide,
+                          isFirst ? styles.podiumSlotFirst : styles.podiumSlotSide,
                           topThree.length === 1 ? styles.podiumCardSolo : null,
-                          isFirst ? styles.firstElevatedShadow : cardShadow,
-                          {
-                            backgroundColor: cfg.bg,
-                            borderColor: isMe ? colors.primary : cfg.border,
-                            borderWidth: isMe || isFirst ? 2 : 1,
-                            borderRadius: radiusCard,
+                        ]}
+                      >
+                        <TouchableOpacity
+                          activeOpacity={0.78}
+                          onPress={() => {
+                            hapticSelection();
+                            setSelectedUserEntry(item);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Ver detalhes de ${getDisplayName(item)}`}
+                          style={[
+                            styles.podiumCard,
+                            styles.podiumCardFullWidth,
+                            isWeb ? styles.webPointer : null,
+                            isFirst ? styles.podiumCardFirstHeight : styles.podiumCardSideHeight,
+                            isFirst ? styles.firstElevatedShadow : cardShadow,
+                            {
+                              backgroundColor: cfg.bg,
+                              borderColor: isMe ? colors.primary : cfg.border,
+                              borderWidth: isMe || isFirst ? 2 : 1,
+                              borderRadius: radiusCard,
                           },
                         ]}
                       >
@@ -858,7 +873,8 @@ export function WeeklyRankingModal({
                         >
                           {item.totalPoints} {item.totalPoints === 1 ? 'pt' : 'pts'}
                         </Text>
-                      </TouchableOpacity>
+                        </TouchableOpacity>
+                      </StaggeredItem>
                     );
                   })}
                 </View>
@@ -870,27 +886,30 @@ export function WeeklyRankingModal({
                       Demais colaboradores ({remaining.length})
                     </Text>
                     <View style={styles.listStack}>
-                      {remaining.map((entry) => {
+                      {remaining.map((entry, idx) => {
                         const isMe = Boolean(currentUserId && entry.userId === currentUserId);
                         return (
-                          <TouchableOpacity
-                            key={entry.userId}
-                            activeOpacity={0.78}
-                            onPress={() => setSelectedUserEntry(entry)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Ver detalhes de ${getDisplayName(entry)}`}
-                            style={[
-                              styles.rankRowCard,
-                              isWeb ? styles.webPointer : null,
-                              cardShadow,
-                              {
-                                backgroundColor: isMe ? colors.accentSoft : colors.card,
-                                borderColor: isMe ? colors.primary : colors.border,
-                                borderWidth: isMe ? 1.5 : borderWidth,
-                                borderRadius: radiusCard,
-                              },
-                            ]}
-                          >
+                          <StaggeredItem key={entry.userId} index={Math.min(idx + 3, 10)}>
+                            <TouchableOpacity
+                              activeOpacity={0.78}
+                              onPress={() => {
+                                hapticSelection();
+                                setSelectedUserEntry(entry);
+                              }}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Ver detalhes de ${getDisplayName(entry)}`}
+                              style={[
+                                styles.rankRowCard,
+                                isWeb ? styles.webPointer : null,
+                                cardShadow,
+                                {
+                                  backgroundColor: isMe ? colors.accentSoft : colors.card,
+                                  borderColor: isMe ? colors.primary : colors.border,
+                                  borderWidth: isMe ? 1.5 : borderWidth,
+                                  borderRadius: radiusCard,
+                                },
+                              ]}
+                            >
                             <View
                               style={[
                                 styles.rankNumberBadge,
@@ -963,7 +982,8 @@ export function WeeklyRankingModal({
                               size={12}
                               color={colors.textMuted}
                             />
-                          </TouchableOpacity>
+                            </TouchableOpacity>
+                          </StaggeredItem>
                         );
                       })}
                     </View>
@@ -1031,7 +1051,7 @@ export function WeeklyRankingModal({
               </View>
             </>
           )}
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -1215,14 +1235,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  podiumCardFirst: {
+  podiumCardFullWidth: {
+    width: '100%',
+  },
+  podiumSlotFirst: {
     flex: 1.25,
+    minWidth: 0,
+  },
+  podiumSlotSide: {
+    flex: 0.9,
+    minWidth: 0,
+  },
+  podiumCardFirstHeight: {
     height: 168,
     paddingVertical: 12,
     gap: 3,
   },
-  podiumCardSide: {
-    flex: 0.9,
+  podiumCardSideHeight: {
     height: 134,
     paddingVertical: 7,
     gap: 2,

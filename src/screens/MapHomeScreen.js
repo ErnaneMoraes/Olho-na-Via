@@ -4,6 +4,7 @@ import * as Location from 'expo-location';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   AppState,
   Linking,
   Modal,
@@ -49,6 +50,8 @@ import { calculateDistanceKm, potholeRepository } from '../services/potholeRepos
 import { generateSeedPotholes } from '../services/potholeSeedService';
 import { isSupabaseConfigured } from '../services/supabaseClient';
 import { canCapturePotholePhotos } from '../utils/devicePlatform';
+import { hapticSelection, hapticSuccess } from '../utils/haptics';
+import { USE_NATIVE_DRIVER, useModalScaleIn, useReducedMotion } from '../utils/motion';
 
 const GPS_TIMEOUT_MS = 10000;
 const DEFAULT_REGION = { latitude: -19.4683, longitude: -42.5367 };
@@ -185,6 +188,15 @@ export function MapHomeScreen({
   const [draftMedia, setDraftMedia] = useState(null);
   const [pendingVerificationDraft, setPendingVerificationDraft] = useState(null);
   const [postSubmitModalVisible, setPostSubmitModalVisible] = useState(false);
+  const [pendingMarkAllRead, setPendingMarkAllRead] = useState(null);
+  const pendingMarkAllReadRef = useRef(null);
+  const reducedMotion = useReducedMotion();
+  const { animatedCardStyle: postSubmitCardStyle } = useModalScaleIn(postSubmitModalVisible);
+  const postSubmitCheckScale = useRef(new Animated.Value(1)).current;
+  const bellBadgeScale = useRef(new Animated.Value(1)).current;
+  const trophyBadgeScale = useRef(new Animated.Value(1)).current;
+  const prevBellCountRef = useRef(0);
+  const prevTrophyCountRef = useRef(0);
 
   const refreshNotifications = useCallback(async () => {
     if (!session?.userId || session?.isDemo) {
@@ -211,6 +223,60 @@ export function MapHomeScreen({
   );
 
   const unreadRankingNotificationsCount = rankingNotifications.length;
+
+  const pulseBadge = useCallback(
+    (animValue) => {
+      if (reducedMotion) {
+        animValue.setValue(1);
+        return;
+      }
+      animValue.setValue(1);
+      Animated.sequence([
+        Animated.timing(animValue, {
+          toValue: 1.2,
+          duration: 140,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+        Animated.spring(animValue, {
+          toValue: 1,
+          friction: 5,
+          tension: 160,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+      ]).start();
+    },
+    [reducedMotion]
+  );
+
+  useEffect(() => {
+    if (unreadReportNotificationsCount > prevBellCountRef.current) {
+      pulseBadge(bellBadgeScale);
+    }
+    prevBellCountRef.current = unreadReportNotificationsCount;
+  }, [unreadReportNotificationsCount, pulseBadge, bellBadgeScale]);
+
+  useEffect(() => {
+    if (unreadRankingNotificationsCount > prevTrophyCountRef.current) {
+      pulseBadge(trophyBadgeScale);
+    }
+    prevTrophyCountRef.current = unreadRankingNotificationsCount;
+  }, [unreadRankingNotificationsCount, pulseBadge, trophyBadgeScale]);
+
+  useEffect(() => {
+    if (!postSubmitModalVisible) return;
+    hapticSuccess();
+    if (reducedMotion) {
+      postSubmitCheckScale.setValue(1);
+      return;
+    }
+    postSubmitCheckScale.setValue(0.4);
+    Animated.spring(postSubmitCheckScale, {
+      toValue: 1,
+      friction: 4,
+      tension: 140,
+      useNativeDriver: USE_NATIVE_DRIVER,
+    }).start();
+  }, [postSubmitModalVisible, reducedMotion, postSubmitCheckScale]);
 
   useEffect(() => {
     refreshNotifications();
@@ -755,18 +821,57 @@ export function MapHomeScreen({
     [openingNotificationId, potholes]
   );
 
-  const handleMarkAllReportNotificationsRead = useCallback(async () => {
-    if (!session?.userId || session?.isDemo || markingAllNotificationsRead) return;
+  const commitPendingMarkAllRead = useCallback(async () => {
+    const pending = pendingMarkAllReadRef.current;
+    if (!pending) return;
+    pendingMarkAllReadRef.current = null;
+    setPendingMarkAllRead(null);
     setMarkingAllNotificationsRead(true);
     try {
-      const ok = await markAllReportNotificationsRead(session.userId);
-      if (ok) {
-        setReportNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      const ok = await markAllReportNotificationsRead(pending.userId);
+      if (!ok) {
+        setReportNotifications(pending.previousList);
       }
+    } catch {
+      setReportNotifications(pending.previousList);
     } finally {
       setMarkingAllNotificationsRead(false);
     }
-  }, [session?.userId, session?.isDemo, markingAllNotificationsRead]);
+  }, []);
+
+  const handleUndoMarkAllRead = useCallback(() => {
+    const pending = pendingMarkAllReadRef.current;
+    if (!pending) return;
+    pendingMarkAllReadRef.current = null;
+    setPendingMarkAllRead(null);
+    hapticSelection();
+    setReportNotifications(pending.previousList);
+  }, []);
+
+  const handleMarkAllReportNotificationsRead = useCallback(() => {
+    if (!session?.userId || session?.isDemo || markingAllNotificationsRead) return;
+    if (pendingMarkAllReadRef.current) return;
+    hapticSelection();
+    const payload = { userId: session.userId, previousList: reportNotifications };
+    pendingMarkAllReadRef.current = payload;
+    setPendingMarkAllRead(payload);
+    setReportNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+  }, [session?.userId, session?.isDemo, markingAllNotificationsRead, reportNotifications]);
+
+  useEffect(() => {
+    if (!notificationsVisible && pendingMarkAllReadRef.current) {
+      commitPendingMarkAllRead();
+    }
+  }, [notificationsVisible, commitPendingMarkAllRead]);
+
+  useEffect(
+    () => () => {
+      if (pendingMarkAllReadRef.current) {
+        commitPendingMarkAllRead();
+      }
+    },
+    [commitPendingMarkAllRead]
+  );
 
   const handleMarkerPressById = useCallback(
     (markerId) => {
@@ -782,6 +887,7 @@ export function MapHomeScreen({
 
   const handleOpenReportCamera = useCallback(() => {
     if (isDemoRef.current) return;
+    hapticSelection();
     if (!canCapturePotholePhotos()) {
       setDetailModalVisible(false);
       setWebOnlyModalVisible(true);
@@ -1171,11 +1277,16 @@ export function MapHomeScreen({
         >
           <FontAwesome6 name="trophy" size={19} color="#D97706" />
           {!session?.isDemo && unreadRankingNotificationsCount > 0 ? (
-            <View style={[styles.notifBadge, { backgroundColor: colors.danger }]}>
+            <Animated.View
+              style={[
+                styles.notifBadge,
+                { backgroundColor: colors.danger, transform: [{ scale: trophyBadgeScale }] },
+              ]}
+            >
               <Text style={styles.notifBadgeText}>
                 {unreadRankingNotificationsCount > 9 ? '9+' : unreadRankingNotificationsCount}
               </Text>
-            </View>
+            </Animated.View>
           ) : null}
         </Pressable>
 
@@ -1203,11 +1314,16 @@ export function MapHomeScreen({
               color={unreadReportNotificationsCount > 0 ? colors.primary : colors.text}
             />
             {unreadReportNotificationsCount > 0 ? (
-              <View style={[styles.notifBadge, { backgroundColor: colors.danger }]}>
+              <Animated.View
+                style={[
+                  styles.notifBadge,
+                  { backgroundColor: colors.danger, transform: [{ scale: bellBadgeScale }] },
+                ]}
+              >
                 <Text style={styles.notifBadgeText}>
                   {unreadReportNotificationsCount > 9 ? '9+' : unreadReportNotificationsCount}
                 </Text>
-              </View>
+              </Animated.View>
             ) : null}
           </Pressable>
         ) : null}
@@ -1263,7 +1379,10 @@ export function MapHomeScreen({
           return (
             <Pressable
               key={opt.id}
-              onPress={() => setStatusFilter(opt.id)}
+              onPress={() => {
+                if (statusFilter !== opt.id) hapticSelection();
+                setStatusFilter(opt.id);
+              }}
               style={({ pressed, hovered }) => [
                 styles.filterPill,
                 Platform.OS === 'web' ? styles.webPointer : null,
@@ -1580,7 +1699,10 @@ export function MapHomeScreen({
         ]}
       >
         <Pressable
-          onPress={handleManualRefresh}
+          onPress={() => {
+            hapticSelection();
+            handleManualRefresh();
+          }}
           disabled={isRefreshing}
           accessibilityLabel="Atualizar mapa"
           android_ripple={{ color: colors.accentSoft }}
@@ -1604,7 +1726,10 @@ export function MapHomeScreen({
         </Pressable>
 
         <Pressable
-          onPress={handleCenterMyLocation}
+          onPress={() => {
+            hapticSelection();
+            handleCenterMyLocation();
+          }}
           disabled={isCenteringGps}
           accessibilityLabel="Minha Localização"
           android_ripple={{ color: colors.accentSoft }}
@@ -1825,7 +1950,7 @@ export function MapHomeScreen({
       >
         <View style={[styles.webNoticeOverlay, { backgroundColor: colors.overlay }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={handlePostSubmitBackToMap} />
-          <View
+          <Animated.View
             style={[
               SharedStyles.contentContainer,
               styles.postSubmitCard,
@@ -1836,14 +1961,39 @@ export function MapHomeScreen({
                 borderWidth,
                 borderRadius: radiusCard,
               },
+              postSubmitCardStyle,
             ]}
           >
-            <View style={[styles.webNoticeIcon, { backgroundColor: colors.successSoft }]}>
+            <Animated.View
+              style={[
+                styles.webNoticeIcon,
+                {
+                  backgroundColor: colors.successSoft,
+                  transform: [{ scale: postSubmitCheckScale }],
+                },
+              ]}
+            >
               <FontAwesome6 name="circle-check" size={28} color={colors.success} />
-            </View>
+            </Animated.View>
             <Text style={[styles.webNoticeTitle, { color: colors.text }]}>
               Relato Publicado com Sucesso!
             </Text>
+            {!session?.isDemo ? (
+              <View
+                style={[
+                  styles.pointsEarnedPill,
+                  {
+                    backgroundColor: isDark ? 'rgba(217, 119, 6, 0.22)' : '#FEF3C7',
+                    borderColor: isDark ? 'rgba(251, 191, 36, 0.45)' : '#FDE68A',
+                  },
+                ]}
+              >
+                <FontAwesome6 name="trophy" size={12} color="#D97706" />
+                <Text style={[styles.pointsEarnedText, { color: isDark ? '#FBBF24' : '#B45309' }]}>
+                  +3 pontos no Ranking Semanal
+                </Text>
+              </View>
+            ) : null}
             <Text style={[styles.webNoticeBody, { color: colors.textSecondary }]}>
               Sua ocorrência já está visível no mapa. Deseja registrar outro problema na via agora?
             </Text>
@@ -1859,7 +2009,7 @@ export function MapHomeScreen({
                 onPress={handlePostSubmitBackToMap}
               />
             </View>
-          </View>
+          </Animated.View>
         </View>
       </Modal>
 
@@ -1868,8 +2018,11 @@ export function MapHomeScreen({
         notifications={reportNotifications}
         openingNotificationId={openingNotificationId}
         markingAllRead={markingAllNotificationsRead}
+        undoAllReadVisible={Boolean(pendingMarkAllRead)}
         onSelectNotification={handleOpenNotification}
         onMarkAllRead={handleMarkAllReportNotificationsRead}
+        onUndoMarkAllRead={handleUndoMarkAllRead}
+        onCommitMarkAllRead={commitPendingMarkAllRead}
         onClose={() => setNotificationsVisible(false)}
       />
 
@@ -2226,6 +2379,19 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: 10,
     marginTop: 6,
+  },
+  pointsEarnedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  pointsEarnedText: {
+    fontSize: 12.5,
+    fontWeight: '800',
   },
   toastBannerWrap: {
     position: 'absolute',
