@@ -49,7 +49,7 @@ export async function notifyRepairSubmitted({ pothole, updateId = null, actorUse
 }
 
 /**
- * Busca notificações não lidas do usuário autenticado.
+ * Busca notificações não lidas de relatos (excluindo notificações de ranking).
  */
 export async function fetchUnreadNotifications(userId) {
   if (!isSupabaseConfigured() || !userId) {
@@ -64,6 +64,7 @@ export async function fetchUnreadNotifications(userId) {
       )
       .eq('recipient_user_id', userId)
       .eq('is_read', false)
+      .neq('type', 'ranking')
       .order('created_at', { ascending: false })
       .limit(20);
 
@@ -77,6 +78,115 @@ export async function fetchUnreadNotifications(userId) {
     }));
   } catch {
     return [];
+  }
+}
+
+/**
+ * Busca histórico persistente de notificações de relatos (lidas e não lidas), excluindo ranking.
+ */
+export async function fetchReportNotificationHistory(userId, limit = 40) {
+  if (!isSupabaseConfigured() || !userId) {
+    return [];
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('user_notifications')
+      .select(
+        'id, recipient_user_id, actor_user_id, pothole_id, pothole_update_id, type, title, body, is_read, review_decision, created_at'
+      )
+      .eq('recipient_user_id', userId)
+      .neq('type', 'ranking')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    if (error || !Array.isArray(data)) {
+      return [];
+    }
+
+    return data.map((row) => ({
+      ...row,
+      createdAtFormatted: formatDateTimePtBr(row.created_at),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Marca todas as notificações de relatos do usuário como lidas (preservando o histórico).
+ */
+export async function markAllReportNotificationsRead(userId) {
+  if (!isSupabaseConfigured() || !userId) {
+    return false;
+  }
+
+  try {
+    const { error } = await supabase
+      .from('user_notifications')
+      .update({ is_read: true })
+      .eq('recipient_user_id', userId)
+      .eq('is_read', false)
+      .neq('type', 'ranking');
+
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Busca notificações não lidas exclusivas de movimentação no Ranking Semanal (type = 'ranking').
+ */
+export async function fetchUnreadRankingNotifications(userId) {
+  if (!isSupabaseConfigured() || !userId) {
+    return [];
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('user_notifications')
+      .select(
+        'id, recipient_user_id, actor_user_id, pothole_id, pothole_update_id, type, title, body, is_read, review_decision, created_at'
+      )
+      .eq('recipient_user_id', userId)
+      .eq('type', 'ranking')
+      .eq('is_read', false)
+      .order('created_at', { ascending: false })
+      .limit(10);
+
+    if (error || !Array.isArray(data)) {
+      return [];
+    }
+
+    return data.map((row) => ({
+      ...row,
+      createdAtFormatted: formatDateTimePtBr(row.created_at),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Marca todas as notificações não lidas de Ranking Semanal como lidas ao abrir o troféu.
+ */
+export async function markRankingNotificationsRead(userId) {
+  if (!isSupabaseConfigured() || !userId) {
+    return false;
+  }
+
+  try {
+    const { error } = await supabase
+      .from('user_notifications')
+      .update({ is_read: true })
+      .eq('recipient_user_id', userId)
+      .eq('type', 'ranking')
+      .eq('is_read', false);
+
+    return !error;
+  } catch {
+    return false;
   }
 }
 

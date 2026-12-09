@@ -1,4 +1,4 @@
-import { FontAwesome6 } from '@expo/vector-icons';
+import { FontAwesome6, MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { WHATS_NEW_V1_9_8_KEY } from './src/components/WhatsNewModal';
 import { AppSettingsProvider, useAppSettings } from './src/context/AppSettingsContext';
 import { AuthScreen } from './src/screens/AuthScreen';
 import { MapHomeScreen } from './src/screens/MapHomeScreen';
@@ -86,6 +87,13 @@ function AppRootContent() {
     setSession(null);
   }, []);
 
+  const handleUpdateNickname = useCallback(async (nextNickname) => {
+    const clean = String(nextNickname || '').trim();
+    if (!clean) return;
+    await authService.updateSession({ nickname: clean });
+    setSession((prev) => (prev ? { ...prev, nickname: clean } : prev));
+  }, []);
+
   if (!isSettingsReady || !bootReady) {
     return (
       <View style={[styles.loadingRoot, { backgroundColor: colors.background }]}>
@@ -102,12 +110,21 @@ function AppRootContent() {
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       {!onboardingDone ? (
-        <OnboardingScreen onComplete={() => setOnboardingDone(true)} />
+        <View style={[styles.loadingRoot, { backgroundColor: colors.background }]}>
+          <OnboardingScreen
+            visible
+            onComplete={() => {
+              AsyncStorage.setItem(WHATS_NEW_V1_9_8_KEY, 'true').catch(() => {});
+              setOnboardingDone(true);
+            }}
+          />
+        </View>
       ) : session ? (
         <MapHomeScreen
           session={session}
           onToggleAnonymousMode={handleToggleAnonymousMode}
           onSetAnonymousMode={handleSetAnonymousMode}
+          onNicknameUpdated={handleUpdateNickname}
           onLogout={handleLogout}
           onRequestCreateAccount={handleRequestCreateAccount}
         />
@@ -127,6 +144,7 @@ function AppRootContent() {
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
     ...FontAwesome6.font,
+    ...MaterialCommunityIcons.font,
   });
 
   useEffect(() => {
@@ -152,7 +170,10 @@ export default function App() {
     const styleId = 'olhonavia-fa6-fonts';
     if (document.getElementById(styleId)) return;
 
-    const rules = Object.entries(FontAwesome6.font || {})
+    const rules = Object.entries({
+      ...(FontAwesome6.font || {}),
+      ...(MaterialCommunityIcons.font || {}),
+    })
       .map(([family, asset]) => {
         const uri = typeof asset === 'string' ? asset : asset?.uri;
         if (!uri) return '';

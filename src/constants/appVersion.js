@@ -1,8 +1,61 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.3';
-export const APP_BUILD_TAG = '2026.12.08-original-photo-in-verification-history';
+export const APP_VERSION = '1.9.8';
+export const APP_BUILD_TAG = '2026.12.08-onboarding-modal-ranking-tap-details-and-photo-modal';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.8',
+    date: '08/12/2026',
+    title: 'Onboarding em Modal Centralizado, Ranking Detalhado ao Toque e Lightbox em Modal',
+    highlights: [
+      'Tutorial inicial (OnboardingScreen) convertido para modal centralizado com fundo escuro semitransparente dispensável ao toque fora e sincronização completa de arraste.',
+      'Modal Novidades (WhatsNewModal) atualizado com explicação clara do Ranking Semanal + distribuição de pontos (+3, +2, +1) e reinício às segundas-feiras 00h.',
+      'Removidas métricas abreviadas dos cartões do Ranking Semanal; tocar em qualquer colaborador abre o detalhamento completo por extenso de registros, verificações e comentários.',
+      'Visualizador de fotos em tela cheia no PotholeDetailModal convertido para Modal dedicado com fechamento ao toque no backdrop escuro e rótulo contextual.',
+    ],
+  },
+  {
+    version: '1.9.7',
+    date: '08/12/2026',
+    title: 'Acordeões Refinados, Perfil e Segurança Unificado, Novidades e Swipe no Guia',
+    highlights: [
+      'Seção "Raio de exibição no mapa" em Configurações convertida em acordeão retrátil fechado por padrão com subtítulo indicando o valor atual (ex.: "Atual: 5 km") e remoção do botão redundante "Concluir".',
+      'Seções "Perfil & Apelido" e "Segurança da Conta" unificadas em "Perfil e Segurança" com edição e propagação de apelido nos relatos/comentários e formulário condicional para alterar senha.',
+      'Adicionado atalho "Rever novidades da versão" em Sobre e texto de WhatsNewModal focado exclusivamente nas regras de pontuação do Ranking Semanal.',
+      'Corrigida a sincronização em tempo real dos indicadores de paginação e do botão "Começar" ao deslizar horizontalmente no Onboarding.',
+    ],
+  },
+  {
+    version: '1.9.6',
+    date: '08/12/2026',
+    title: 'Raio em Configurações, Colocação no Topo, Alertas no Troféu e Histórico Persistente',
+    highlights: [
+      'Seletor de raio do mapa (5 km, 7 km, 10 km e Tudo) movido para o topo de Configurações ("Raio de exibição no mapa") com persistência local, deixando a barra superior mais limpa.',
+      'Badge de colocação semanal exibida ao lado do apelido do usuário autenticado na barra superior (coroa ouro #1, medalha prata #2, medalha bronze #3 e #4+ discreta).',
+      'Notificações do Ranking Semanal (subida de posição e ultrapassagem no Top 10) direcionadas exclusivamente ao botão de Troféu com banner interno dispensável, mantendo o Sino dedicado a comentários e revisões com histórico persistente (lidas e não lidas) e botão "Marcar todas como lidas".',
+      'Removidas todas as menções ao termo "raio" dos textos do Ranking Semanal e de Novidades.',
+    ],
+  },
+  {
+    version: '1.9.5',
+    date: '08/12/2026',
+    title: 'Ranking Semanal por Raio, Pódio Escalonado, Regras em (i) e Novidades',
+    highlights: [
+      'Ranking Semanal agora filtra pontuações estritamente dentro do raio selecionado no mapa (5 km, 7 km, 10 km ou Tudo) e exibe pódio escalonado com destaque dominante para o 1º lugar.',
+      'Cabeçalho enxuto com subtítulo "{DD/MM} a {DD/MM} • Raio de X km", botão informativo (i) abrindo as regras completas sem abreviações e ocultação de nomes ("Colaborador #N") no Modo Demonstração/Anônimo.',
+      'Adicionado modal único pós-atualização "Novidade na v1.9.5" ao entrar no mapa (sem sobreposição ao Onboarding inicial) com acesso direto "Ver Ranking Agora".',
+    ],
+  },
+  {
+    version: '1.9.4',
+    date: '08/12/2026',
+    title: 'Ranking Semanal de Colaboradores e Novo Layout dos Botões do Mapa',
+    highlights: [
+      'Adicionado o modal "Ranking Semanal" (Segunda a Domingo) com pódio Top 3 (Ouro, Prata e Bronze), lista classificatória, destaque "(Você)", regras de pontuação (+3 pts registro, +2 pts verificação, +1 pt comentário) e barra fixa com a posição do usuário.',
+      'Botão de Troféu em âmbar/ouro adicionado na barra superior direita ao lado de Notificações e Configurações.',
+      'Botão circular Recarregar Mapa (48x48px) movido para imediatamente acima do botão de GPS no canto inferior direito do mapa.',
+    ],
+  },
   {
     version: '1.9.3',
     date: '08/12/2026',

@@ -1,4 +1,5 @@
-import { FontAwesome6 } from '@expo/vector-icons';
+import { FontAwesome6, MaterialCommunityIcons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -8,7 +9,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -22,8 +22,12 @@ import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { SettingsModal } from '../../components/modals/SettingsModal';
 import { LeafletMapView } from '../components/LeafletMapView';
 import { NewReportModal } from '../components/NewReportModal';
+import { NotificationsModal } from '../components/NotificationsModal';
 import { PotholeCameraModal } from '../components/PotholeCameraModal';
 import { PotholeDetailModal } from '../components/PotholeDetailModal';
+import { WeeklyRankingModal } from '../components/WeeklyRankingModal';
+import { WHATS_NEW_V1_9_8_KEY, WhatsNewModal } from '../components/WhatsNewModal';
+import { OnboardingScreen } from './OnboardingScreen';
 import {
   getAnonymousModeConfirmationCopy,
   useAppSettings,
@@ -31,8 +35,11 @@ import {
 import { recordDiagnosticEvent } from '../services/diagnosticLogService';
 import {
   fetchPendingRepairReviews,
-  fetchUnreadNotifications,
+  fetchReportNotificationHistory,
+  fetchUnreadRankingNotifications,
+  markAllReportNotificationsRead,
   markNotificationRead,
+  markRankingNotificationsRead,
 } from '../services/notificationService';
 import { deletePotholePhotos } from '../services/potholeMediaService';
 import { calculateDistanceKm, potholeRepository } from '../services/potholeRepository';
@@ -42,7 +49,6 @@ import { canCapturePotholePhotos } from '../utils/devicePlatform';
 
 const GPS_TIMEOUT_MS = 10000;
 const DEFAULT_REGION = { latitude: -19.4683, longitude: -42.5367 };
-const RADIUS_OPTIONS = [5, 7, 10, null];
 const DEFAULT_RADIUS_KM = 5;
 
 function normalizeRadiusValue(value) {
@@ -99,6 +105,7 @@ export function MapHomeScreen({
   session,
   onToggleAnonymousMode,
   onSetAnonymousMode,
+  onNicknameUpdated,
   onLogout,
   onRequestCreateAccount,
 }) {
@@ -107,30 +114,37 @@ export function MapHomeScreen({
   const isDesktopWeb = Platform.OS === 'web' && windowWidth >= 768;
   const {
     colors,
+    isDark,
     radiusCard,
     radiusButton,
     borderWidth,
     cardShadow,
     typography,
     defaultAnonymous,
+    mapRadiusKm,
+    setMapRadiusKm,
     dataRefreshToken,
   } = useAppSettings();
 
+  const initialNormalizedRadius = normalizeRadiusValue(
+    mapRadiusKm === undefined ? DEFAULT_RADIUS_KM : mapRadiusKm
+  );
   const leafletMapRef = useRef(null);
   const hasInitializedGpsRef = useRef(false);
   const userCoordsRef = useRef(null);
   const gpsStatusRef = useRef('loading');
   const currentBoundsRef = useRef(null);
   const postSubmitTimerRef = useRef(null);
-  const radiusKmRef = useRef(DEFAULT_RADIUS_KM);
+  const whatsNewTimerRef = useRef(null);
+  const hasCheckedWhatsNewRef = useRef(false);
+  const radiusKmRef = useRef(initialNormalizedRadius);
   const isDemoRef = useRef(Boolean(session?.isDemo));
 
   const [gpsStatus, setGpsStatus] = useState('loading'); // 'loading' | 'granted' | 'denied' | 'error'
   const [userCoords, setUserCoords] = useState(null);
   const [potholes, setPotholes] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'open' | 'fixed'
-  const [radiusKm, setRadiusKm] = useState(DEFAULT_RADIUS_KM);
-  const [radiusMenuOpen, setRadiusMenuOpen] = useState(false);
+  const [radiusKm, setRadiusKm] = useState(initialNormalizedRadius);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isCenteringGps, setIsCenteringGps] = useState(false);
 
@@ -139,16 +153,23 @@ export function MapHomeScreen({
   const [expandCommentsOnOpen, setExpandCommentsOnOpen] = useState(false);
 
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [rankingVisible, setRankingVisible] = useState(false);
+  const [onboardingReplayVisible, setOnboardingReplayVisible] = useState(false);
+  const [whatsNewVisible, setWhatsNewVisible] = useState(false);
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
   const [pendingAnonymousTarget, setPendingAnonymousTarget] = useState(null);
 
   const [cameraModalVisible, setCameraModalVisible] = useState(false);
   const [cameraContext, setCameraContext] = useState({ mode: 'new_report' });
   const [webOnlyModalVisible, setWebOnlyModalVisible] = useState(false);
-  const [unreadNotifications, setUnreadNotifications] = useState([]);
+  const [reportNotifications, setReportNotifications] = useState([]);
+  const [rankingNotifications, setRankingNotifications] = useState([]);
+  const [activeRankingAlerts, setActiveRankingAlerts] = useState([]);
   const [pendingReviewNotifications, setPendingReviewNotifications] = useState([]);
   const [notificationsVisible, setNotificationsVisible] = useState(false);
   const [openingNotificationId, setOpeningNotificationId] = useState(null);
+  const [markingAllNotificationsRead, setMarkingAllNotificationsRead] = useState(false);
+  const [userWeeklyRank, setUserWeeklyRank] = useState(null);
 
   const [newReportModalVisible, setNewReportModalVisible] = useState(false);
   const [draftMedia, setDraftMedia] = useState(null);
@@ -157,17 +178,29 @@ export function MapHomeScreen({
 
   const refreshNotifications = useCallback(async () => {
     if (!session?.userId || session?.isDemo) {
-      setUnreadNotifications([]);
+      setReportNotifications([]);
+      setRankingNotifications([]);
       setPendingReviewNotifications([]);
       return;
     }
-    const [unreadList, pendingList] = await Promise.all([
-      fetchUnreadNotifications(session.userId),
+    const [historyList, rankingList, pendingList] = await Promise.all([
+      fetchReportNotificationHistory(session.userId, 40),
+      fetchUnreadRankingNotifications(session.userId),
       fetchPendingRepairReviews(session.userId),
     ]);
-    setUnreadNotifications(Array.isArray(unreadList) ? unreadList : []);
+    setReportNotifications(
+      Array.isArray(historyList) ? historyList.filter((item) => item?.type !== 'ranking') : []
+    );
+    setRankingNotifications(Array.isArray(rankingList) ? rankingList : []);
     setPendingReviewNotifications(Array.isArray(pendingList) ? pendingList : []);
   }, [session?.userId, session?.isDemo]);
+
+  const unreadReportNotificationsCount = useMemo(
+    () => reportNotifications.filter((item) => !item.is_read && item.type !== 'ranking').length,
+    [reportNotifications]
+  );
+
+  const unreadRankingNotificationsCount = rankingNotifications.length;
 
   useEffect(() => {
     refreshNotifications();
@@ -187,6 +220,64 @@ export function MapHomeScreen({
     : typeof session?.isAnonymousMode === 'boolean'
       ? session.isAnonymousMode
       : defaultAnonymous;
+
+  const refreshUserWeeklyRank = useCallback(
+    async ({ anchorCoords = null, targetRadiusKm = undefined } = {}) => {
+      if (!session?.userId || session?.isDemo || isAnonymousActive) {
+        setUserWeeklyRank(null);
+        return;
+      }
+      try {
+        const activeRadius =
+          targetRadiusKm === undefined
+            ? radiusKmRef.current
+            : normalizeRadiusValue(targetRadiusKm);
+        const center = anchorCoords || userCoordsRef.current || DEFAULT_REGION;
+        const result = await potholeRepository.fetchWeeklyRanking({
+          userLocation: center,
+          radiusKm: activeRadius,
+          isDemoSession: false,
+        });
+        const entries = Array.isArray(result?.entries) ? result.entries : [];
+        const mine = entries.find((item) => item.userId === session.userId);
+        if (mine && mine.totalPoints > 0) {
+          setUserWeeklyRank({ rank: mine.rank, totalPoints: mine.totalPoints });
+        } else {
+          setUserWeeklyRank(null);
+        }
+      } catch {
+        // Mantém colocação atual em memória em caso de falha transitória
+      }
+    },
+    [session?.userId, session?.isDemo, isAnonymousActive]
+  );
+
+  const handleRankingEntriesLoaded = useCallback(
+    (entries) => {
+      if (!session?.userId || session?.isDemo || isAnonymousActive) {
+        setUserWeeklyRank(null);
+        return;
+      }
+      const list = Array.isArray(entries) ? entries : [];
+      const mine = list.find((item) => item.userId === session.userId);
+      if (mine && mine.totalPoints > 0) {
+        setUserWeeklyRank({ rank: mine.rank, totalPoints: mine.totalPoints });
+      } else {
+        setUserWeeklyRank(null);
+      }
+    },
+    [session?.userId, session?.isDemo, isAnonymousActive]
+  );
+
+  useEffect(() => {
+    if (!session?.userId || session?.isDemo || isAnonymousActive) {
+      setUserWeeklyRank(null);
+      return;
+    }
+    if (gpsStatus === 'granted') {
+      refreshUserWeeklyRank();
+    }
+  }, [session?.userId, session?.isDemo, isAnonymousActive, gpsStatus, refreshUserWeeklyRank]);
 
   const activeAuthorLabel = session?.isDemo
     ? session?.nickname || 'Visitante'
@@ -368,9 +459,75 @@ export function MapHomeScreen({
       if (postSubmitTimerRef.current) {
         clearTimeout(postSubmitTimerRef.current);
       }
+      if (whatsNewTimerRef.current) {
+        clearTimeout(whatsNewTimerRef.current);
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Exibe modal único "Novidades v1.9.8" somente após entrar no mapa e nunca sobre o Onboarding
+  useEffect(() => {
+    if (gpsStatus !== 'granted' || hasCheckedWhatsNewRef.current) return;
+    hasCheckedWhatsNewRef.current = true;
+    let active = true;
+
+    AsyncStorage.getItem(WHATS_NEW_V1_9_8_KEY)
+      .then((seen) => {
+        if (!active || seen === 'true') return;
+        whatsNewTimerRef.current = setTimeout(() => {
+          if (active) {
+            setWhatsNewVisible(true);
+          }
+        }, 450);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [gpsStatus]);
+
+  const handleDismissWhatsNew = useCallback(() => {
+    setWhatsNewVisible(false);
+    AsyncStorage.setItem(WHATS_NEW_V1_9_8_KEY, 'true').catch(() => {});
+  }, []);
+
+  const handleViewRankingFromWhatsNew = useCallback(() => {
+    setWhatsNewVisible(false);
+    AsyncStorage.setItem(WHATS_NEW_V1_9_8_KEY, 'true').catch(() => {});
+    setActiveRankingAlerts(rankingNotifications);
+    setTimeout(() => {
+      setRankingVisible(true);
+    }, Platform.OS === 'web' ? 40 : 180);
+  }, [rankingNotifications]);
+
+  const handleOpenWhatsNewFromSettings = useCallback(() => {
+    setSettingsVisible(false);
+    setTimeout(() => {
+      setWhatsNewVisible(true);
+    }, Platform.OS === 'web' ? 40 : 180);
+  }, []);
+
+  const handleOpenOnboardingFromSettings = useCallback(() => {
+    setSettingsVisible(false);
+    setTimeout(() => {
+      setOnboardingReplayVisible(true);
+    }, Platform.OS === 'web' ? 40 : 180);
+  }, []);
+
+  const handleOpenWeeklyRanking = useCallback(() => {
+    setActiveRankingAlerts(rankingNotifications);
+    setRankingVisible(true);
+  }, [rankingNotifications]);
+
+  const handleMarkRankingAlertsRead = useCallback(async () => {
+    if (!session?.userId || session?.isDemo) return;
+    const ok = await markRankingNotificationsRead(session.userId);
+    if (ok) {
+      setRankingNotifications([]);
+    }
+  }, [session?.userId, session?.isDemo]);
 
   // Ao voltar das Configurações do Android apenas quando a permissão estava negada
   useEffect(() => {
@@ -443,29 +600,32 @@ export function MapHomeScreen({
 
   const handleManualRefresh = useCallback(() => {
     if (isRefreshing) return;
-    setRadiusMenuOpen(false);
+    const coords = userCoordsRef.current || DEFAULT_REGION;
     syncPotholesForRadius({
       showSpinner: true,
-      anchorCoords: userCoordsRef.current || DEFAULT_REGION,
+      anchorCoords: coords,
       targetRadiusKm: radiusKmRef.current,
     });
     refreshNotifications();
-  }, [isRefreshing, syncPotholesForRadius, refreshNotifications]);
+    refreshUserWeeklyRank({ anchorCoords: coords, targetRadiusKm: radiusKmRef.current });
+  }, [isRefreshing, syncPotholesForRadius, refreshNotifications, refreshUserWeeklyRank]);
 
   const handleSelectRadius = useCallback(
     (nextKm) => {
       const nextValue = normalizeRadiusValue(nextKm);
-      setRadiusMenuOpen(false);
       if (nextValue === radiusKmRef.current) return;
       radiusKmRef.current = nextValue;
       setRadiusKm(nextValue);
+      setMapRadiusKm?.(nextValue);
+      const coords = userCoordsRef.current || DEFAULT_REGION;
       syncPotholesForRadius({
         showSpinner: true,
-        anchorCoords: userCoordsRef.current || DEFAULT_REGION,
+        anchorCoords: coords,
         targetRadiusKm: nextValue,
       });
+      refreshUserWeeklyRank({ anchorCoords: coords, targetRadiusKm: nextValue });
     },
-    [syncPotholesForRadius]
+    [setMapRadiusKm, syncPotholesForRadius, refreshUserWeeklyRank]
   );
 
   const handleOpenNotification = useCallback(
@@ -473,8 +633,12 @@ export function MapHomeScreen({
       if (!item?.pothole_id || openingNotificationId) return;
       setOpeningNotificationId(item.id);
       try {
-        await markNotificationRead(item.id);
-        setUnreadNotifications((prev) => prev.filter((n) => n.id !== item.id));
+        if (!item.is_read) {
+          await markNotificationRead(item.id);
+          setReportNotifications((prev) =>
+            prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+          );
+        }
 
         let target = potholes.find((p) => p.id === item.pothole_id) || null;
         if (!target) {
@@ -504,11 +668,23 @@ export function MapHomeScreen({
     [openingNotificationId, potholes]
   );
 
+  const handleMarkAllReportNotificationsRead = useCallback(async () => {
+    if (!session?.userId || session?.isDemo || markingAllNotificationsRead) return;
+    setMarkingAllNotificationsRead(true);
+    try {
+      const ok = await markAllReportNotificationsRead(session.userId);
+      if (ok) {
+        setReportNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      }
+    } finally {
+      setMarkingAllNotificationsRead(false);
+    }
+  }, [session?.userId, session?.isDemo, markingAllNotificationsRead]);
+
   const handleMarkerPressById = useCallback(
     (markerId) => {
       const found = potholes.find((item) => item.id === markerId);
       if (!found) return;
-      setRadiusMenuOpen(false);
       setSelectedPothole(found);
       setPendingVerificationDraft(null);
       setExpandCommentsOnOpen(false);
@@ -519,7 +695,6 @@ export function MapHomeScreen({
 
   const handleOpenReportCamera = useCallback(() => {
     if (isDemoRef.current) return;
-    setRadiusMenuOpen(false);
     if (!canCapturePotholePhotos()) {
       setDetailModalVisible(false);
       setWebOnlyModalVisible(true);
@@ -581,22 +756,27 @@ export function MapHomeScreen({
     setCameraModalVisible(true);
   }, [draftMedia]);
 
-  const handleReportPublished = useCallback((newReport) => {
-    setNewReportModalVisible(false);
-    setCameraModalVisible(false);
-    setDraftMedia(null);
-    setPotholes((prev) => [newReport, ...prev]);
-    setSelectedPothole(null);
-    setPendingVerificationDraft(null);
-    setDetailModalVisible(false);
-    leafletMapRef.current?.centerOn(newReport.latitude, newReport.longitude, 17);
-    if (postSubmitTimerRef.current) {
-      clearTimeout(postSubmitTimerRef.current);
-    }
-    postSubmitTimerRef.current = setTimeout(() => {
-      setPostSubmitModalVisible(true);
-    }, Platform.OS === 'web' ? 40 : 180);
-  }, []);
+  const handleReportPublished = useCallback(
+    (newReport) => {
+      setNewReportModalVisible(false);
+      setCameraModalVisible(false);
+      setDraftMedia(null);
+      setPotholes((prev) => [newReport, ...prev]);
+      setSelectedPothole(null);
+      setPendingVerificationDraft(null);
+      setDetailModalVisible(false);
+      leafletMapRef.current?.centerOn(newReport.latitude, newReport.longitude, 17);
+      refreshNotifications();
+      refreshUserWeeklyRank();
+      if (postSubmitTimerRef.current) {
+        clearTimeout(postSubmitTimerRef.current);
+      }
+      postSubmitTimerRef.current = setTimeout(() => {
+        setPostSubmitModalVisible(true);
+      }, Platform.OS === 'web' ? 40 : 180);
+    },
+    [refreshNotifications, refreshUserWeeklyRank]
+  );
 
   const handlePostSubmitBackToMap = useCallback(() => {
     if (postSubmitTimerRef.current) {
@@ -624,8 +804,9 @@ export function MapHomeScreen({
         prev.map((item) => (item.id === updatedPothole.id ? updatedPothole : item))
       );
       refreshNotifications();
+      refreshUserWeeklyRank();
     },
-    [refreshNotifications]
+    [refreshNotifications, refreshUserWeeklyRank]
   );
 
   const handleViewCountUpdated = useCallback((potholeId, nextViewCount) => {
@@ -638,22 +819,27 @@ export function MapHomeScreen({
     );
   }, []);
 
-  const handleCommentCountUpdated = useCallback((potholeId, nextCommentsCount) => {
-    if (!potholeId || !Number.isFinite(nextCommentsCount)) return;
-    const normalized = Math.max(0, Number(nextCommentsCount));
-    setPotholes((prev) =>
-      prev.map((item) =>
-        item.id === potholeId
-          ? { ...item, commentsCount: normalized, hasComments: normalized > 0 }
-          : item
-      )
-    );
-    setSelectedPothole((prev) =>
-      prev && prev.id === potholeId
-        ? { ...prev, commentsCount: normalized, hasComments: normalized > 0 }
-        : prev
-    );
-  }, []);
+  const handleCommentCountUpdated = useCallback(
+    (potholeId, nextCommentsCount) => {
+      if (!potholeId || !Number.isFinite(nextCommentsCount)) return;
+      const normalized = Math.max(0, Number(nextCommentsCount));
+      setPotholes((prev) =>
+        prev.map((item) =>
+          item.id === potholeId
+            ? { ...item, commentsCount: normalized, hasComments: normalized > 0 }
+            : item
+        )
+      );
+      setSelectedPothole((prev) =>
+        prev && prev.id === potholeId
+          ? { ...prev, commentsCount: normalized, hasComments: normalized > 0 }
+          : prev
+      );
+      refreshNotifications();
+      refreshUserWeeklyRank();
+    },
+    [refreshNotifications, refreshUserWeeklyRank]
+  );
 
   const handleAdminPotholeDeleted = useCallback((deletedId) => {
     setDetailModalVisible(false);
@@ -699,6 +885,115 @@ export function MapHomeScreen({
 
   const anonConfirmCopy = getAnonymousModeConfirmationCopy(Boolean(pendingAnonymousTarget));
 
+  const renderUserRankMicroBadge = () => {
+    if (
+      session?.isDemo ||
+      isAnonymousActive ||
+      !userWeeklyRank ||
+      !(userWeeklyRank.totalPoints > 0)
+    ) {
+      return null;
+    }
+
+    const rankNum = Number(userWeeklyRank.rank);
+    if (!Number.isFinite(rankNum) || rankNum < 1) {
+      return null;
+    }
+
+    if (rankNum === 1) {
+      return (
+        <View
+          style={[
+            styles.rankMicroPill,
+            {
+              backgroundColor: isDark ? 'rgba(217, 119, 6, 0.24)' : '#FEF3C7',
+              borderColor: isDark ? 'rgba(251, 191, 36, 0.48)' : '#F59E0B',
+            },
+          ]}
+        >
+          <MaterialCommunityIcons name="crown" size={14} color="#D97706" />
+          <Text
+            style={[
+              styles.rankMicroText,
+              { color: isDark ? '#FBBF24' : '#B45309', fontVariant: typography.fontVariant },
+            ]}
+          >
+            #1
+          </Text>
+        </View>
+      );
+    }
+
+    if (rankNum === 2) {
+      return (
+        <View
+          style={[
+            styles.rankMicroPill,
+            {
+              backgroundColor: isDark ? 'rgba(100, 116, 139, 0.26)' : '#F1F5F9',
+              borderColor: isDark ? 'rgba(148, 163, 184, 0.48)' : '#CBD5E1',
+            },
+          ]}
+        >
+          <MaterialCommunityIcons name="medal" size={14} color="#64748B" />
+          <Text
+            style={[
+              styles.rankMicroText,
+              { color: isDark ? '#E2E8F0' : '#475569', fontVariant: typography.fontVariant },
+            ]}
+          >
+            #2
+          </Text>
+        </View>
+      );
+    }
+
+    if (rankNum === 3) {
+      return (
+        <View
+          style={[
+            styles.rankMicroPill,
+            {
+              backgroundColor: isDark ? 'rgba(194, 65, 12, 0.24)' : '#FFEDD5',
+              borderColor: isDark ? 'rgba(251, 146, 60, 0.48)' : '#FDBA74',
+            },
+          ]}
+        >
+          <MaterialCommunityIcons name="medal" size={14} color="#C2410C" />
+          <Text
+            style={[
+              styles.rankMicroText,
+              { color: isDark ? '#FB923C' : '#9A3412', fontVariant: typography.fontVariant },
+            ]}
+          >
+            #3
+          </Text>
+        </View>
+      );
+    }
+
+    return (
+      <View
+        style={[
+          styles.rankMicroPill,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        <Text
+          style={[
+            styles.rankMicroText,
+            { color: colors.textSecondary, fontVariant: typography.fontVariant },
+          ]}
+        >
+          #{rankNum}
+        </Text>
+      </View>
+    );
+  };
+
   const renderTopBarCard = () => (
     <View
       style={[
@@ -714,14 +1009,7 @@ export function MapHomeScreen({
       ]}
     >
       <Pressable
-        onPress={
-          session?.isDemo
-            ? undefined
-            : () => {
-                setRadiusMenuOpen(false);
-                handleRequestToggleAnonymous();
-              }
-        }
+        onPress={session?.isDemo ? undefined : handleRequestToggleAnonymous}
         disabled={Boolean(session?.isDemo)}
         accessibilityRole={session?.isDemo ? undefined : 'button'}
         accessibilityLabel={
@@ -775,147 +1063,38 @@ export function MapHomeScreen({
         >
           {session?.isDemo ? 'Demonstração' : activeAuthorLabel}
         </Text>
+        {renderUserRankMicroBadge()}
       </Pressable>
 
       <View style={styles.topActions}>
-        {gpsStatus === 'granted' ? (
-          <View style={styles.radiusControlWrap}>
-            <Pressable
-              onPress={() => setRadiusMenuOpen((open) => !open)}
-              accessibilityRole="button"
-              accessibilityLabel="Selecionar raio de busca no mapa"
-              style={({ pressed, hovered }) => [
-                styles.radiusTriggerPill,
-                Platform.OS === 'web' ? styles.webPointer : null,
-                {
-                  backgroundColor: radiusMenuOpen ? colors.accentSoft : colors.surfaceMuted,
-                  borderColor: radiusMenuOpen ? colors.primary : colors.border,
-                  borderWidth: 1,
-                  borderRadius: radiusButton,
-                  opacity: pressed ? 0.86 : hovered ? 0.94 : 1,
-                },
-              ]}
-            >
-              <FontAwesome6 name="bullseye" size={14} color={colors.primary} />
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.radiusTriggerText,
-                  { color: colors.text, fontVariant: typography.fontVariant },
-                ]}
-              >
-                {radiusKm === null ? 'Tudo' : `${radiusKm} km`}
+        <Pressable
+          onPress={handleOpenWeeklyRanking}
+          accessibilityLabel="Abrir Ranking Semanal"
+          style={({ pressed, hovered }) => [
+            styles.iconActionBtn,
+            Platform.OS === 'web' ? styles.webPointer : null,
+            {
+              backgroundColor: isDark ? 'rgba(217, 119, 6, 0.2)' : '#FEF3C7',
+              borderWidth: 1,
+              borderColor: isDark ? 'rgba(253, 230, 138, 0.35)' : '#FDE68A',
+              borderRadius: radiusButton,
+              opacity: pressed ? 0.8 : hovered ? 0.9 : 1,
+            },
+          ]}
+        >
+          <FontAwesome6 name="trophy" size={19} color="#D97706" />
+          {!session?.isDemo && unreadRankingNotificationsCount > 0 ? (
+            <View style={[styles.notifBadge, { backgroundColor: colors.danger }]}>
+              <Text style={styles.notifBadgeText}>
+                {unreadRankingNotificationsCount > 9 ? '9+' : unreadRankingNotificationsCount}
               </Text>
-              <FontAwesome6
-                name={radiusMenuOpen ? 'chevron-up' : 'chevron-down'}
-                size={12}
-                color={colors.textSecondary}
-              />
-            </Pressable>
-
-            {radiusMenuOpen ? (
-              <View
-                style={[
-                  styles.radiusDropdownMenu,
-                  cardShadow,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: colors.border,
-                    borderWidth,
-                    borderRadius: radiusCard,
-                  },
-                ]}
-              >
-                {RADIUS_OPTIONS.map((optionKm, idx) => {
-                  const isSelected = radiusKm === optionKm;
-                  const optionLabel = optionKm === null ? 'Tudo' : `${optionKm} km`;
-                  return (
-                    <Pressable
-                      key={optionKm === null ? 'all' : String(optionKm)}
-                      onPress={() => handleSelectRadius(optionKm)}
-                      style={({ pressed, hovered }) => [
-                        styles.radiusOptionRow,
-                        Platform.OS === 'web' ? styles.webPointer : null,
-                        idx > 0
-                          ? { borderTopWidth: 1, borderTopColor: colors.dividerColor }
-                          : null,
-                        isSelected
-                          ? { backgroundColor: colors.accentSoft }
-                          : hovered
-                            ? { backgroundColor: colors.surfaceMuted }
-                            : null,
-                        pressed ? { opacity: 0.82 } : null,
-                      ]}
-                    >
-                      <View style={styles.radiusOptionLeft}>
-                        <Text
-                          style={[
-                            styles.radiusOptionText,
-                            {
-                              color: isSelected ? colors.primary : colors.text,
-                              fontWeight: isSelected ? '700' : '600',
-                              fontVariant: typography.fontVariant,
-                            },
-                          ]}
-                        >
-                          {optionLabel}
-                        </Text>
-                        {optionKm === DEFAULT_RADIUS_KM ? (
-                          <View
-                            style={[
-                              styles.radiusDefaultTag,
-                              { backgroundColor: colors.surfaceMuted },
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.radiusDefaultTagText,
-                                { color: colors.textSecondary },
-                              ]}
-                            >
-                              Padrão
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
-                      {isSelected ? (
-                        <FontAwesome6 name="check" size={12} color={colors.primary} />
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-
-        {gpsStatus === 'granted' ? (
-          <Pressable
-            onPress={handleManualRefresh}
-            disabled={isRefreshing}
-            accessibilityLabel="Atualizar mapa"
-            style={({ pressed, hovered }) => [
-              styles.iconActionBtn,
-              Platform.OS === 'web' ? styles.webPointer : null,
-              {
-                backgroundColor: colors.surfaceMuted,
-                borderRadius: radiusButton,
-                opacity: pressed ? 0.8 : hovered ? 0.88 : 1,
-              },
-            ]}
-          >
-            {isRefreshing ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <FontAwesome6 name="rotate" size={20} color={colors.primary} />
-            )}
-          </Pressable>
-        ) : null}
+            </View>
+          ) : null}
+        </Pressable>
 
         {session && !session.isDemo ? (
           <Pressable
             onPress={() => {
-              setRadiusMenuOpen(false);
               refreshNotifications();
               setNotificationsVisible(true);
             }}
@@ -925,7 +1104,7 @@ export function MapHomeScreen({
               Platform.OS === 'web' ? styles.webPointer : null,
               {
                 backgroundColor:
-                  unreadNotifications.length > 0 ? colors.accentSoft : colors.surfaceMuted,
+                  unreadReportNotificationsCount > 0 ? colors.accentSoft : colors.surfaceMuted,
                 borderRadius: radiusButton,
                 opacity: pressed ? 0.8 : hovered ? 0.88 : 1,
               },
@@ -934,12 +1113,12 @@ export function MapHomeScreen({
             <FontAwesome6
               name="bell"
               size={20}
-              color={unreadNotifications.length > 0 ? colors.primary : colors.text}
+              color={unreadReportNotificationsCount > 0 ? colors.primary : colors.text}
             />
-            {unreadNotifications.length > 0 ? (
+            {unreadReportNotificationsCount > 0 ? (
               <View style={[styles.notifBadge, { backgroundColor: colors.danger }]}>
                 <Text style={styles.notifBadgeText}>
-                  {unreadNotifications.length > 9 ? '9+' : unreadNotifications.length}
+                  {unreadReportNotificationsCount > 9 ? '9+' : unreadReportNotificationsCount}
                 </Text>
               </View>
             ) : null}
@@ -947,10 +1126,7 @@ export function MapHomeScreen({
         ) : null}
 
         <Pressable
-          onPress={() => {
-            setRadiusMenuOpen(false);
-            setSettingsVisible(true);
-          }}
+          onPress={() => setSettingsVisible(true)}
           accessibilityLabel="Abrir Configurações"
           style={({ pressed, hovered }) => [
             styles.iconActionBtn,
@@ -1000,10 +1176,7 @@ export function MapHomeScreen({
           return (
             <Pressable
               key={opt.id}
-              onPress={() => {
-                setRadiusMenuOpen(false);
-                setStatusFilter(opt.id);
-              }}
+              onPress={() => setStatusFilter(opt.id)}
               style={({ pressed, hovered }) => [
                 styles.filterPill,
                 Platform.OS === 'web' ? styles.webPointer : null,
@@ -1050,7 +1223,7 @@ export function MapHomeScreen({
         isDesktopWeb ? styles.desktopHudWrapper : styles.topBarWrapper,
         {
           top: isDesktopWeb ? 16 : topSafeOffset,
-          zIndex: radiusMenuOpen ? 30 : 20,
+          zIndex: 20,
         },
       ]}
     >
@@ -1086,7 +1259,7 @@ export function MapHomeScreen({
         styles.desktopHudWrapper,
         {
           top: 16,
-          zIndex: radiusMenuOpen ? 30 : 20,
+          zIndex: 20,
         },
       ]}
     >
@@ -1124,13 +1297,29 @@ export function MapHomeScreen({
           </Text>
         </View>
         <SettingsModal
-        visible={settingsVisible}
-        session={session}
-        onSetAnonymousMode={onSetAnonymousMode}
-        onModerationChange={handleManualRefresh}
-        onRequestLogout={handleRequestLogoutFromSettings}
-        onClose={() => setSettingsVisible(false)}
-      />
+          visible={settingsVisible}
+          session={session}
+          radiusKm={radiusKm}
+          onSelectRadius={handleSelectRadius}
+          onNicknameUpdated={onNicknameUpdated}
+          onOpenOnboarding={handleOpenOnboardingFromSettings}
+          onOpenWhatsNew={handleOpenWhatsNewFromSettings}
+          onSetAnonymousMode={onSetAnonymousMode}
+          onModerationChange={handleManualRefresh}
+          onRequestLogout={handleRequestLogoutFromSettings}
+          onClose={() => setSettingsVisible(false)}
+        />
+        <WeeklyRankingModal
+          visible={rankingVisible}
+          session={session}
+          isAnonymousMode={isAnonymousActive}
+          radiusKm={radiusKm}
+          userLocation={userCoords || DEFAULT_REGION}
+          rankingAlerts={activeRankingAlerts}
+          onMarkAlertsRead={handleMarkRankingAlertsRead}
+          onRankingLoaded={handleRankingEntriesLoaded}
+          onClose={() => setRankingVisible(false)}
+        />
         <ConfirmModal
           visible={pendingAnonymousTarget !== null}
           title={anonConfirmCopy.title}
@@ -1207,13 +1396,29 @@ export function MapHomeScreen({
         </View>
 
         <SettingsModal
-        visible={settingsVisible}
-        session={session}
-        onSetAnonymousMode={onSetAnonymousMode}
-        onModerationChange={handleManualRefresh}
-        onRequestLogout={handleRequestLogoutFromSettings}
-        onClose={() => setSettingsVisible(false)}
-      />
+          visible={settingsVisible}
+          session={session}
+          radiusKm={radiusKm}
+          onSelectRadius={handleSelectRadius}
+          onNicknameUpdated={onNicknameUpdated}
+          onOpenOnboarding={handleOpenOnboardingFromSettings}
+          onOpenWhatsNew={handleOpenWhatsNewFromSettings}
+          onSetAnonymousMode={onSetAnonymousMode}
+          onModerationChange={handleManualRefresh}
+          onRequestLogout={handleRequestLogoutFromSettings}
+          onClose={() => setSettingsVisible(false)}
+        />
+        <WeeklyRankingModal
+          visible={rankingVisible}
+          session={session}
+          isAnonymousMode={isAnonymousActive}
+          radiusKm={radiusKm}
+          userLocation={userCoords || DEFAULT_REGION}
+          rankingAlerts={activeRankingAlerts}
+          onMarkAlertsRead={handleMarkRankingAlertsRead}
+          onRankingLoaded={handleRankingEntriesLoaded}
+          onClose={() => setRankingVisible(false)}
+        />
         <ConfirmModal
           visible={pendingAnonymousTarget !== null}
           title={anonConfirmCopy.title}
@@ -1265,14 +1470,6 @@ export function MapHomeScreen({
         onRegionChange={handleRegionChange}
       />
 
-      {radiusMenuOpen ? (
-        <Pressable
-          onPress={() => setRadiusMenuOpen(false)}
-          accessibilityLabel="Fechar seletor de raio"
-          style={styles.radiusDismissBackdrop}
-        />
-      ) : null}
-
       {isDesktopWeb ? renderDesktopLeftHud() : (
         <>
           {renderFloatingTopBar()}
@@ -1280,16 +1477,11 @@ export function MapHomeScreen({
         </>
       )}
 
-      {/* Botão flutuante manual "Minha Localização" */}
-      <Pressable
-        onPress={handleCenterMyLocation}
-        disabled={isCenteringGps}
-        accessibilityLabel="Minha Localização"
-        android_ripple={{ color: colors.accentSoft }}
-        style={({ pressed, hovered }) => [
-          styles.myLocationFab,
-          Platform.OS === 'web' ? styles.webPointer : null,
-          cardShadow,
+      {/* Controles flutuantes inferiores direitos: Recarregar Mapa + Minha Localização */}
+      <View
+        pointerEvents="box-none"
+        style={[
+          styles.bottomRightControlsStack,
           {
             bottom: isDesktopWeb
               ? session?.isDemo
@@ -1297,20 +1489,58 @@ export function MapHomeScreen({
                 : 94
               : Math.max(20, insets.bottom + 16) + (session?.isDemo ? 78 : 68),
             right: isDesktopWeb ? 24 : 16,
-            backgroundColor: colors.card,
-            borderColor: colors.border,
-            borderWidth,
-            borderRadius: radiusButton,
-            opacity: pressed ? 0.85 : hovered ? 0.94 : 1,
           },
         ]}
       >
-        {isCenteringGps ? (
-          <ActivityIndicator size="small" color={colors.primary} />
-        ) : (
-          <FontAwesome6 name="location-crosshairs" size={24} color={colors.primary} />
-        )}
-      </Pressable>
+        <Pressable
+          onPress={handleManualRefresh}
+          disabled={isRefreshing}
+          accessibilityLabel="Atualizar mapa"
+          android_ripple={{ color: colors.accentSoft }}
+          style={({ pressed, hovered }) => [
+            styles.reloadMapFab,
+            Platform.OS === 'web' ? styles.webPointer : null,
+            cardShadow,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderWidth,
+              opacity: pressed ? 0.85 : hovered ? 0.94 : 1,
+            },
+          ]}
+        >
+          {isRefreshing ? (
+            <ActivityIndicator size="small" color="#2563EB" />
+          ) : (
+            <FontAwesome6 name="rotate" size={20} color="#2563EB" />
+          )}
+        </Pressable>
+
+        <Pressable
+          onPress={handleCenterMyLocation}
+          disabled={isCenteringGps}
+          accessibilityLabel="Minha Localização"
+          android_ripple={{ color: colors.accentSoft }}
+          style={({ pressed, hovered }) => [
+            styles.myLocationFab,
+            Platform.OS === 'web' ? styles.webPointer : null,
+            cardShadow,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderWidth,
+              borderRadius: radiusButton,
+              opacity: pressed ? 0.85 : hovered ? 0.94 : 1,
+            },
+          ]}
+        >
+          {isCenteringGps ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <FontAwesome6 name="location-crosshairs" size={24} color={colors.primary} />
+          )}
+        </Pressable>
+      </View>
 
       {/* Rodapé principal: Modo Demo somente leitura ou FAB Reportar Buraco */}
       {session?.isDemo ? (
@@ -1382,10 +1612,39 @@ export function MapHomeScreen({
       <SettingsModal
         visible={settingsVisible}
         session={session}
+        radiusKm={radiusKm}
+        onSelectRadius={handleSelectRadius}
+        onNicknameUpdated={onNicknameUpdated}
+        onOpenOnboarding={handleOpenOnboardingFromSettings}
+        onOpenWhatsNew={handleOpenWhatsNewFromSettings}
         onSetAnonymousMode={onSetAnonymousMode}
         onModerationChange={handleManualRefresh}
         onRequestLogout={handleRequestLogoutFromSettings}
         onClose={() => setSettingsVisible(false)}
+      />
+
+      <OnboardingScreen
+        visible={onboardingReplayVisible}
+        isReplay
+        onComplete={() => setOnboardingReplayVisible(false)}
+      />
+
+      <WeeklyRankingModal
+        visible={rankingVisible}
+        session={session}
+        isAnonymousMode={isAnonymousActive}
+        radiusKm={radiusKm}
+        userLocation={userCoords || DEFAULT_REGION}
+        rankingAlerts={activeRankingAlerts}
+        onMarkAlertsRead={handleMarkRankingAlertsRead}
+        onRankingLoaded={handleRankingEntriesLoaded}
+        onClose={() => setRankingVisible(false)}
+      />
+
+      <WhatsNewModal
+        visible={whatsNewVisible}
+        onViewRanking={handleViewRankingFromWhatsNew}
+        onDismiss={handleDismissWhatsNew}
       />
 
       <ConfirmModal
@@ -1507,125 +1766,15 @@ export function MapHomeScreen({
         </View>
       </Modal>
 
-      <Modal
+      <NotificationsModal
         visible={notificationsVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setNotificationsVisible(false)}
-      >
-        <View style={[styles.webNoticeOverlay, { backgroundColor: colors.overlay }]}>
-          <View
-            style={[
-              SharedStyles.contentContainer,
-              styles.notifSheetCard,
-              cardShadow,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                borderWidth,
-                borderRadius: radiusCard,
-                maxHeight: Platform.OS === 'web' ? '88dvh' : '82%',
-              },
-            ]}
-          >
-            <View style={styles.notifHeader}>
-              <View style={styles.notifHeaderLeft}>
-                <FontAwesome6 name="bell" size={16} color={colors.primary} />
-                <Text style={[styles.notifTitle, { color: colors.text }]}>
-                  Notificações ({unreadNotifications.length})
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => setNotificationsVisible(false)}
-                hitSlop={10}
-                accessibilityLabel="Fechar notificações"
-                style={[styles.notifCloseBtn, { backgroundColor: colors.surfaceMuted }]}
-              >
-                <FontAwesome6 name="xmark" size={15} color={colors.text} />
-              </Pressable>
-            </View>
-
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.notifListContent}
-            >
-              {unreadNotifications.length === 0 ? (
-                <View
-                  style={[
-                    styles.notifEmptyBox,
-                    {
-                      backgroundColor: colors.surfaceMuted,
-                      borderColor: colors.border,
-                      borderWidth: 1,
-                      borderRadius: radiusCard,
-                    },
-                  ]}
-                >
-                  <FontAwesome6 name="circle-check" size={20} color={colors.success} />
-                  <Text style={[styles.notifEmptyText, { color: colors.textSecondary }]}>
-                    Nenhuma notificação pendente.
-                  </Text>
-                </View>
-              ) : (
-                unreadNotifications.map((item) => {
-                  const isCommentNotif = item.type === 'pothole_comment';
-                  return (
-                    <Pressable
-                      key={item.id}
-                      onPress={() => handleOpenNotification(item)}
-                      disabled={openingNotificationId === item.id}
-                      style={({ pressed }) => [
-                        styles.notifItemCard,
-                        {
-                          backgroundColor: colors.surfaceMuted,
-                          borderColor: colors.primary,
-                          borderWidth: 1,
-                          borderRadius: radiusCard,
-                          opacity: pressed ? 0.85 : 1,
-                        },
-                      ]}
-                    >
-                      <View style={styles.notifItemTop}>
-                        <View style={[styles.notifTypePill, { backgroundColor: colors.accentSoft }]}>
-                          <FontAwesome6
-                            name={isCommentNotif ? 'comment-dots' : 'circle-check'}
-                            size={11}
-                            color={colors.primary}
-                          />
-                          <Text style={[styles.notifTypeText, { color: colors.primary }]}>
-                            {isCommentNotif ? 'Novo comentário' : 'Revisão solicitada'}
-                          </Text>
-                        </View>
-                        <Text
-                          style={[
-                            styles.notifDate,
-                            { color: colors.textMuted, fontVariant: typography.fontVariant },
-                          ]}
-                        >
-                          {item.createdAtFormatted}
-                        </Text>
-                      </View>
-                      <Text style={[styles.notifItemTitle, { color: colors.text }]}>
-                        {item.title}
-                      </Text>
-                      <Text style={[styles.notifItemBody, { color: colors.textSecondary }]}>
-                        {item.body}
-                      </Text>
-                      <Text style={[styles.notifItemAction, { color: colors.primary }]}>
-                        {openingNotificationId === item.id
-                          ? 'Abrindo relato...'
-                          : isCommentNotif
-                            ? 'Toque para abrir e ver o comentário'
-                            : 'Toque para abrir e avaliar'}
-                      </Text>
-                    </Pressable>
-                  );
-                })
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+        notifications={reportNotifications}
+        openingNotificationId={openingNotificationId}
+        markingAllRead={markingAllNotificationsRead}
+        onSelectNotification={handleOpenNotification}
+        onMarkAllRead={handleMarkAllReportNotificationsRead}
+        onClose={() => setNotificationsVisible(false)}
+      />
 
       <Modal
         visible={webOnlyModalVisible}
@@ -1765,6 +1914,21 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     flexShrink: 1,
   },
+  rankMicroPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexShrink: 0,
+  },
+  rankMicroText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    lineHeight: 14,
+  },
   demoBadge: {
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -1802,84 +1966,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
-  notifSheetCard: {
-    padding: 18,
-    gap: 12,
-    width: '100%',
-  },
-  notifHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  notifHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  notifTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  notifCloseBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  notifListContent: {
-    gap: 10,
-    paddingBottom: 6,
-  },
-  notifEmptyBox: {
-    padding: 20,
-    alignItems: 'center',
-    gap: 8,
-  },
-  notifEmptyText: {
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  notifItemCard: {
-    padding: 13,
-    gap: 6,
-  },
-  notifItemTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  notifTypePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    gap: 5,
-  },
-  notifTypeText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  notifDate: {
-    fontSize: 11,
-  },
-  notifItemTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  notifItemBody: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  notifItemAction: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginTop: 2,
-  },
   filterBarWrapper: {
     position: 'absolute',
     left: 16,
@@ -1896,61 +1982,6 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: 6,
   },
-  radiusDismissBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 24,
-  },
-  radiusControlWrap: {
-    position: 'relative',
-    flexShrink: 0,
-    zIndex: 35,
-  },
-  radiusTriggerPill: {
-    height: 42,
-    minHeight: 42,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    gap: 6,
-  },
-  radiusTriggerText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  radiusDropdownMenu: {
-    position: 'absolute',
-    top: 48,
-    right: 0,
-    minWidth: 180,
-    overflow: 'hidden',
-    zIndex: 45,
-    elevation: 10,
-  },
-  radiusOptionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    gap: 10,
-  },
-  radiusOptionLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  radiusOptionText: {
-    fontSize: 13,
-  },
-  radiusDefaultTag: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  radiusDefaultTagText: {
-    fontSize: 10,
-    fontWeight: '600',
-  },
   filterPill: {
     flexGrow: 1,
     flexShrink: 1,
@@ -1966,13 +1997,24 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     flexShrink: 1,
   },
-  myLocationFab: {
+  bottomRightControlsStack: {
     position: 'absolute',
+    alignItems: 'center',
+    gap: 10,
+    zIndex: 15,
+  },
+  reloadMapFab: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  myLocationFab: {
     width: 52,
     height: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 15,
   },
   fab: {
     position: 'absolute',

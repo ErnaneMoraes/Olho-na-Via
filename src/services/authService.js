@@ -298,6 +298,36 @@ export const LocalAsyncStorageAuthAdapter = {
     await recordDiagnosticEvent('AUTH', 'Senha local alterada pelo usuário');
     return { success: true, message: 'Senha alterada com sucesso!' };
   },
+
+  async updateOwnPassword(newPassword) {
+    const rawNext = String(newPassword || '');
+    const rawSession = await AsyncStorage.getItem(AUTH_SESSION_KEY);
+    const parsedSession = rawSession ? JSON.parse(rawSession) : null;
+    if (!parsedSession?.userId || parsedSession?.isDemo) {
+      throw createAuthError('Modo Demonstração não permite alteração de senha.');
+    }
+    if (rawNext.length < 6) {
+      throw createAuthError('A nova senha deve ter pelo menos 6 caracteres.');
+    }
+
+    const users = await this.getStoredUsers();
+    const userIndex = users.findIndex((u) => u.id === parsedSession.userId);
+    if (userIndex < 0) {
+      throw createAuthError('Conta local não encontrada.');
+    }
+
+    const nextSalt = await generateRandomSaltHex();
+    const nextHash = await hashPasswordWithSalt(rawNext, nextSalt);
+    users[userIndex] = {
+      ...users[userIndex],
+      salt: nextSalt,
+      passwordHash: nextHash,
+      updatedAt: new Date().toISOString(),
+    };
+    await this.saveStoredUsers(users);
+    await recordDiagnosticEvent('AUTH', 'Senha local atualizada pelo usuário');
+    return { success: true, message: 'Senha atualizada com sucesso!' };
+  },
 };
 
 /**
@@ -616,6 +646,36 @@ export const SupabaseAuthAdapter = {
     await recordDiagnosticEvent('AUTH', 'Senha da conta alterada pelo usuário');
     return { success: true, message: 'Senha alterada com sucesso!' };
   },
+
+  async updateOwnPassword(newPassword) {
+    const rawNext = String(newPassword || '');
+    const rawSession = await AsyncStorage.getItem(AUTH_SESSION_KEY);
+    const parsedSession = rawSession ? JSON.parse(rawSession) : null;
+    if (!parsedSession?.userId || parsedSession?.isDemo) {
+      throw createAuthError('Modo Demonstração não permite alteração de senha.');
+    }
+    if (!isSupabaseConfigured() || !supabase) {
+      return LocalAsyncStorageAuthAdapter.updateOwnPassword(rawNext);
+    }
+    if (rawNext.length < 6) {
+      throw createAuthError('A nova senha deve ter pelo menos 6 caracteres.');
+    }
+
+    const { data: userData, error: userErr } = await supabase.auth.getUser();
+    if (userErr || !userData?.user?.id) {
+      throw createAuthError('Sessão expirada. Faça login novamente para atualizar sua senha.');
+    }
+
+    const { error: updateErr } = await supabase.auth.updateUser({
+      password: rawNext,
+    });
+    if (updateErr) {
+      throw createAuthError(translateSupabaseAuthError(updateErr));
+    }
+
+    await recordDiagnosticEvent('AUTH', 'Senha da conta atualizada pelo usuário');
+    return { success: true, message: 'Senha atualizada com sucesso!' };
+  },
 };
 
 /**
@@ -631,6 +691,7 @@ export function createAuthService(adapter) {
     logout: () => adapter.logout(),
     changeOwnPassword: (currentPassword, newPassword) =>
       adapter.changeOwnPassword(currentPassword, newPassword),
+    updateOwnPassword: (newPassword) => adapter.updateOwnPassword(newPassword),
     getRememberMePreferences,
     saveRememberMePreferences,
   };

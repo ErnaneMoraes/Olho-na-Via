@@ -1,15 +1,16 @@
 import { FontAwesome6 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FlatList,
+  Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PrimaryButton } from '../../components/common/Buttons';
 import { APP_NAME } from '../constants/appVersion';
 import { useAppSettings } from '../context/AppSettingsContext';
@@ -46,15 +47,27 @@ const ONBOARDING_SLIDES = [
   },
 ];
 
-export function OnboardingScreen({ onComplete, isReplay = false }) {
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const { colors, radiusCard, borderWidth, cardShadow, typography } = useAppSettings();
+export function OnboardingScreen({ visible = true, onComplete, isReplay = false }) {
+  const isWeb = Platform.OS === 'web';
+  const { width: windowWidth } = useWindowDimensions();
+  const { colors, borderWidth, cardShadow, typography } = useAppSettings();
 
   const listRef = useRef(null);
+  const [carouselWidth, setCarouselWidth] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
 
+  const pageWidth =
+    carouselWidth > 0 ? carouselWidth : Math.min(420, Math.round(windowWidth * 0.92));
   const isLastSlide = activeIndex === ONBOARDING_SLIDES.length - 1;
+
+  useEffect(() => {
+    if (visible) {
+      setActiveIndex(0);
+      setTimeout(() => {
+        listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      }, 0);
+    }
+  }, [visible]);
 
   const finishOnboarding = async () => {
     if (!isReplay) {
@@ -67,109 +80,66 @@ export function OnboardingScreen({ onComplete, isReplay = false }) {
     onComplete?.();
   };
 
+  const goToSlide = (targetIndex) => {
+    const clamped = Math.max(0, Math.min(ONBOARDING_SLIDES.length - 1, targetIndex));
+    setActiveIndex(clamped);
+    listRef.current?.scrollToOffset({
+      offset: clamped * pageWidth,
+      animated: true,
+    });
+  };
+
   const handleNext = () => {
     if (isLastSlide) {
       finishOnboarding();
       return;
     }
-    const nextIdx = activeIndex + 1;
-    setActiveIndex(nextIdx);
-    listRef.current?.scrollToIndex({ index: nextIdx, animated: true });
+    goToSlide(activeIndex + 1);
   };
 
-  const handleMomentumEnd = (event) => {
-    const offsetX = event.nativeEvent.contentOffset.x;
-    const index = Math.round(offsetX / Math.max(1, width));
-    if (index >= 0 && index < ONBOARDING_SLIDES.length) {
-      setActiveIndex(index);
-    }
+  const syncIndexFromScroll = (event) => {
+    const offsetX = event?.nativeEvent?.contentOffset?.x ?? 0;
+    const rawIndex = Math.round(offsetX / Math.max(1, pageWidth));
+    const clamped = Math.max(0, Math.min(ONBOARDING_SLIDES.length - 1, rawIndex));
+    setActiveIndex((prev) => (prev === clamped ? prev : clamped));
   };
 
   return (
-    <View
-      style={[
-        styles.root,
-        {
-          backgroundColor: colors.background,
-          paddingTop: Math.max(20, insets.top + 12),
-          paddingBottom: Math.max(24, insets.bottom + 16),
-        },
-      ]}
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={finishOnboarding}
     >
-      {/* Topo com nome do app e botão Pular */}
-      <View style={styles.topRow}>
-        <View style={styles.brandRow}>
-          <View style={[styles.brandDot, { backgroundColor: colors.primary }]}>
-            <FontAwesome6 name="road" size={13} color={colors.primaryText} />
-          </View>
-          <Text
-            style={[
-              styles.brandName,
-              {
-                color: colors.text,
-                fontWeight: typography.headingWeight,
-                letterSpacing: typography.letterSpacing,
-              },
-            ]}
-          >
-            {APP_NAME}
-          </Text>
-        </View>
+      <View style={styles.backdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={finishOnboarding}
+          accessibilityLabel="Fechar tutorial"
+        />
 
-        {!isLastSlide || isReplay ? (
-          <Pressable
-            onPress={finishOnboarding}
-            hitSlop={10}
-            style={[styles.skipPill, { backgroundColor: colors.surfaceMuted }]}
-          >
-            <Text style={[styles.skipText, { color: colors.textSecondary }]}>
-              {isReplay ? 'Fechar' : 'Pular'}
-            </Text>
-          </Pressable>
-        ) : (
-          <View style={styles.skipPlaceholder} />
-        )}
-      </View>
-
-      {/* Carrossel horizontal de 3 slides */}
-      <FlatList
-        ref={listRef}
-        data={ONBOARDING_SLIDES}
-        keyExtractor={(item) => item.id}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={handleMomentumEnd}
-        getItemLayout={(_, index) => ({
-          length: width,
-          offset: width * index,
-          index,
-        })}
-        renderItem={({ item }) => (
-          <View style={[styles.slidePage, { width }]}>
-            <View
-              style={[
-                styles.slideCard,
-                cardShadow,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                  borderWidth,
-                  borderRadius: radiusCard,
-                },
-              ]}
-            >
-              <View style={[styles.iconCircle, { backgroundColor: colors.accentSoft }]}>
-                <FontAwesome6 name={item.icon} size={36} color={colors.primary} />
+        <View
+          style={[
+            styles.modalCard,
+            cardShadow,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderWidth,
+              maxHeight: isWeb ? '86dvh' : '85%',
+            },
+          ]}
+        >
+          {/* Topo compacto com marca e botão Fechar/Pular */}
+          <View style={[styles.topRow, { borderBottomColor: colors.dividerColor }]}>
+            <View style={styles.brandRow}>
+              <View style={[styles.brandDot, { backgroundColor: colors.primary }]}>
+                <FontAwesome6 name="road" size={13} color={colors.primaryText} />
               </View>
-
-              <View style={[styles.stepPill, { backgroundColor: colors.accentSoft }]}>
-                <Text style={[styles.stepPillText, { color: colors.primary }]}>{item.badge}</Text>
-              </View>
-
               <Text
                 style={[
-                  styles.slideTitle,
+                  styles.brandName,
                   {
                     color: colors.text,
                     fontWeight: typography.headingWeight,
@@ -177,75 +147,164 @@ export function OnboardingScreen({ onComplete, isReplay = false }) {
                   },
                 ]}
               >
-                {item.title}
+                {APP_NAME}
               </Text>
+            </View>
 
-              <Text style={[styles.slideDescription, { color: colors.textSecondary }]}>
-                {item.description}
+            <Pressable
+              onPress={finishOnboarding}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={isReplay ? 'Fechar tutorial' : 'Pular tutorial'}
+              style={({ pressed, hovered }) => [
+                styles.skipPill,
+                isWeb ? styles.webPointer : null,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  opacity: pressed ? 0.8 : hovered ? 0.9 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.skipText, { color: colors.textSecondary }]}>
+                {isReplay ? 'Fechar' : 'Pular'}
               </Text>
+            </Pressable>
+          </View>
 
-              <View
-                style={[
-                  styles.tipBox,
-                  {
-                    backgroundColor: colors.surfaceMuted,
-                    borderColor: colors.dividerColor,
-                    borderWidth: 1,
-                    borderRadius: 14,
-                  },
-                ]}
-              >
-                <FontAwesome6 name="circle-info" size={14} color={colors.primary} />
-                <Text style={[styles.tipText, { color: colors.textSecondary }]}>{item.tip}</Text>
+          {/* Carrossel horizontal de 3 slides */}
+          <FlatList
+            ref={listRef}
+            data={ONBOARDING_SLIDES}
+            keyExtractor={(item) => item.id}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            style={styles.carouselList}
+            onLayout={(event) => {
+              const nextWidth = Math.round(event.nativeEvent.layout.width);
+              if (nextWidth > 0 && nextWidth !== carouselWidth) {
+                setCarouselWidth(nextWidth);
+              }
+            }}
+            onScroll={syncIndexFromScroll}
+            scrollEventThrottle={16}
+            onScrollEndDrag={syncIndexFromScroll}
+            onMomentumScrollEnd={syncIndexFromScroll}
+            getItemLayout={(_, index) => ({
+              length: pageWidth,
+              offset: pageWidth * index,
+              index,
+            })}
+            renderItem={({ item }) => (
+              <View style={[styles.slidePage, { width: pageWidth }]}>
+                <View style={[styles.iconCircle, { backgroundColor: colors.accentSoft }]}>
+                  <FontAwesome6 name={item.icon} size={32} color={colors.primary} />
+                </View>
+
+                <View style={[styles.stepPill, { backgroundColor: colors.accentSoft }]}>
+                  <Text style={[styles.stepPillText, { color: colors.primary }]}>{item.badge}</Text>
+                </View>
+
+                <Text
+                  style={[
+                    styles.slideTitle,
+                    {
+                      color: colors.text,
+                      fontWeight: typography.headingWeight,
+                      letterSpacing: typography.letterSpacing,
+                    },
+                  ]}
+                >
+                  {item.title}
+                </Text>
+
+                <Text style={[styles.slideDescription, { color: colors.textSecondary }]}>
+                  {item.description}
+                </Text>
+
+                <View
+                  style={[
+                    styles.tipBox,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      borderColor: colors.dividerColor,
+                      borderWidth: 1,
+                      borderRadius: 14,
+                    },
+                  ]}
+                >
+                  <FontAwesome6 name="circle-info" size={14} color={colors.primary} />
+                  <Text style={[styles.tipText, { color: colors.textSecondary }]}>{item.tip}</Text>
+                </View>
               </View>
+            )}
+          />
+
+          {/* Indicadores de página e botão principal */}
+          <View style={[styles.footer, { borderTopColor: colors.dividerColor }]}>
+            <View style={styles.dotsRow}>
+              {ONBOARDING_SLIDES.map((s, idx) => {
+                const active = idx === activeIndex;
+                return (
+                  <Pressable
+                    key={s.id}
+                    onPress={() => goToSlide(idx)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Ir para slide ${idx + 1} de ${ONBOARDING_SLIDES.length}`}
+                    style={[
+                      styles.dot,
+                      isWeb ? styles.webPointer : null,
+                      {
+                        width: active ? 24 : 8,
+                        backgroundColor: active ? colors.primary : colors.border,
+                      },
+                    ]}
+                  />
+                );
+              })}
+            </View>
+
+            <View style={styles.ctaWrap}>
+              <PrimaryButton
+                label={isLastSlide ? 'Começar' : 'Próximo'}
+                icon={isLastSlide ? 'check' : 'arrow-right'}
+                onPress={handleNext}
+              />
             </View>
           </View>
-        )}
-      />
-
-      {/* Indicadores de página e botão principal */}
-      <View style={styles.footer}>
-        <View style={styles.dotsRow}>
-          {ONBOARDING_SLIDES.map((s, idx) => {
-            const active = idx === activeIndex;
-            return (
-              <View
-                key={s.id}
-                style={[
-                  styles.dot,
-                  {
-                    width: active ? 24 : 8,
-                    backgroundColor: active ? colors.primary : colors.border,
-                  },
-                ]}
-              />
-            );
-          })}
-        </View>
-
-        <View style={styles.ctaWrap}>
-          <PrimaryButton
-            label={isLastSlide ? (isReplay ? 'Concluir Guia' : 'Começar') : 'Próximo'}
-            icon={isLastSlide ? 'check' : 'arrow-right'}
-            onPress={handleNext}
-          />
         </View>
       </View>
-    </View>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
+  backdrop: {
     flex: 1,
-    justifyContent: 'space-between',
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 20,
   },
+  modalCard: {
+    width: '92%',
+    maxWidth: 420,
+    borderRadius: 24,
+    overflow: 'hidden',
+  },
+  webPointer: Platform.select({
+    web: { cursor: 'pointer' },
+    default: {},
+  }),
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingBottom: 8,
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
   },
   brandRow: {
     flexDirection: 'row',
@@ -260,45 +319,39 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   brandName: {
-    fontSize: 17,
+    fontSize: 16,
   },
   skipPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
     borderRadius: 999,
   },
   skipText: {
     fontSize: 13,
     fontWeight: '600',
   },
-  skipPlaceholder: {
-    width: 60,
-    height: 30,
+  carouselList: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
   slidePage: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
     paddingHorizontal: 20,
-  },
-  slideCard: {
-    width: '100%',
-    maxWidth: 460,
-    padding: 24,
+    paddingTop: 18,
+    paddingBottom: 14,
     alignItems: 'center',
-    gap: 14,
+    gap: 11,
   },
   iconCircle: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   stepPill: {
     paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 999,
   },
   stepPillText: {
@@ -306,31 +359,34 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   slideTitle: {
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 20,
+    lineHeight: 26,
     textAlign: 'center',
   },
   slideDescription: {
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: 13.5,
+    lineHeight: 20,
     textAlign: 'center',
   },
   tipBox: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'flex-start',
-    padding: 12,
+    padding: 11,
     gap: 9,
-    marginTop: 4,
+    marginTop: 2,
   },
   tipText: {
     flex: 1,
     fontSize: 12,
-    lineHeight: 18,
+    lineHeight: 17,
   },
   footer: {
-    paddingHorizontal: 20,
-    gap: 16,
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    paddingBottom: 16,
+    borderTopWidth: 1,
+    gap: 12,
     alignItems: 'center',
   },
   dotsRow: {
@@ -344,7 +400,6 @@ const styles = StyleSheet.create({
   },
   ctaWrap: {
     width: '100%',
-    maxWidth: 460,
   },
 });
 

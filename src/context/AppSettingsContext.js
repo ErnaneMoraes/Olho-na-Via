@@ -25,11 +25,18 @@ export function getAnonymousModeConfirmationCopy(nextAnonymous) {
   };
 }
 
+function normalizeMapRadiusKm(value) {
+  if (value === null || value === 'all') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 5;
+}
+
 const DEFAULT_SETTINGS = {
   defaultAnonymous: false,
   cameraShutterSound: false,
   darkMode: false,
   adminModeEnabled: true,
+  mapRadiusKm: 5,
 };
 
 const AppSettingsContext = createContext(null);
@@ -39,6 +46,7 @@ export function AppSettingsProvider({ children }) {
   const [cameraShutterSound, setCameraShutterSoundState] = useState(false);
   const [darkMode, setDarkModeState] = useState(false);
   const [adminModeEnabled, setAdminModeEnabledState] = useState(true);
+  const [mapRadiusKm, setMapRadiusKmState] = useState(5);
   const [dataVersion, setDataVersion] = useState(0);
   const [isSettingsReady, setIsSettingsReady] = useState(false);
   const settingsRef = useRef({ ...DEFAULT_SETTINGS });
@@ -57,16 +65,20 @@ export function AppSettingsProvider({ children }) {
           const nextDarkMode = Boolean(parsed.darkMode);
           const nextAdminMode =
             parsed.adminModeEnabled === undefined ? true : Boolean(parsed.adminModeEnabled);
+          const nextMapRadiusKm =
+            parsed.mapRadiusKm === undefined ? 5 : normalizeMapRadiusKm(parsed.mapRadiusKm);
           settingsRef.current = {
             defaultAnonymous: nextDefaultAnonymous,
             cameraShutterSound: nextShutterSound,
             darkMode: nextDarkMode,
             adminModeEnabled: nextAdminMode,
+            mapRadiusKm: nextMapRadiusKm,
           };
           setDefaultAnonymousState(nextDefaultAnonymous);
           setCameraShutterSoundState(nextShutterSound);
           setDarkModeState(nextDarkMode);
           setAdminModeEnabledState(nextAdminMode);
+          setMapRadiusKmState(nextMapRadiusKm);
         }
       } catch {
         // Fallback silencioso para padrões seguros
@@ -87,6 +99,8 @@ export function AppSettingsProvider({ children }) {
       ...settingsRef.current,
       ...patch,
     };
+    merged.mapRadiusKm =
+      merged.mapRadiusKm === undefined ? 5 : normalizeMapRadiusKm(merged.mapRadiusKm);
     settingsRef.current = merged;
     setDefaultAnonymousState(Boolean(merged.defaultAnonymous));
     setCameraShutterSoundState(Boolean(merged.cameraShutterSound));
@@ -94,6 +108,7 @@ export function AppSettingsProvider({ children }) {
     setAdminModeEnabledState(
       merged.adminModeEnabled === undefined ? true : Boolean(merged.adminModeEnabled)
     );
+    setMapRadiusKmState(merged.mapRadiusKm);
     try {
       await AsyncStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(merged));
     } catch {
@@ -123,6 +138,11 @@ export function AppSettingsProvider({ children }) {
 
   const setAdminModeEnabled = useCallback(
     (value) => persistSettings({ adminModeEnabled: Boolean(value) }),
+    [persistSettings]
+  );
+
+  const setMapRadiusKm = useCallback(
+    (value) => persistSettings({ mapRadiusKm: normalizeMapRadiusKm(value) }),
     [persistSettings]
   );
 
@@ -169,6 +189,7 @@ export function AppSettingsProvider({ children }) {
         cameraShutterSound,
         darkMode,
         adminModeEnabled,
+        mapRadiusKm,
       },
       defaultAnonymous,
       setDefaultAnonymous,
@@ -179,6 +200,8 @@ export function AppSettingsProvider({ children }) {
       adminModeEnabled,
       setAdminModeEnabled,
       toggleAdminMode,
+      mapRadiusKm,
+      setMapRadiusKm,
       getAdminFlags,
       dataVersion,
       notifyDataRestored,
@@ -196,6 +219,8 @@ export function AppSettingsProvider({ children }) {
       adminModeEnabled,
       setAdminModeEnabled,
       toggleAdminMode,
+      mapRadiusKm,
+      setMapRadiusKm,
       getAdminFlags,
       dataVersion,
       notifyDataRestored,
