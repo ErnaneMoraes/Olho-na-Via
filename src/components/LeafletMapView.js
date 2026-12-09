@@ -128,6 +128,17 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       object-position: center !important;
       display: block !important;
     }
+    .olho-cluster-wrap {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      overflow: visible;
+      cursor: pointer;
+    }
+    .olho-cluster-wrap-lg {
+      width: 40px;
+      height: 40px;
+    }
     .olho-cluster-pin {
       width: 36px;
       height: 36px;
@@ -199,6 +210,13 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       justify-content: center;
       pointer-events: none;
       z-index: 6;
+    }
+    .olho-comment-badge-cluster {
+      width: 18px;
+      height: 18px;
+      border-radius: 9px;
+      top: -4px;
+      right: -4px;
     }
     .olho-seed-pill {
       padding: 1px 4px;
@@ -330,6 +348,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       function createClusterHtml(cluster) {
         var openCount = 0;
         var resolvedCount = 0;
+        var hasComments = Boolean(cluster.hasComments);
         for (var i = 0; i < cluster.items.length; i++) {
           var item = cluster.items[i];
           if (item.status === 'fixed') {
@@ -337,28 +356,35 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           } else {
             openCount += 1;
           }
+          if (!hasComments && (item.hasComments || Number(item.commentsCount || item.comments_count || 0) > 0)) {
+            hasComments = true;
+          }
         }
         var count = cluster.items.length;
+        var wrapCls = count >= 10 ? 'olho-cluster-wrap olho-cluster-wrap-lg' : 'olho-cluster-wrap';
         var sizeCls = count >= 10 ? 'olho-cluster-pin olho-cluster-pin-lg' : 'olho-cluster-pin';
+        var commentBadge = hasComments
+          ? '<div class="olho-comment-badge olho-comment-badge-cluster">' + COMMENT_BUBBLE_SVG + '</div>'
+          : '';
 
+        var pinHtml = '';
         if (openCount > 0 && resolvedCount === 0) {
-          return '<div class="' + sizeCls + '" style="background:' + COLOR_OPEN + ';">' + openCount + '</div>';
+          pinHtml = '<div class="' + sizeCls + '" style="background:' + COLOR_OPEN + ';">' + openCount + '</div>';
+        } else if (resolvedCount > 0 && openCount === 0) {
+          pinHtml = '<div class="' + sizeCls + '" style="background:' + COLOR_FIXED + ';">' + resolvedCount + '</div>';
+        } else {
+          var halfCls = (openCount >= 10 || resolvedCount >= 10)
+            ? 'olho-cluster-half olho-cluster-half-compact'
+            : 'olho-cluster-half';
+          pinHtml =
+            '<div class="' + sizeCls + ' olho-cluster-pin-split">' +
+              '<div class="' + halfCls + ' olho-cluster-half-open">' + openCount + '</div>' +
+              '<div class="olho-cluster-divider"></div>' +
+              '<div class="' + halfCls + ' olho-cluster-half-fixed">' + resolvedCount + '</div>' +
+            '</div>';
         }
 
-        if (resolvedCount > 0 && openCount === 0) {
-          return '<div class="' + sizeCls + '" style="background:' + COLOR_FIXED + ';">' + resolvedCount + '</div>';
-        }
-
-        var halfCls = (openCount >= 10 || resolvedCount >= 10)
-          ? 'olho-cluster-half olho-cluster-half-compact'
-          : 'olho-cluster-half';
-        return (
-          '<div class="' + sizeCls + ' olho-cluster-pin-split">' +
-            '<div class="' + halfCls + ' olho-cluster-half-open">' + openCount + '</div>' +
-            '<div class="olho-cluster-divider"></div>' +
-            '<div class="' + halfCls + ' olho-cluster-half-fixed">' + resolvedCount + '</div>' +
-          '</div>'
-        );
+        return '<div class="' + wrapCls + '">' + pinHtml + commentBadge + '</div>';
       }
 
       function computeDisplayEntries(markersList, zoom) {
@@ -414,6 +440,18 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           if (group.items.length === 1) {
             entries.push({ type: 'single', marker: group.items[0] });
           } else {
+            var totalCommentsCount = 0;
+            var groupHasComments = false;
+            for (var cIdx = 0; cIdx < group.items.length; cIdx++) {
+              var gItem = group.items[cIdx];
+              var itemComments = Number(gItem.commentsCount || gItem.comments_count || 0) || 0;
+              totalCommentsCount += itemComments;
+              if (Boolean(gItem.hasComments) || itemComments > 0) {
+                groupHasComments = true;
+              }
+            }
+            group.hasComments = groupHasComments;
+            group.totalCommentsCount = totalCommentsCount;
             entries.push({ type: 'cluster', cluster: group });
           }
         }
@@ -846,6 +884,7 @@ export const LeafletMapView = forwardRef(function LeafletMapView(
           status: item.status === 'fixed' ? 'fixed' : 'open',
           pendingReviewCount: Number(item.pendingReviewCount) || 0,
           isSelected: selectedId === item.id,
+          commentsCount,
           hasComments,
           thumbSrc,
         };

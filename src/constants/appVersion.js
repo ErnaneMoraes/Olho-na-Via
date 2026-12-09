@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.9';
-export const APP_BUILD_TAG = '2026.12.08-comment-replies-and-24h-verification-limit';
+export const APP_VERSION = '1.9.10';
+export const APP_BUILD_TAG = '2026.12.08-cluster-comment-badge';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.10',
+    date: '08/12/2026',
+    title: 'Selo de Comentários em Agrupamentos (Clusters) do Mapa',
+    highlights: [
+      'Clusters do mapa (círculos sólidos verdes/vermelhos ou divididos 50/50 em aberto/resolvido) agora exibem o selo circular de balão de fala no canto superior direito sempre que qualquer relato do grupo possuir comentários.',
+      'Mantida a atualização em tempo real do selo ao publicar ou excluir comentários e o comportamento de zoom suave ao tocar no agrupamento.',
+    ],
+  },
   {
     version: '1.9.9',
     date: '08/12/2026',
