@@ -626,6 +626,9 @@ export function PotholeDetailModal({
       typeof mediaInput === 'string' ? mediaInput : mediaInput?.thumbUri || null;
     const fullUri =
       typeof mediaInput === 'string' ? mediaInput : mediaInput?.fullUri || null;
+    const label =
+      (typeof mediaInput === 'object' && String(mediaInput?.label || '').trim()) ||
+      'Foto Original';
     const resolvedFull = fullUri || thumbUri || null;
     const resolvedThumb = thumbUri || resolvedFull;
     if (!resolvedFull && !resolvedThumb) return;
@@ -640,6 +643,7 @@ export function PotholeDetailModal({
       thumbUri: resolvedThumb,
       fullUri: resolvedFull,
       hasDistinctFull,
+      label,
     });
   };
 
@@ -998,6 +1002,7 @@ export function PotholeDetailModal({
   const hasAnyPhoto = Boolean(heroPreviewUri);
 
   return (
+    <>
     <Modal
       visible={visible}
       transparent
@@ -1110,6 +1115,7 @@ export function PotholeDetailModal({
                     openZoomViewer({
                       thumbUri: pothole.thumbUri || null,
                       fullUri: pothole.fullUri || pothole.thumbUri || null,
+                      label: pothole.status === 'fixed' ? 'Foto da Resolução' : 'Foto Original',
                     })
                   }
                   style={[
@@ -1435,6 +1441,7 @@ export function PotholeDetailModal({
                                   openZoomViewer({
                                     thumbUri: reviewItem.thumb_url || null,
                                     fullUri: reviewItem.full_url || reviewItem.thumb_url || null,
+                                    label: 'Foto da Resolução',
                                   })
                                 }
                                 style={[
@@ -2270,6 +2277,10 @@ export function PotholeDetailModal({
                                   openZoomViewer({
                                     thumbUri: entry.thumbUri || null,
                                     fullUri: entry.fullUri || entry.thumbUri || null,
+                                    label:
+                                      entry.status === 'fixed'
+                                        ? 'Foto da Resolução'
+                                        : 'Foto Original',
                                   })
                                 }
                                 style={[
@@ -2407,6 +2418,7 @@ export function PotholeDetailModal({
                             openZoomViewer({
                               thumbUri: originalThumbUri || originalFullUri,
                               fullUri: originalFullUri || originalThumbUri,
+                              label: 'Foto Original',
                             })
                           }
                           style={[
@@ -2441,19 +2453,34 @@ export function PotholeDetailModal({
             </ScrollView>
           </KeyboardAvoidingView>
         </Animated.View>
+      </View>
+    </Modal>
 
-        {/* Visualizador inline em tela cheia com miniatura instantânea e HD sob demanda */}
+    {/* Modal dedicado de visualização de foto em tela cheia com fechamento ao toque fora */}
+    <Modal
+      visible={Boolean(zoomViewerMedia)}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={closeZoomViewer}
+    >
+      <View
+        style={[
+          styles.zoomModalRoot,
+          {
+            paddingTop: Math.max(insets.top, 20) + 8,
+            paddingBottom: Math.max(20, insets.bottom + 12),
+          },
+        ]}
+      >
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={closeZoomViewer}
+          accessibilityLabel="Fechar visualização da foto"
+        />
+
         {zoomViewerMedia ? (
-          <View
-            style={[
-              styles.zoomOverlay,
-              {
-                backgroundColor: colors.overlay,
-                paddingTop: Math.max(insets.top, 24) + 8,
-                paddingBottom: Math.max(20, insets.bottom + 12),
-              },
-            ]}
-          >
+          <View pointerEvents="box-none" style={styles.zoomContentWrap}>
             <View style={styles.zoomHeader}>
               <View
                 style={[
@@ -2473,20 +2500,23 @@ export function PotholeDetailModal({
                     { color: colors.text, fontVariant: typography.fontVariant },
                   ]}
                 >
-                  Foto Original ({zoomScaleDisplay}x)
+                  {zoomViewerMedia.label || 'Foto Original'} ({zoomScaleDisplay}x)
                 </Text>
               </View>
 
               <Pressable
                 onPress={closeZoomViewer}
+                accessibilityRole="button"
                 accessibilityLabel="Fechar visualização"
-                style={[
+                style={({ pressed, hovered }) => [
                   styles.zoomCloseBtn,
+                  isWeb ? { cursor: 'pointer' } : null,
                   {
                     backgroundColor: colors.card,
                     borderColor: colors.border,
                     borderWidth,
                     borderRadius: radiusButton,
+                    opacity: pressed ? 0.8 : hovered ? 0.92 : 1,
                   },
                 ]}
               >
@@ -2494,7 +2524,16 @@ export function PotholeDetailModal({
               </Pressable>
             </View>
 
-            <View style={styles.zoomStage} {...pinchPanResponder.panHandlers}>
+            <View
+              style={[
+                styles.zoomStageCard,
+                {
+                  height: Math.min(Math.round(windowHeight * 0.62), 540),
+                  borderColor: 'rgba(148, 163, 184, 0.28)',
+                },
+              ]}
+              {...pinchPanResponder.panHandlers}
+            >
               <Pressable onPress={handleViewerTap} style={styles.zoomTapArea}>
                 <Animated.View style={[styles.zoomImageFrame, { transform: [{ scale: scaleAnim }] }]}>
                   {zoomViewerMedia.thumbUri ? (
@@ -2558,6 +2597,7 @@ export function PotholeDetailModal({
         ) : null}
       </View>
     </Modal>
+    </>
   );
 }
 
@@ -2977,12 +3017,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  zoomOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 50,
-    backgroundColor: 'rgba(0, 0, 0, 0.85)',
+  zoomModalRoot: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
     paddingHorizontal: 16,
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  zoomContentWrap: {
+    width: '100%',
+    maxWidth: 720,
+    gap: 14,
   },
   zoomHeader: {
     flexDirection: 'row',
@@ -3006,12 +3051,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  zoomStage: {
-    flex: 1,
+  zoomStageCard: {
+    width: '100%',
+    borderRadius: 16,
+    borderWidth: 1,
+    backgroundColor: '#0F172A',
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
-    marginVertical: 12,
   },
   zoomTapArea: {
     width: '100%',

@@ -146,6 +146,7 @@ export function SettingsModal({
   radiusKm: radiusKmProp,
   onSelectRadius,
   onNicknameUpdated,
+  onOpenOnboarding,
   onOpenWhatsNew,
   onSetAnonymousMode,
   onModerationChange,
@@ -1100,7 +1101,13 @@ export function SettingsModal({
                   compact
                   label="Ver Tutorial Inicial (Onboarding)"
                   icon="book-open"
-                  onPress={() => setShowQuickGuide(true)}
+                  onPress={() => {
+                    if (typeof onOpenOnboarding === 'function') {
+                      onOpenOnboarding();
+                    } else {
+                      setShowQuickGuide(true);
+                    }
+                  }}
                 />
 
                 {typeof onOpenWhatsNew === 'function' ? (
@@ -1232,9 +1239,11 @@ export function SettingsModal({
       }}
     >
       {showQuickGuide ? (
-        <View style={[styles.fullScreenWrap, { backgroundColor: colors.background }]}>
-          <OnboardingScreen isReplay onComplete={() => setShowQuickGuide(false)} />
-        </View>
+        <OnboardingScreen
+          visible={showQuickGuide}
+          isReplay
+          onComplete={() => setShowQuickGuide(false)}
+        />
       ) : showAdminPanel && effectiveIsAdmin ? (
         isWeb ? (
           <View

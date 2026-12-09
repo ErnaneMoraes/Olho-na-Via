@@ -8,21 +8,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { getCurrentWeekRange, potholeRepository } from '../services/potholeRepository';
-
-function formatContributionBreakdown(entry, compact = false) {
-  const r = Number(entry?.reportsCount) || 0;
-  const v = Number(entry?.verificationsCount) || 0;
-  const c = Number(entry?.commentsCount) || 0;
-  if (compact) {
-    return `${r}r • ${v}v • ${c}c`;
-  }
-  return `${r} reg • ${v} verif • ${c} com`;
-}
 
 export function WeeklyRankingModal({
   visible,
@@ -42,6 +33,7 @@ export function WeeklyRankingModal({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [rulesOverlayVisible, setRulesOverlayVisible] = useState(false);
+  const [selectedUserEntry, setSelectedUserEntry] = useState(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const hasMarkedAlertsRef = useRef(false);
   const [rankingData, setRankingData] = useState(() => ({
@@ -81,6 +73,7 @@ export function WeeklyRankingModal({
   useEffect(() => {
     if (visible) {
       setRulesOverlayVisible(false);
+      setSelectedUserEntry(null);
       setBannerDismissed(false);
       loadRanking();
     } else {
@@ -152,30 +145,51 @@ export function WeeklyRankingModal({
   const scopeSubtitle = rankingData.rangeLabel;
   const visibleAlerts = !bannerDismissed && Array.isArray(rankingAlerts) ? rankingAlerts.slice(0, 2) : [];
 
+  const handleBackdropOrBack = () => {
+    if (rulesOverlayVisible) {
+      setRulesOverlayVisible(false);
+    } else if (selectedUserEntry) {
+      setSelectedUserEntry(null);
+    } else {
+      onClose();
+    }
+  };
+
+  const selectedPalette = selectedUserEntry
+    ? selectedUserEntry.rank === 1
+      ? goldPalette
+      : selectedUserEntry.rank === 2
+        ? silverPalette
+        : selectedUserEntry.rank === 3
+          ? bronzePalette
+          : {
+              bg: colors.surfaceMuted,
+              border: colors.border,
+              accent: colors.primary,
+              medalBg: colors.accentSoft,
+              icon: 'trophy',
+            }
+    : null;
+  const selectedReportsCount = Number(selectedUserEntry?.reportsCount) || 0;
+  const selectedVerificationsCount = Number(selectedUserEntry?.verificationsCount) || 0;
+  const selectedCommentsCount = Number(selectedUserEntry?.commentsCount) || 0;
+  const isSelectedMe = Boolean(
+    currentUserId && selectedUserEntry && selectedUserEntry.userId === currentUserId
+  );
+
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
       statusBarTranslucent
-      onRequestClose={() => {
-        if (rulesOverlayVisible) {
-          setRulesOverlayVisible(false);
-        } else {
-          onClose();
-        }
-      }}
+      onRequestClose={handleBackdropOrBack}
     >
       <View style={styles.centeredBackdrop}>
         <Pressable
           style={StyleSheet.absoluteFill}
-          onPress={() => {
-            if (rulesOverlayVisible) {
-              setRulesOverlayVisible(false);
-            } else {
-              onClose();
-            }
-          }}
+          onPress={handleBackdropOrBack}
+          accessibilityLabel="Fechar visualização"
         />
 
         <View
@@ -304,6 +318,238 @@ export function WeeklyRankingModal({
                   label="Entendi"
                   icon="check"
                   onPress={() => setRulesOverlayVisible(false)}
+                />
+              </View>
+            </>
+          ) : selectedUserEntry && selectedPalette ? (
+            <>
+              {/* Cabeçalho de detalhes do colaborador selecionado */}
+              <View style={[styles.header, { borderBottomColor: colors.dividerColor }]}>
+                <View style={styles.headerLeft}>
+                  <View
+                    style={[
+                      styles.rulesIconCircle,
+                      {
+                        backgroundColor: selectedPalette.bg,
+                        borderColor: selectedPalette.border,
+                      },
+                    ]}
+                  >
+                    <FontAwesome6
+                      name={selectedPalette.icon}
+                      size={16}
+                      color={selectedPalette.accent}
+                    />
+                  </View>
+                  <View style={styles.headerTitles}>
+                    <Text numberOfLines={1} style={[styles.headerTitle, { color: colors.text }]}>
+                      {getDisplayName(selectedUserEntry)}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.headerSubtitle,
+                        { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                      ]}
+                    >
+                      Posição #{selectedUserEntry.rank} • {selectedUserEntry.totalPoints}{' '}
+                      {selectedUserEntry.totalPoints === 1 ? 'ponto' : 'pontos'}
+                    </Text>
+                  </View>
+                </View>
+
+                <Pressable
+                  onPress={() => setSelectedUserEntry(null)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Voltar ao ranking"
+                  style={({ pressed, hovered }) => [
+                    styles.headerCircleBtn,
+                    isWeb ? styles.webPointer : null,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      opacity: pressed ? 0.8 : hovered ? 0.9 : 1,
+                    },
+                  ]}
+                >
+                  <FontAwesome6 name="xmark" size={15} color={colors.text} />
+                </Pressable>
+              </View>
+
+              <ScrollView
+                style={styles.scrollArea}
+                contentContainerStyle={styles.rulesScrollContent}
+                showsVerticalScrollIndicator={false}
+              >
+                <View
+                  style={[
+                    styles.userDetailHeroCard,
+                    {
+                      backgroundColor: selectedPalette.bg,
+                      borderColor: isSelectedMe ? colors.primary : selectedPalette.border,
+                      borderRadius: radiusInput,
+                    },
+                  ]}
+                >
+                  <View style={styles.userDetailHeroLeft}>
+                    <Text
+                      style={[
+                        styles.userDetailRankLabel,
+                        { color: selectedPalette.accent, fontVariant: typography.fontVariant },
+                      ]}
+                    >
+                      #{selectedUserEntry.rank} na semana
+                    </Text>
+                    <View style={styles.rankNameRow}>
+                      <Text numberOfLines={1} style={[styles.userDetailNameText, { color: colors.text }]}>
+                        {getDisplayName(selectedUserEntry)}
+                      </Text>
+                      {isSelectedMe ? (
+                        <View style={[styles.youInlineBadge, { backgroundColor: colors.primary }]}>
+                          <Text style={[styles.youInlineBadgeText, { color: colors.primaryText }]}>
+                            Você
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.userDetailTotalPill,
+                      { backgroundColor: selectedPalette.medalBg },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.userDetailTotalText,
+                        { color: selectedPalette.accent, fontVariant: typography.fontVariant },
+                      ]}
+                    >
+                      {selectedUserEntry.totalPoints}{' '}
+                      {selectedUserEntry.totalPoints === 1 ? 'pt' : 'pts'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.rulesItemsList}>
+                  <View
+                    style={[
+                      styles.detailMetricRow,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                        borderRadius: radiusInput,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.detailMetricIcon, { backgroundColor: colors.dangerSoft }]}>
+                      <FontAwesome6 name="map-pin" size={14} color={colors.danger} />
+                    </View>
+                    <View style={styles.detailMetricInfo}>
+                      <Text style={[styles.detailMetricLabel, { color: colors.text }]}>
+                        Registros publicados:{' '}
+                        <Text style={{ fontWeight: '800', fontVariant: typography.fontVariant }}>
+                          {selectedReportsCount}
+                        </Text>
+                      </Text>
+                      <Text style={[styles.detailMetricSub, { color: colors.textSecondary }]}>
+                        +3 pontos por ocorrência registrada na via
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.detailMetricPoints,
+                        { color: colors.danger, fontVariant: typography.fontVariant },
+                      ]}
+                    >
+                      +{selectedReportsCount * 3} pts
+                    </Text>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.detailMetricRow,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                        borderRadius: radiusInput,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.detailMetricIcon, { backgroundColor: colors.successSoft }]}>
+                      <FontAwesome6 name="circle-check" size={14} color={colors.success} />
+                    </View>
+                    <View style={styles.detailMetricInfo}>
+                      <Text style={[styles.detailMetricLabel, { color: colors.text }]}>
+                        Verificações de status:{' '}
+                        <Text style={{ fontWeight: '800', fontVariant: typography.fontVariant }}>
+                          {selectedVerificationsCount}
+                        </Text>
+                      </Text>
+                      <Text style={[styles.detailMetricSub, { color: colors.textSecondary }]}>
+                        +2 pontos por atualização de situação
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.detailMetricPoints,
+                        { color: colors.success, fontVariant: typography.fontVariant },
+                      ]}
+                    >
+                      +{selectedVerificationsCount * 2} pts
+                    </Text>
+                  </View>
+
+                  <View
+                    style={[
+                      styles.detailMetricRow,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                        borderRadius: radiusInput,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.detailMetricIcon, { backgroundColor: colors.accentSoft }]}>
+                      <FontAwesome6 name="comment-dots" size={14} color={colors.primary} />
+                    </View>
+                    <View style={styles.detailMetricInfo}>
+                      <Text style={[styles.detailMetricLabel, { color: colors.text }]}>
+                        Comentários em relatos:{' '}
+                        <Text style={{ fontWeight: '800', fontVariant: typography.fontVariant }}>
+                          {selectedCommentsCount}
+                        </Text>
+                      </Text>
+                      <Text style={[styles.detailMetricSub, { color: colors.textSecondary }]}>
+                        +1 ponto por comentário em relato de outro usuário
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.detailMetricPoints,
+                        { color: colors.primary, fontVariant: typography.fontVariant },
+                      ]}
+                    >
+                      +{selectedCommentsCount} {selectedCommentsCount === 1 ? 'pt' : 'pts'}
+                    </Text>
+                  </View>
+                </View>
+              </ScrollView>
+
+              <View
+                style={[
+                  styles.rulesFooterBar,
+                  {
+                    backgroundColor: colors.card,
+                    borderTopColor: colors.dividerColor,
+                  },
+                ]}
+              >
+                <PrimaryButton
+                  label="Voltar ao ranking"
+                  icon="arrow-left"
+                  onPress={() => setSelectedUserEntry(null)}
                 />
               </View>
             </>
@@ -518,6 +764,10 @@ export function WeeklyRankingModal({
               </View>
             ) : (
               <View style={styles.contentStack}>
+                <Text style={[styles.tapHintText, { color: colors.textSecondary }]}>
+                  Toque em um colaborador para ver os detalhes da pontuação
+                </Text>
+
                 {/* Pódio Top 3 escalonado (alinhado pela base) */}
                 <View style={styles.podiumRow}>
                   {podiumSlots.map((item) => {
@@ -526,10 +776,15 @@ export function WeeklyRankingModal({
                     const cfg = getPodiumConfig(item.rank);
 
                     return (
-                      <View
+                      <TouchableOpacity
                         key={item.userId}
+                        activeOpacity={0.78}
+                        onPress={() => setSelectedUserEntry(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Ver detalhes de ${getDisplayName(item)}`}
                         style={[
                           styles.podiumCard,
+                          isWeb ? styles.webPointer : null,
                           isFirst ? styles.podiumCardFirst : styles.podiumCardSide,
                           topThree.length === 1 ? styles.podiumCardSolo : null,
                           isFirst ? styles.firstElevatedShadow : cardShadow,
@@ -603,17 +858,7 @@ export function WeeklyRankingModal({
                         >
                           {item.totalPoints} {item.totalPoints === 1 ? 'pt' : 'pts'}
                         </Text>
-
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            styles.podiumBreakdown,
-                            { color: colors.textSecondary, fontVariant: typography.fontVariant },
-                          ]}
-                        >
-                          {formatContributionBreakdown(item, true)}
-                        </Text>
-                      </View>
+                      </TouchableOpacity>
                     );
                   })}
                 </View>
@@ -628,10 +873,15 @@ export function WeeklyRankingModal({
                       {remaining.map((entry) => {
                         const isMe = Boolean(currentUserId && entry.userId === currentUserId);
                         return (
-                          <View
+                          <TouchableOpacity
                             key={entry.userId}
+                            activeOpacity={0.78}
+                            onPress={() => setSelectedUserEntry(entry)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Ver detalhes de ${getDisplayName(entry)}`}
                             style={[
                               styles.rankRowCard,
+                              isWeb ? styles.webPointer : null,
                               cardShadow,
                               {
                                 backgroundColor: isMe ? colors.accentSoft : colors.card,
@@ -689,15 +939,6 @@ export function WeeklyRankingModal({
                                   </View>
                                 ) : null}
                               </View>
-                              <Text
-                                numberOfLines={1}
-                                style={[
-                                  styles.rankBreakdownText,
-                                  { color: colors.textSecondary, fontVariant: typography.fontVariant },
-                                ]}
-                              >
-                                {formatContributionBreakdown(entry, false)}
-                              </Text>
                             </View>
 
                             <View style={styles.rankPointsCol}>
@@ -716,7 +957,13 @@ export function WeeklyRankingModal({
                                 {entry.totalPoints === 1 ? 'pt' : 'pts'}
                               </Text>
                             </View>
-                          </View>
+
+                            <FontAwesome6
+                              name="chevron-right"
+                              size={12}
+                              color={colors.textMuted}
+                            />
+                          </TouchableOpacity>
                         );
                       })}
                     </View>
@@ -754,7 +1001,13 @@ export function WeeklyRankingModal({
                     Modo Demonstração — crie uma conta para pontuar no ranking semanal.
                   </Text>
                 ) : myEntry ? (
-                  <>
+                  <TouchableOpacity
+                    activeOpacity={0.78}
+                    onPress={() => setSelectedUserEntry(myEntry)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ver detalhes da sua pontuação"
+                    style={styles.footerMyRow}
+                  >
                     <Text
                       style={[
                         styles.footerPrimaryText,
@@ -764,15 +1017,10 @@ export function WeeklyRankingModal({
                       Sua posição: #{myEntry.rank} • {myEntry.totalPoints}{' '}
                       {myEntry.totalPoints === 1 ? 'pt' : 'pts'}
                     </Text>
-                    <Text
-                      style={[
-                        styles.footerSecondaryText,
-                        { color: colors.textSecondary, fontVariant: typography.fontVariant },
-                      ]}
-                    >
-                      {formatContributionBreakdown(myEntry, false)}
+                    <Text style={[styles.footerDetailCta, { color: colors.primary }]}>
+                      Ver detalhes
                     </Text>
-                  </>
+                  </TouchableOpacity>
                 ) : (
                   <Text style={[styles.footerPrimaryText, { color: colors.text }]}>
                     Faça sua 1ª contribuição esta semana para entrar no ranking!
@@ -946,7 +1194,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   contentStack: {
-    gap: 16,
+    gap: 14,
+  },
+  tapHintText: {
+    fontSize: 12,
+    fontWeight: '600',
+    textAlign: 'center',
   },
   podiumRow: {
     flexDirection: 'row',
@@ -1146,6 +1399,84 @@ const styles = StyleSheet.create({
   footerSecondaryText: {
     fontSize: 12,
     fontWeight: '500',
+  },
+  footerMyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  footerDetailCta: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    flexShrink: 0,
+  },
+  userDetailHeroCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 10,
+  },
+  userDetailHeroLeft: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  userDetailRankLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  userDetailNameText: {
+    fontSize: 16,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  userDetailTotalPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    flexShrink: 0,
+  },
+  userDetailTotalText: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  detailMetricRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 10,
+  },
+  detailMetricIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  detailMetricInfo: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  detailMetricLabel: {
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  detailMetricSub: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  detailMetricPoints: {
+    fontSize: 14,
+    fontWeight: '800',
+    flexShrink: 0,
   },
   rulesScrollContent: {
     paddingHorizontal: 16,

@@ -1,10 +1,10 @@
 import { FontAwesome6 } from '@expo/vector-icons';
 import React from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 
-export const WHATS_NEW_V1_9_7_KEY = '@olho_na_via_whats_new_v1_9_7';
+export const WHATS_NEW_V1_9_8_KEY = '@olho_na_via_whats_new_v1_9_8';
 
 export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
   const isWeb = Platform.OS === 'web';
@@ -54,7 +54,7 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
             ]}
           >
             <Text style={[styles.versionPillText, { color: goldAccent }]}>
-              Novidade na v1.9.7
+              Novidade na v1.9.8
             </Text>
           </View>
 
@@ -62,59 +62,71 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
             Novo: Ranking Semanal!
           </Text>
 
-          <View style={styles.highlightsList}>
-            <View
-              style={[
-                styles.ruleCard,
-                {
-                  backgroundColor: colors.surfaceMuted,
-                  borderColor: colors.border,
-                  borderRadius: radiusInput,
-                },
-              ]}
-            >
-              <Text style={[styles.pointsBadge, { color: colors.danger }]}>+3 pontos</Text>
-              <Text style={[styles.highlightText, { color: colors.text }]}>
-                Novo registro de ocorrência publicado na via
-              </Text>
+          <ScrollView
+            style={styles.scrollArea}
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+          >
+            <Text style={[styles.introText, { color: colors.textSecondary }]}>
+              Toda semana os colaboradores disputam o Ranking Semanal (acessível pelo ícone de
+              troféu dourado no topo). Os 3 primeiros colocados recebem um selo de coroa ou medalha
+              exibido ao lado do nome na tela principal!
+            </Text>
+
+            <View style={styles.highlightsList}>
+              <View
+                style={[
+                  styles.ruleCard,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.border,
+                    borderRadius: radiusInput,
+                  },
+                ]}
+              >
+                <Text style={[styles.pointsBadge, { color: colors.danger }]}>+3 pontos</Text>
+                <Text style={[styles.highlightText, { color: colors.text }]}>
+                  Novo registro de ocorrência publicado na via
+                </Text>
+              </View>
+
+              <View
+                style={[
+                  styles.ruleCard,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.border,
+                    borderRadius: radiusInput,
+                  },
+                ]}
+              >
+                <Text style={[styles.pointsBadge, { color: colors.success }]}>+2 pontos</Text>
+                <Text style={[styles.highlightText, { color: colors.text }]}>
+                  Verificação de status (confirmar em aberto ou marcar como resolvido)
+                </Text>
+              </View>
+
+              <View
+                style={[
+                  styles.ruleCard,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.border,
+                    borderRadius: radiusInput,
+                  },
+                ]}
+              >
+                <Text style={[styles.pointsBadge, { color: colors.primary }]}>+1 ponto</Text>
+                <Text style={[styles.highlightText, { color: colors.text }]}>
+                  Comentário útil em relato de outro usuário
+                </Text>
+              </View>
             </View>
 
-            <View
-              style={[
-                styles.ruleCard,
-                {
-                  backgroundColor: colors.surfaceMuted,
-                  borderColor: colors.border,
-                  borderRadius: radiusInput,
-                },
-              ]}
-            >
-              <Text style={[styles.pointsBadge, { color: colors.success }]}>+2 pontos</Text>
-              <Text style={[styles.highlightText, { color: colors.text }]}>
-                Verificação de status (confirmar em aberto ou marcar como resolvido)
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.ruleCard,
-                {
-                  backgroundColor: colors.surfaceMuted,
-                  borderColor: colors.border,
-                  borderRadius: radiusInput,
-                },
-              ]}
-            >
-              <Text style={[styles.pointsBadge, { color: colors.primary }]}>+1 ponto</Text>
-              <Text style={[styles.highlightText, { color: colors.text }]}>
-                Comentário útil em relato de outro usuário
-              </Text>
-            </View>
-          </View>
-
-          <Text style={[styles.footnote, { color: colors.textSecondary }]}>
-            A pontuação é reiniciada automaticamente toda segunda-feira à 00h.
-          </Text>
+            <Text style={[styles.footnote, { color: colors.textSecondary }]}>
+              A pontuação é reiniciada automaticamente toda segunda-feira à 00h.
+            </Text>
+          </ScrollView>
 
           <View style={styles.actionsColumn}>
             <PrimaryButton
@@ -171,6 +183,19 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '700',
+    textAlign: 'center',
+  },
+  scrollArea: {
+    width: '100%',
+    flexShrink: 1,
+  },
+  scrollContent: {
+    gap: 10,
+    paddingVertical: 2,
+  },
+  introText: {
+    fontSize: 13.5,
+    lineHeight: 19.5,
     textAlign: 'center',
   },
   highlightsList: {

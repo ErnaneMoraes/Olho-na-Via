@@ -1,8 +1,19 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.7';
-export const APP_BUILD_TAG = '2026.12.08-settings-profile-accordion-whatsnew-and-onboarding-swipe';
+export const APP_VERSION = '1.9.8';
+export const APP_BUILD_TAG = '2026.12.08-onboarding-modal-ranking-tap-details-and-photo-modal';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.8',
+    date: '08/12/2026',
+    title: 'Onboarding em Modal Centralizado, Ranking Detalhado ao Toque e Lightbox em Modal',
+    highlights: [
+      'Tutorial inicial (OnboardingScreen) convertido para modal centralizado com fundo escuro semitransparente dispensável ao toque fora e sincronização completa de arraste.',
+      'Modal Novidades (WhatsNewModal) atualizado com explicação clara do Ranking Semanal + distribuição de pontos (+3, +2, +1) e reinício às segundas-feiras 00h.',
+      'Removidas métricas abreviadas dos cartões do Ranking Semanal; tocar em qualquer colaborador abre o detalhamento completo por extenso de registros, verificações e comentários.',
+      'Visualizador de fotos em tela cheia no PotholeDetailModal convertido para Modal dedicado com fechamento ao toque no backdrop escuro e rótulo contextual.',
+    ],
+  },
   {
     version: '1.9.7',
     date: '08/12/2026',
