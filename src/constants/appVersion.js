@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.14';
-export const APP_BUILD_TAG = '2026.12.09-admin-fix-db-cleanup-and-recent-reports-list';
+export const APP_VERSION = '1.9.15';
+export const APP_BUILD_TAG = '2026.12.09-admin-toggle-first-in-settings';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.15',
+    date: '09/12/2026',
+    title: 'Atalho do Modo Administrador no Topo das Configurações',
+    highlights: [
+      'Para usuários administradores, o seletor "Ativar Modo Administrador" e a seção condicional "Área Restrita — Moderação Administrativa" agora aparecem como o primeiro item no topo do modal Configurações, acima de "Raio de exibição no mapa" e "Relatos Recentes".',
+      'Mantida integralmente a ordem padrão para cidadãos comuns e visitantes.',
+    ],
+  },
   {
     version: '1.9.14',
     date: '09/12/2026',

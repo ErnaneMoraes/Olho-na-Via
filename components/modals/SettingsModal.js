@@ -445,7 +445,67 @@ export function SettingsModal({
         showsVerticalScrollIndicator={false}
       >
           <View style={styles.accordionsContainer}>
-            {/* Primeira seção retrátil: Raio de exibição no mapa */}
+            {/* Primeiro bloco para admins reais: Toggle Modo Administrador + Acesso ao Painel Admin */}
+            {isRealAdmin ? (
+              <View
+                style={[
+                  styles.accordionCard,
+                  cardShadow,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: adminModeEnabled ? colors.adminCardBorder : colors.border,
+                    borderWidth,
+                    borderRadius: radiusCard,
+                    padding: 14,
+                  },
+                ]}
+              >
+                <View style={styles.switchRow}>
+                  <View style={styles.switchInfo}>
+                    <Text style={[styles.switchTitle, { color: colors.text }]}>
+                      Ativar Modo Administrador
+                    </Text>
+                    <Text style={[styles.helperText, { color: colors.textSecondary }]}>
+                      Desative para testar e usar o aplicativo exatamente como um cidadão comum.
+                    </Text>
+                  </View>
+                  <Switch
+                    value={adminModeEnabled}
+                    onValueChange={(nextVal) => {
+                      setAdminModeEnabled(nextVal);
+                      if (!nextVal && (openSection === 'diagnostics' || openSection === 'admin')) {
+                        setOpenSection(null);
+                      }
+                    }}
+                    trackColor={{ false: colors.border, true: colors.primary }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            {effectiveIsAdmin ? (
+              <AccordionSection
+                title="Área Restrita — Moderação Administrativa"
+                icon="gavel"
+                variant="danger"
+                isOpen={openSection === 'admin'}
+                onToggle={() => toggleSection('admin')}
+              >
+                <View style={styles.subsectionList}>
+                  <Text style={[styles.helperText, { color: colors.adminCardTitle }]}>
+                    Gerencie usuários, registros e fotos no Storage e trilha de auditoria.
+                  </Text>
+                  <DangerButton
+                    label="Abrir Painel Administrativo"
+                    icon="gavel"
+                    onPress={() => setShowAdminPanel(true)}
+                  />
+                </View>
+              </AccordionSection>
+            ) : null}
+
+            {/* Seção retrátil: Raio de exibição no mapa */}
             <AccordionSection
               title="Raio de exibição no mapa"
               subtitle={`Atual: ${
@@ -551,45 +611,6 @@ export function SettingsModal({
                 <FontAwesome6 name="chevron-right" size={13} color={colors.textSecondary} />
               </View>
             </Pressable>
-
-            {/* Toggle exclusivo de Modo Administrador para admins reais */}
-            {isRealAdmin ? (
-              <View
-                style={[
-                  styles.accordionCard,
-                  cardShadow,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: adminModeEnabled ? colors.adminCardBorder : colors.border,
-                    borderWidth,
-                    borderRadius: radiusCard,
-                    padding: 14,
-                  },
-                ]}
-              >
-                <View style={styles.switchRow}>
-                  <View style={styles.switchInfo}>
-                    <Text style={[styles.switchTitle, { color: colors.text }]}>
-                      Ativar Modo Administrador
-                    </Text>
-                    <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                      Desative para testar e usar o aplicativo exatamente como um cidadão comum.
-                    </Text>
-                  </View>
-                  <Switch
-                    value={adminModeEnabled}
-                    onValueChange={(nextVal) => {
-                      setAdminModeEnabled(nextVal);
-                      if (!nextVal && (openSection === 'diagnostics' || openSection === 'admin')) {
-                        setOpenSection(null);
-                      }
-                    }}
-                    trackColor={{ false: colors.border, true: colors.primary }}
-                    thumbColor="#FFFFFF"
-                  />
-                </View>
-              </View>
-            ) : null}
 
             {/* 0. Perfil e Segurança (Apelido + Senha condicional) */}
             <AccordionSection
@@ -1194,26 +1215,6 @@ export function SettingsModal({
                 ) : null}
               </View>
             </AccordionSection>
-            {effectiveIsAdmin ? (
-              <AccordionSection
-                title="Área Restrita — Moderação Administrativa"
-                icon="gavel"
-                variant="danger"
-                isOpen={openSection === 'admin'}
-                onToggle={() => toggleSection('admin')}
-              >
-                <View style={styles.subsectionList}>
-                  <Text style={[styles.helperText, { color: colors.adminCardTitle }]}>
-                    Gerencie usuários, registros e fotos no Storage e trilha de auditoria.
-                  </Text>
-                  <DangerButton
-                    label="Abrir Painel Administrativo"
-                    icon="gavel"
-                    onPress={() => setShowAdminPanel(true)}
-                  />
-                </View>
-              </AccordionSection>
-            ) : null}
           </View>
 
           {typeof onRequestLogout === 'function' ? (
