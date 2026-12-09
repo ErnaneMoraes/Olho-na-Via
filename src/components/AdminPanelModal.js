@@ -1427,12 +1427,12 @@ export function AdminPanelModal({
             ]}
           >
             {filteredProfiles.map((profile, idx) => {
-              const isSelf = profile.id === session?.userId;
+              const isSelf = profile?.id === session?.userId;
               const roleMeta = getUserRoleBadge(profile);
               return (
                 <Pressable
-                  key={profile.id}
-                  onPress={() => setSelectedUserId(profile.id)}
+                  key={profile?.id || idx}
+                  onPress={() => profile?.id && setSelectedUserId(profile.id)}
                   style={({ hovered, pressed }) => [
                     styles.denseRow,
                     idx > 0 ? { borderTopWidth: 1, borderTopColor: colors.dividerColor } : null,
@@ -1443,18 +1443,18 @@ export function AdminPanelModal({
                 >
                   <View style={styles.denseRowMain}>
                     <Text numberOfLines={1} style={[styles.denseRowTitle, { color: colors.text }]}>
-                      {profile.nickname || 'Cidadão'} {isSelf ? '(Você)' : ''}
+                      {profile?.nickname || 'Cidadão'} {isSelf ? '(Você)' : ''}
                     </Text>
                     <Text
                       numberOfLines={1}
                       style={[styles.denseRowSubtitle, { color: colors.textSecondary }]}
                     >
-                      {profile.email || `UID: ${shortId(profile.id)}`}
+                      {profile?.email || `UID: ${shortId(profile?.id)}`}
                     </Text>
                   </View>
 
                   <View style={styles.denseRowTrailing}>
-                    {profile.force_password_change ? (
+                    {profile?.force_password_change ? (
                       <View
                         style={[
                           styles.compactPill,
@@ -2070,22 +2070,6 @@ export function AdminPanelModal({
                   </View>
 
                   <View style={styles.denseRowTrailing}>
-                    {profile.force_password_change ? (
-                      <View
-                        style={[
-                          styles.compactPill,
-                          {
-                            backgroundColor: amberBg,
-                            borderColor: amberBorder,
-                            borderWidth: 1,
-                          },
-                        ]}
-                      >
-                        <Text style={[styles.compactPillText, { color: amberText }]}>
-                          Troca pendente
-                        </Text>
-                      </View>
-                    ) : null}
                     <View
                       style={[
                         styles.compactPill,

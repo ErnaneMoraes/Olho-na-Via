@@ -255,50 +255,6 @@ export const LocalAsyncStorageAuthAdapter = {
     await recordDiagnosticEvent('AUTH', 'Sessão encerrada pelo usuário');
   },
 
-  async changeOwnPassword(currentPassword, newPassword) {
-    const rawCurrent = String(currentPassword || '');
-    const rawNext = String(newPassword || '');
-
-    const rawSession = await AsyncStorage.getItem(AUTH_SESSION_KEY);
-    const parsedSession = rawSession ? JSON.parse(rawSession) : null;
-    if (!parsedSession?.userId || parsedSession?.isDemo) {
-      throw createAuthError('Modo Demonstração não permite alteração de senha.');
-    }
-    if (!rawCurrent) {
-      throw createAuthError('Informe sua senha atual.');
-    }
-    if (rawNext.length < 6) {
-      throw createAuthError('A nova senha deve ter pelo menos 6 caracteres.');
-    }
-    if (rawNext === rawCurrent) {
-      throw createAuthError('A nova senha deve ser diferente da senha atual.');
-    }
-
-    const users = await this.getStoredUsers();
-    const userIndex = users.findIndex((u) => u.id === parsedSession.userId);
-    if (userIndex < 0) {
-      throw createAuthError('Conta local não encontrada.');
-    }
-
-    const targetUser = users[userIndex];
-    const currentHash = await hashPasswordWithSalt(rawCurrent, targetUser.salt);
-    if (currentHash !== targetUser.passwordHash) {
-      throw createAuthError('Senha atual incorreta. Verifique e tente novamente.');
-    }
-
-    const nextSalt = await generateRandomSaltHex();
-    const nextHash = await hashPasswordWithSalt(rawNext, nextSalt);
-    users[userIndex] = {
-      ...targetUser,
-      salt: nextSalt,
-      passwordHash: nextHash,
-      updatedAt: new Date().toISOString(),
-    };
-    await this.saveStoredUsers(users);
-    await recordDiagnosticEvent('AUTH', 'Senha local alterada pelo usuário');
-    return { success: true, message: 'Senha alterada com sucesso!' };
-  },
-
   async updateOwnPassword(newPassword) {
     const rawNext = String(newPassword || '');
     const rawSession = await AsyncStorage.getItem(AUTH_SESSION_KEY);
@@ -625,55 +581,6 @@ export const SupabaseAuthAdapter = {
     await LocalAsyncStorageAuthAdapter.logout();
   },
 
-  async changeOwnPassword(currentPassword, newPassword) {
-    const rawCurrent = String(currentPassword || '');
-    const rawNext = String(newPassword || '');
-
-    const rawSession = await AsyncStorage.getItem(AUTH_SESSION_KEY);
-    const parsedSession = rawSession ? JSON.parse(rawSession) : null;
-    if (!parsedSession?.userId || parsedSession?.isDemo) {
-      throw createAuthError('Modo Demonstração não permite alteração de senha.');
-    }
-    if (!isSupabaseConfigured() || !supabase) {
-      return LocalAsyncStorageAuthAdapter.changeOwnPassword(rawCurrent, rawNext);
-    }
-    if (!rawCurrent) {
-      throw createAuthError('Informe sua senha atual.');
-    }
-    if (rawNext.length < 6) {
-      throw createAuthError('A nova senha deve ter pelo menos 6 caracteres.');
-    }
-    if (rawNext === rawCurrent) {
-      throw createAuthError('A nova senha deve ser diferente da senha atual.');
-    }
-
-    const { data: userData, error: userErr } = await supabase.auth.getUser();
-    const activeEmail = userData?.user?.email;
-    if (userErr || !activeEmail) {
-      throw createAuthError('Sessão expirada. Faça login novamente para alterar sua senha.');
-    }
-
-    const { error: verifyErr } = await supabase.auth.signInWithPassword({
-      email: activeEmail,
-      password: rawCurrent,
-    });
-    if (verifyErr) {
-      throw createAuthError('Senha atual incorreta. Verifique e tente novamente.');
-    }
-
-    const { error: updateErr } = await supabase.auth.updateUser({
-      password: rawNext,
-      data: { force_password_change: false },
-    });
-    if (updateErr) {
-      throw createAuthError(translateSupabaseAuthError(updateErr));
-    }
-
-    await this.updateSession({ forcePasswordChange: false });
-    await recordDiagnosticEvent('AUTH', 'Senha da conta alterada pelo usuário');
-    return { success: true, message: 'Senha alterada com sucesso!' };
-  },
-
   async updateOwnPassword(newPassword) {
     const rawNext = String(newPassword || '');
     const rawSession = await AsyncStorage.getItem(AUTH_SESSION_KEY);
@@ -739,8 +646,6 @@ export function createAuthService(adapter) {
     getCurrentSession: () => adapter.getCurrentSession(),
     updateSession: (patch) => adapter.updateSession(patch),
     logout: () => adapter.logout(),
-    changeOwnPassword: (currentPassword, newPassword) =>
-      adapter.changeOwnPassword(currentPassword, newPassword),
     updateOwnPassword: (newPassword) => adapter.updateOwnPassword(newPassword),
     completeForcedPasswordChange: (newPassword) =>
       adapter.completeForcedPasswordChange(newPassword),

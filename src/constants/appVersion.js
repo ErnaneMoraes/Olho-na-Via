@@ -1,8 +1,27 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.13';
-export const APP_BUILD_TAG = '2026.12.08-strict-zoom-circle-vs-photo-mode';
+export const APP_VERSION = '1.9.15';
+export const APP_BUILD_TAG = '2026.12.09-admin-toggle-first-in-settings';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.15',
+    date: '09/12/2026',
+    title: 'Atalho do Modo Administrador no Topo das Configurações',
+    highlights: [
+      'Para usuários administradores, o seletor "Ativar Modo Administrador" e a seção condicional "Área Restrita — Moderação Administrativa" agora aparecem como o primeiro item no topo do modal Configurações, acima de "Raio de exibição no mapa" e "Relatos Recentes".',
+      'Mantida integralmente a ordem padrão para cidadãos comuns e visitantes.',
+    ],
+  },
+  {
+    version: '1.9.14',
+    date: '09/12/2026',
+    title: 'Correção no Painel Admin, Auditoria de Banco/Código e Lista de Relatos Recentes',
+    highlights: [
+      'Corrigido ReferenceError ("profile is not defined") no Painel Administrativo e removidos trechos obsoletos de redefinição direta de senha e aliases duplicados no frontend.',
+      'Criada migração de limpeza e hardening SQL removendo admin_reset_user_password, padronizando SECURITY DEFINER / search_path / grants em todas as RPCs ativas, garantindo trigger de cascata de apelido e índice em potholes(created_at DESC).',
+      'Adicionada a visualização "Relatos Recentes" em Configurações para todos os usuários, listando os relatos em ordem cronológica (mais recentes primeiro) com filtros rápidos (Todos, Em Aberto, Resolvidos), contagem de comentários, endereço, miniatura com borda de status e navegação direta para o mapa.',
+    ],
+  },
   {
     version: '1.9.13',
     date: '08/12/2026',

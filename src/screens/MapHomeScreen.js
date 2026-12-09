@@ -28,6 +28,7 @@ import { PotholeDetailModal } from '../components/PotholeDetailModal';
 import { WeeklyRankingModal } from '../components/WeeklyRankingModal';
 import { WHATS_NEW_V1_9_11_KEY, WhatsNewModal } from '../components/WhatsNewModal';
 import { ForcePasswordChangeModal } from '../components/ForcePasswordChangeModal';
+import { RecentReportsModal } from '../components/RecentReportsModal';
 import { OnboardingScreen } from './OnboardingScreen';
 import {
   getAnonymousModeConfirmationCopy,
@@ -156,6 +157,7 @@ export function MapHomeScreen({
   const [expandCommentsOnOpen, setExpandCommentsOnOpen] = useState(false);
 
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [recentReportsVisible, setRecentReportsVisible] = useState(false);
   const [rankingVisible, setRankingVisible] = useState(false);
   const [onboardingReplayVisible, setOnboardingReplayVisible] = useState(false);
   const [whatsNewVisible, setWhatsNewVisible] = useState(false);
@@ -566,6 +568,33 @@ export function MapHomeScreen({
     setTimeout(() => {
       setOnboardingReplayVisible(true);
     }, Platform.OS === 'web' ? 40 : 180);
+  }, []);
+
+  const handleOpenRecentReportsFromSettings = useCallback(() => {
+    setSettingsVisible(false);
+    setTimeout(() => {
+      setRecentReportsVisible(true);
+    }, Platform.OS === 'web' ? 40 : 180);
+  }, []);
+
+  const handleSelectRecentReport = useCallback((report) => {
+    if (!report?.id) return;
+    setRecentReportsVisible(false);
+    setSettingsVisible(false);
+    setPotholes((prev) =>
+      prev.some((p) => p.id === report.id)
+        ? prev.map((p) => (p.id === report.id ? { ...p, ...report } : p))
+        : [report, ...prev]
+    );
+    if (Number.isFinite(report.latitude) && Number.isFinite(report.longitude)) {
+      leafletMapRef.current?.centerOn(report.latitude, report.longitude, 17);
+    }
+    setSelectedPothole(report);
+    setPendingVerificationDraft(null);
+    setExpandCommentsOnOpen(false);
+    setTimeout(() => {
+      setDetailModalVisible(true);
+    }, Platform.OS === 'web' ? 40 : 160);
   }, []);
 
   const handleOpenWeeklyRanking = useCallback(() => {
@@ -1675,10 +1704,20 @@ export function MapHomeScreen({
         onNicknameUpdated={onNicknameUpdated}
         onOpenOnboarding={handleOpenOnboardingFromSettings}
         onOpenWhatsNew={handleOpenWhatsNewFromSettings}
+        onOpenRecentReports={handleOpenRecentReportsFromSettings}
         onSetAnonymousMode={onSetAnonymousMode}
         onModerationChange={handleManualRefresh}
         onRequestLogout={handleRequestLogoutFromSettings}
         onClose={() => setSettingsVisible(false)}
+      />
+
+      <RecentReportsModal
+        visible={recentReportsVisible}
+        session={session}
+        userLocation={userCoords || DEFAULT_REGION}
+        initialReports={potholes}
+        onSelectReport={handleSelectRecentReport}
+        onClose={() => setRecentReportsVisible(false)}
       />
 
       <OnboardingScreen
