@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.12';
-export const APP_BUILD_TAG = '2026.12.08-ranking-rpc-admin-notif-test-and-force-password-reset';
+export const APP_VERSION = '1.9.13';
+export const APP_BUILD_TAG = '2026.12.08-strict-zoom-circle-vs-photo-mode';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.13',
+    date: '08/12/2026',
+    title: 'Separação Estrita de Modo por Nível de Zoom (Círculos < 17 / Fotos >= 17)',
+    highlights: [
+      'Unificado o limiar global STREET_DETAIL_ZOOM = 17: abaixo do zoom 17, 100% dos marcadores são exibidos exclusivamente como círculos (clusters numerados e círculos individuais "!" / check) sem nenhuma miniatura quadrada misturada.',
+      'A partir do zoom 17, 100% dos agrupamentos se dissolvem em miniaturas quadradas com foto, mantendo o spiderfy automático em leque/espiral para colisões (< 44px), linhas-guia tracejadas e selo de comentários.',
+    ],
+  },
   {
     version: '1.9.12',
     date: '08/12/2026',

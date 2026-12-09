@@ -289,8 +289,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       var moveTimer = null;
       var lastIsCloseZoom = null;
       var lastZoom = null;
-      var PIN_PHOTO_ZOOM_THRESHOLD = 15;
-      var CLUSTER_DISSOLVE_ZOOM = 18;
+      var STREET_DETAIL_ZOOM = 17;
       var CLUSTER_RADIUS_PX = 44;
       var SPIDERFY_COLLISION_PX = 44;
       var SPIDERFY_BASE_RADIUS_PX = 52;
@@ -317,7 +316,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           ? '<div class="olho-comment-badge">' + COMMENT_BUBBLE_SVG + '</div>'
           : '';
 
-        if (zoom < PIN_PHOTO_ZOOM_THRESHOLD) {
+        if (zoom < STREET_DETAIL_ZOOM) {
           var scale = m.isSelected ? ' style="transform: scale(1.15);"' : '';
           return (
             '<div class="olho-marker-wrap-far"' + scale + '>' +
@@ -531,12 +530,12 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           return [];
         }
 
-        // Modo Rua (zoom >= 18): dissolve todos os grupos e aplica spiderfy em colisões (< 44px)
-        if (zoom >= CLUSTER_DISSOLVE_ZOOM) {
+        // Modo Rua (zoom >= 17): 100% dos marcadores como miniaturas individuais com spiderfy em colisões (< 44px)
+        if (zoom >= STREET_DETAIL_ZOOM) {
           return computeSpiderfyEntries(markersList, zoom);
         }
 
-        // Modo Progressivo (v1.9.3): zoom <= 14 mostra círculos/grupos; zoom 15-17 mostra grupos restantes + miniaturas isoladas
+        // Modo Visão Geral / Bairro (zoom < 17): 100% dos marcadores como círculos (clusters numerados ou '!'/check isolado)
         var clusters = [];
         for (var i = 0; i < markersList.length; i++) {
           var m = markersList[i];
@@ -606,22 +605,19 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var ne = bounds.getNorthEast();
         var sw = bounds.getSouthWest();
         var hasSpan = Math.abs(ne.lat - sw.lat) > 0.00005 || Math.abs(ne.lng - sw.lng) > 0.00005;
-        var targetZoom = Math.min(19, Math.max(currentZoom + 2, 16));
+        var padded = bounds.pad(0.35);
+        var fitZoom = map.getBoundsZoom(padded, false);
+        var detailZoom = Math.min(19, Math.max(STREET_DETAIL_ZOOM, currentZoom + 2));
 
-        if (!hasSpan || currentZoom >= 17) {
-          map.flyTo([cluster.lat, cluster.lng], Math.min(19, Math.max(currentZoom + 2, CLUSTER_DISSOLVE_ZOOM)), {
+        if (hasSpan && fitZoom >= STREET_DETAIL_ZOOM) {
+          map.flyToBounds(padded, {
+            maxZoom: Math.min(19, Math.max(STREET_DETAIL_ZOOM, fitZoom)),
             duration: 0.45,
           });
           return;
         }
 
-        var padded = bounds.pad(0.35);
-        var fitZoom = map.getBoundsZoom(padded, false);
-        if (fitZoom <= currentZoom) {
-          map.flyTo([cluster.lat, cluster.lng], targetZoom, { duration: 0.45 });
-        } else {
-          map.flyToBounds(padded, { maxZoom: targetZoom, duration: 0.45 });
-        }
+        map.flyTo([cluster.lat, cluster.lng], detailZoom, { duration: 0.45 });
       }
 
       function reconcileMarkers(forceIconUpdate) {
@@ -630,7 +626,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           spiderfyLayer.clearLayers();
         }
         var zoom = map.getZoom();
-        var isClose = zoom >= PIN_PHOTO_ZOOM_THRESHOLD;
+        var isClose = zoom >= STREET_DETAIL_ZOOM;
         var tierChanged = lastIsCloseZoom !== isClose;
         var zoomChanged = lastZoom !== zoom;
         lastIsCloseZoom = isClose;
@@ -885,7 +881,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
 
         spiderfyLayer = window.L.layerGroup().addTo(map);
         markerLayer = window.L.layerGroup().addTo(map);
-        lastIsCloseZoom = map.getZoom() >= PIN_PHOTO_ZOOM_THRESHOLD;
+        lastIsCloseZoom = map.getZoom() >= STREET_DETAIL_ZOOM;
         lastZoom = map.getZoom();
 
         map.on('zoomend', function () {
