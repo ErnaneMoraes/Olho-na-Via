@@ -288,7 +288,8 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       var moveTimer = null;
       var lastIsCloseZoom = null;
       var lastZoom = null;
-      var CLUSTER_RADIUS_PX = 44;
+      var DETAIL_ZOOM_THRESHOLD = 16;
+      var CLUSTER_RADIUS_PX = 52;
 
       function postToNative(payload) {
         try {
@@ -311,7 +312,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           ? '<div class="olho-comment-badge">' + COMMENT_BUBBLE_SVG + '</div>'
           : '';
 
-        if (zoom < 15) {
+        if (zoom < DETAIL_ZOOM_THRESHOLD) {
           var scale = m.isSelected ? ' style="transform: scale(1.15);"' : '';
           return (
             '<div class="olho-marker-wrap-far"' + scale + '>' +
@@ -392,7 +393,8 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           return [];
         }
 
-        if (zoom >= 18) {
+        // Modo Detalhe (zoom >= 16): exibe 100% dos marcadores como miniaturas individuais com foto
+        if (zoom >= DETAIL_ZOOM_THRESHOLD) {
           var directEntries = [];
           for (var d = 0; d < markersList.length; d++) {
             directEntries.push({ type: 'single', marker: markersList[d] });
@@ -400,6 +402,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           return directEntries;
         }
 
+        // Modo Visão Geral / Agrupamento (zoom < 16): exibe 100% dos marcadores como círculos numerados (inclusive count === 1)
         var clusters = [];
         for (var i = 0; i < markersList.length; i++) {
           var m = markersList[i];
@@ -437,23 +440,19 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var entries = [];
         for (var k = 0; k < clusters.length; k++) {
           var group = clusters[k];
-          if (group.items.length === 1) {
-            entries.push({ type: 'single', marker: group.items[0] });
-          } else {
-            var totalCommentsCount = 0;
-            var groupHasComments = false;
-            for (var cIdx = 0; cIdx < group.items.length; cIdx++) {
-              var gItem = group.items[cIdx];
-              var itemComments = Number(gItem.commentsCount || gItem.comments_count || 0) || 0;
-              totalCommentsCount += itemComments;
-              if (Boolean(gItem.hasComments) || itemComments > 0) {
-                groupHasComments = true;
-              }
+          var totalCommentsCount = 0;
+          var groupHasComments = false;
+          for (var cIdx = 0; cIdx < group.items.length; cIdx++) {
+            var gItem = group.items[cIdx];
+            var itemComments = Number(gItem.commentsCount || gItem.comments_count || 0) || 0;
+            totalCommentsCount += itemComments;
+            if (Boolean(gItem.hasComments) || itemComments > 0) {
+              groupHasComments = true;
             }
-            group.hasComments = groupHasComments;
-            group.totalCommentsCount = totalCommentsCount;
-            entries.push({ type: 'cluster', cluster: group });
           }
+          group.hasComments = groupHasComments;
+          group.totalCommentsCount = totalCommentsCount;
+          entries.push({ type: 'cluster', cluster: group });
         }
         return entries;
       }
@@ -469,10 +468,10 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var ne = bounds.getNorthEast();
         var sw = bounds.getSouthWest();
         var hasSpan = Math.abs(ne.lat - sw.lat) > 0.00005 || Math.abs(ne.lng - sw.lng) > 0.00005;
-        var targetZoom = Math.min(19, Math.max(currentZoom + 2, 16));
+        var targetZoom = Math.min(19, Math.max(currentZoom + 2, DETAIL_ZOOM_THRESHOLD));
 
-        if (!hasSpan || currentZoom >= 17) {
-          map.flyTo([cluster.lat, cluster.lng], Math.min(19, Math.max(currentZoom + 2, 18)), {
+        if (!hasSpan || currentZoom >= DETAIL_ZOOM_THRESHOLD - 1) {
+          map.flyTo([cluster.lat, cluster.lng], Math.min(19, Math.max(currentZoom + 2, 17)), {
             duration: 0.45,
           });
           return;
@@ -490,7 +489,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       function reconcileMarkers(forceIconUpdate) {
         if (!map || !markerLayer || !window.L) return;
         var zoom = map.getZoom();
-        var isClose = zoom >= 15;
+        var isClose = zoom >= DETAIL_ZOOM_THRESHOLD;
         var tierChanged = lastIsCloseZoom !== isClose;
         var zoomChanged = lastZoom !== zoom;
         lastIsCloseZoom = isClose;
@@ -553,7 +552,12 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
               });
               clMarker.on('click', function () {
                 var instance = markerInstances[clusterKey];
-                zoomIntoCluster(instance ? instance.clusterData : cl);
+                var targetCluster = instance ? instance.clusterData : cl;
+                if (targetCluster && targetCluster.items && targetCluster.items.length === 1) {
+                  postToNative({ type: 'MARKER_PRESS', id: targetCluster.items[0].id });
+                } else {
+                  zoomIntoCluster(targetCluster);
+                }
               });
               markerLayer.addLayer(clMarker);
               markerInstances[clusterKey] = {
@@ -705,7 +709,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         primaryTiles.addTo(map);
 
         markerLayer = window.L.layerGroup().addTo(map);
-        lastIsCloseZoom = map.getZoom() >= 15;
+        lastIsCloseZoom = map.getZoom() >= DETAIL_ZOOM_THRESHOLD;
         lastZoom = map.getZoom();
 
         map.on('zoomend', function () {
