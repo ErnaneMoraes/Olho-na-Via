@@ -1,15 +1,16 @@
 export const APP_NAME = 'Olho na Via';
 export const APP_VERSION = '1.9.11';
-export const APP_BUILD_TAG = '2026.12.08-street-zoom-spiderfy-overlapping-pins';
+export const APP_BUILD_TAG = '2026.12.08-v193-progressive-clustering-with-comment-badges';
 
 export const APP_CHANGELOG = [
   {
     version: '1.9.11',
     date: '08/12/2026',
-    title: 'Spiderfy Automático para Relatos Sobrepostos em Zoom de Rua',
+    title: 'Zoom Progressivo da v1.9.3 com Selo de Comentários e Spiderfy na Rua',
     highlights: [
-      'Implementado afastamento automático em leque (ou espiral suave acima de 6 itens) para relatos com colisão visual (< 48px) ao atingir o nível de rua (zoom >= 18), mantendo relatos isolados em suas coordenadas exatas.',
-      'Adicionadas linhas-guia tracejadas e ponto âncora na via conectando cada miniatura afastada à posição física original sem alterar as coordenadas reais no banco de dados.',
+      'Restaurada a progressão exata de clusterização da v1.9.3 (CLUSTER_RADIUS_PX = 44): círculos/agrupamentos em zoom <= 14, grupos restantes + miniaturas isoladas em zoom 15-17 e dissolução completa dos clusters em zoom >= 18.',
+      'Mantido o selo circular de balão de fala no canto superior direito tanto nos círculos de agrupamento (sólidos ou divididos) quanto nos pinos individuais com comentários.',
+      'Implementado spiderfy automático em leque (ou espiral suave) com linhas-guia tracejadas e ponto âncora na via quando pinos colidem (< 44px) em zoom de rua (>= 18), preservando as coordenadas reais no banco.',
     ],
   },
   {
