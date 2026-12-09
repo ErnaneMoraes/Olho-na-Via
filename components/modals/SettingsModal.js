@@ -148,6 +148,7 @@ export function SettingsModal({
   onNicknameUpdated,
   onOpenOnboarding,
   onOpenWhatsNew,
+  onOpenRecentReports,
   onSetAnonymousMode,
   onModerationChange,
   onRequestLogout,
@@ -511,6 +512,45 @@ export function SettingsModal({
                 </Text>
               </View>
             </AccordionSection>
+
+            {/* Relatos Recentes em ordem cronológica (acessível a todos os usuários) */}
+            <Pressable
+              onPress={() => onOpenRecentReports?.()}
+              accessibilityRole="button"
+              accessibilityLabel="Relatos Recentes — Lista em ordem cronológica"
+              style={({ pressed, hovered }) => [
+                styles.accordionCard,
+                cardShadow,
+                Platform.OS === 'web' ? { cursor: 'pointer' } : null,
+                {
+                  backgroundColor: isWeb && hovered ? colors.surfaceMuted : colors.card,
+                  borderColor: colors.border,
+                  borderWidth,
+                  borderRadius: radiusCard,
+                  opacity: pressed ? 0.85 : 1,
+                },
+              ]}
+            >
+              <View style={styles.accordionHeader}>
+                <View style={styles.accordionHeaderLeft}>
+                  <View style={[styles.accordionIcon, { backgroundColor: colors.accentSoft }]}>
+                    <FontAwesome6 name="clock-rotate-left" size={14} color={colors.primary} />
+                  </View>
+                  <View style={styles.accordionTitleCol}>
+                    <Text numberOfLines={1} style={[styles.accordionTitle, { color: colors.text }]}>
+                      Relatos Recentes
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.accordionSubtitle, { color: colors.textSecondary }]}
+                    >
+                      Lista em ordem cronológica (mais recentes primeiro)
+                    </Text>
+                  </View>
+                </View>
+                <FontAwesome6 name="chevron-right" size={13} color={colors.textSecondary} />
+              </View>
+            </Pressable>
 
             {/* Toggle exclusivo de Modo Administrador para admins reais */}
             {isRealAdmin ? (
