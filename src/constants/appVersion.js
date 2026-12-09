@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.10';
-export const APP_BUILD_TAG = '2026.12.08-cluster-comment-badge';
+export const APP_VERSION = '1.9.11';
+export const APP_BUILD_TAG = '2026.12.08-street-zoom-spiderfy-overlapping-pins';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.11',
+    date: '08/12/2026',
+    title: 'Spiderfy Automático para Relatos Sobrepostos em Zoom de Rua',
+    highlights: [
+      'Implementado afastamento automático em leque (ou espiral suave acima de 6 itens) para relatos com colisão visual (< 48px) ao atingir o nível de rua (zoom >= 18), mantendo relatos isolados em suas coordenadas exatas.',
+      'Adicionadas linhas-guia tracejadas e ponto âncora na via conectando cada miniatura afastada à posição física original sem alterar as coordenadas reais no banco de dados.',
+    ],
+  },
   {
     version: '1.9.10',
     date: '08/12/2026',
