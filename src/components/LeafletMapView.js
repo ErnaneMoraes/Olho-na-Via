@@ -290,7 +290,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       var lastIsCloseZoom = null;
       var lastZoom = null;
       var STREET_DETAIL_ZOOM = 17;
-      var CLUSTER_RADIUS_PX = 44;
+      var CLUSTER_RADIUS_PX = 38;
       var SPIDERFY_COLLISION_PX = 44;
       var SPIDERFY_BASE_RADIUS_PX = 52;
       var SPIDERFY_SPIRAL_SEPARATION_PX = 60;
@@ -536,43 +536,116 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         }
 
         // Modo Visão Geral / Bairro (zoom < 17): 100% dos marcadores como círculos (clusters numerados ou '!'/check isolado)
+        // Agrupamento aglomerativo pelo par mais próximo (independente da ordem dos pontos)
+        var maxRadiusSq = CLUSTER_RADIUS_PX * CLUSTER_RADIUS_PX;
         var clusters = [];
         for (var i = 0; i < markersList.length; i++) {
           var m = markersList[i];
           var pt = map.project([m.latitude, m.longitude], zoom);
-          var matched = null;
+          clusters.push({
+            active: true,
+            items: [m],
+            x: pt.x,
+            y: pt.y,
+            lat: m.latitude,
+            lng: m.longitude,
+          });
+        }
 
-          for (var c = 0; c < clusters.length; c++) {
-            var cl = clusters[c];
-            var dx = pt.x - cl.x;
-            var dy = pt.y - cl.y;
-            if (dx * dx + dy * dy <= CLUSTER_RADIUS_PX * CLUSTER_RADIUS_PX) {
-              matched = cl;
-              break;
+        var totalClusters = clusters.length;
+        var nnIdx = [];
+        var nnDistSq = [];
+
+        function recomputeNearest(idx) {
+          if (!clusters[idx] || !clusters[idx].active) {
+            nnIdx[idx] = -1;
+            nnDistSq[idx] = Infinity;
+            return;
+          }
+          var bestOther = -1;
+          var bestDist = Infinity;
+          var ca = clusters[idx];
+          for (var j = 0; j < totalClusters; j++) {
+            if (j === idx || !clusters[j].active) continue;
+            var cb = clusters[j];
+            var dx = ca.x - cb.x;
+            var dy = ca.y - cb.y;
+            var dSq = dx * dx + dy * dy;
+            if (dSq < bestDist) {
+              bestDist = dSq;
+              bestOther = j;
+            }
+          }
+          nnIdx[idx] = bestOther;
+          nnDistSq[idx] = bestDist;
+        }
+
+        for (var initIdx = 0; initIdx < totalClusters; initIdx++) {
+          recomputeNearest(initIdx);
+        }
+
+        while (true) {
+          var bestA = -1;
+          var bestB = -1;
+          var minPairDistSq = Infinity;
+
+          for (var a = 0; a < totalClusters; a++) {
+            if (!clusters[a].active) continue;
+            if (nnDistSq[a] <= maxRadiusSq && nnDistSq[a] < minPairDistSq) {
+              var candB = nnIdx[a];
+              if (candB >= 0 && clusters[candB] && clusters[candB].active) {
+                minPairDistSq = nnDistSq[a];
+                bestA = Math.min(a, candB);
+                bestB = Math.max(a, candB);
+              }
             }
           }
 
-          if (!matched) {
-            clusters.push({
-              items: [m],
-              x: pt.x,
-              y: pt.y,
-              lat: m.latitude,
-              lng: m.longitude,
-            });
-          } else {
-            var n = matched.items.length;
-            matched.items.push(m);
-            matched.x = (matched.x * n + pt.x) / (n + 1);
-            matched.y = (matched.y * n + pt.y) / (n + 1);
-            matched.lat = (matched.lat * n + m.latitude) / (n + 1);
-            matched.lng = (matched.lng * n + m.longitude) / (n + 1);
+          if (bestA === -1 || bestB === -1) {
+            break;
+          }
+
+          var clA = clusters[bestA];
+          var clB = clusters[bestB];
+          var countA = clA.items.length;
+          var countB = clB.items.length;
+          var totalCount = countA + countB;
+
+          for (var bItemIdx = 0; bItemIdx < countB; bItemIdx++) {
+            clA.items.push(clB.items[bItemIdx]);
+          }
+          clA.x = (clA.x * countA + clB.x * countB) / totalCount;
+          clA.y = (clA.y * countA + clB.y * countB) / totalCount;
+          clA.lat = (clA.lat * countA + clB.lat * countB) / totalCount;
+          clA.lng = (clA.lng * countA + clB.lng * countB) / totalCount;
+
+          clB.active = false;
+          clB.items = [];
+          nnIdx[bestB] = -1;
+          nnDistSq[bestB] = Infinity;
+
+          recomputeNearest(bestA);
+          for (var u = 0; u < totalClusters; u++) {
+            if (!clusters[u].active || u === bestA) continue;
+            if (nnIdx[u] === bestA || nnIdx[u] === bestB) {
+              recomputeNearest(u);
+            } else {
+              var cu = clusters[u];
+              var udx = cu.x - clA.x;
+              var udy = cu.y - clA.y;
+              var udSq = udx * udx + udy * udy;
+              if (udSq < nnDistSq[u]) {
+                nnIdx[u] = bestA;
+                nnDistSq[u] = udSq;
+              }
+            }
           }
         }
 
         var entries = [];
         for (var k = 0; k < clusters.length; k++) {
           var group = clusters[k];
+          if (!group.active) continue;
           if (group.items.length === 1) {
             entries.push({ type: 'single', marker: group.items[0] });
           } else {
