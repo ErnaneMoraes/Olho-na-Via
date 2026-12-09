@@ -26,7 +26,7 @@ import { NotificationsModal } from '../components/NotificationsModal';
 import { PotholeCameraModal } from '../components/PotholeCameraModal';
 import { PotholeDetailModal } from '../components/PotholeDetailModal';
 import { WeeklyRankingModal } from '../components/WeeklyRankingModal';
-import { WHATS_NEW_V1_9_8_KEY, WhatsNewModal } from '../components/WhatsNewModal';
+import { WHATS_NEW_V1_9_11_KEY, WhatsNewModal } from '../components/WhatsNewModal';
 import { OnboardingScreen } from './OnboardingScreen';
 import {
   getAnonymousModeConfirmationCopy,
@@ -466,13 +466,13 @@ export function MapHomeScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Exibe modal único "Novidades v1.9.8" somente após entrar no mapa e nunca sobre o Onboarding
+  // Exibe modal único "Novidades v1.9.11" somente após entrar no mapa e nunca sobre o Onboarding
   useEffect(() => {
     if (gpsStatus !== 'granted' || hasCheckedWhatsNewRef.current) return;
     hasCheckedWhatsNewRef.current = true;
     let active = true;
 
-    AsyncStorage.getItem(WHATS_NEW_V1_9_8_KEY)
+    AsyncStorage.getItem(WHATS_NEW_V1_9_11_KEY)
       .then((seen) => {
         if (!active || seen === 'true') return;
         whatsNewTimerRef.current = setTimeout(() => {
@@ -490,12 +490,12 @@ export function MapHomeScreen({
 
   const handleDismissWhatsNew = useCallback(() => {
     setWhatsNewVisible(false);
-    AsyncStorage.setItem(WHATS_NEW_V1_9_8_KEY, 'true').catch(() => {});
+    AsyncStorage.setItem(WHATS_NEW_V1_9_11_KEY, 'true').catch(() => {});
   }, []);
 
   const handleViewRankingFromWhatsNew = useCallback(() => {
     setWhatsNewVisible(false);
-    AsyncStorage.setItem(WHATS_NEW_V1_9_8_KEY, 'true').catch(() => {});
+    AsyncStorage.setItem(WHATS_NEW_V1_9_11_KEY, 'true').catch(() => {});
     setActiveRankingAlerts(rankingNotifications);
     setTimeout(() => {
       setRankingVisible(true);
