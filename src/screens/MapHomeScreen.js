@@ -656,7 +656,9 @@ export function MapHomeScreen({
           leafletMapRef.current?.centerOn(target.latitude, target.longitude, 17);
           setSelectedPothole(target);
           setPendingVerificationDraft(null);
-          setExpandCommentsOnOpen(item.type === 'pothole_comment');
+          setExpandCommentsOnOpen(
+            item.type === 'pothole_comment' || item.type === 'comment'
+          );
           setTimeout(() => {
             setDetailModalVisible(true);
           }, Platform.OS === 'web' ? 40 : 160);

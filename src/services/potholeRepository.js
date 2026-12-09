@@ -234,10 +234,18 @@ async function writeLocalCommentsMap(map) {
 }
 
 function mapCommentRow(row, isDemoSession = false) {
+  const rawReplyNick = row.reply_to_nickname || row.replyToNickname || null;
   return {
     id: row.id,
     potholeId: row.pothole_id || row.potholeId || null,
     userId: isDemoSession ? null : row.user_id || row.userId || null,
+    parentId: row.parent_id || row.parentId || null,
+    replyToNickname: rawReplyNick
+      ? isDemoSession
+        ? 'Cidadão (oculto)'
+        : String(rawReplyNick).trim() || null
+      : null,
+    replyToUserId: isDemoSession ? null : row.reply_to_user_id || row.replyToUserId || null,
     authorNickname: isDemoSession
       ? 'Cidadão (oculto)'
       : String(row.author_nickname || row.authorNickname || 'Cidadão').trim() || 'Cidadão',
@@ -396,6 +404,62 @@ function extractStorageFilename(url) {
   const clean = url.split('?')[0];
   const parts = clean.split('/').filter(Boolean);
   return parts.length > 0 ? parts[parts.length - 1] : null;
+}
+
+export const VERIFICATION_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+export function getVerificationCooldownInfo(pothole, userId, nowMs = Date.now()) {
+  const empty = {
+    isLimited: false,
+    remainingMs: 0,
+    remainingHours: 0,
+    nextAllowedAtIso: null,
+  };
+  if (!pothole || !userId) {
+    return empty;
+  }
+
+  let latestRestrictedTs = 0;
+
+  if (pothole.authorUserId === userId) {
+    const createdTs = Date.parse(pothole.createdAtIso || '');
+    if (Number.isFinite(createdTs) && nowMs - createdTs < VERIFICATION_COOLDOWN_MS) {
+      latestRestrictedTs = Math.max(latestRestrictedTs, createdTs);
+    }
+  }
+
+  if (Array.isArray(pothole.verifications)) {
+    for (const entry of pothole.verifications) {
+      if (!entry || entry.authorUserId !== userId) continue;
+      const hasPhoto = Boolean(
+        entry.thumbUri || entry.fullUri || entry.remoteThumbUrl || entry.thumb_url || entry.full_url
+      );
+      if (!hasPhoto) continue;
+      if (isInitialSnapshotVerification(entry, pothole.createdAtIso)) continue;
+
+      const entryTs = Date.parse(entry.createdAtIso || entry.created_at || '');
+      if (Number.isFinite(entryTs) && nowMs - entryTs < VERIFICATION_COOLDOWN_MS) {
+        latestRestrictedTs = Math.max(latestRestrictedTs, entryTs);
+      }
+    }
+  }
+
+  if (!latestRestrictedTs) {
+    return empty;
+  }
+
+  const nextAllowedTs = latestRestrictedTs + VERIFICATION_COOLDOWN_MS;
+  const remainingMs = Math.max(0, nextAllowedTs - nowMs);
+  if (remainingMs <= 0) {
+    return empty;
+  }
+
+  return {
+    isLimited: true,
+    remainingMs,
+    remainingHours: Math.max(1, Math.ceil(remainingMs / (60 * 60 * 1000))),
+    nextAllowedAtIso: new Date(nextAllowedTs).toISOString(),
+  };
 }
 
 export function isInitialSnapshotVerification(entry, potholeCreatedAtIso) {
@@ -848,6 +912,19 @@ export const LocalAsyncStoragePotholeAdapter = {
     }
 
     const now = new Date();
+    if (authorUserId) {
+      const targetForCooldown =
+        currentPothole ||
+        (await this.getReportById(potholeId)) ||
+        null;
+      const cooldown = getVerificationCooldownInfo(targetForCooldown, authorUserId, now.getTime());
+      if (cooldown.isLimited) {
+        throw createRepositoryError(
+          `Você já atualizou este relato nas últimas 24h. Nova verificação liberada em ${cooldown.remainingHours}h.`
+        );
+      }
+    }
+
     const anonymousFlag = Boolean(isAnonymous);
     const cleanNote = String(note || '').trim();
 
@@ -949,7 +1026,15 @@ export const LocalAsyncStoragePotholeAdapter = {
 
   async addComment(
     potholeId,
-    { content, authorNickname, authorUserId = null, isDemoSession = false } = {}
+    {
+      content,
+      authorNickname,
+      authorUserId = null,
+      parentId = null,
+      replyToNickname = null,
+      replyToUserId = null,
+      isDemoSession = false,
+    } = {}
   ) {
     assertNotDemoSession(isDemoSession);
     if (!potholeId) {
@@ -961,10 +1046,14 @@ export const LocalAsyncStoragePotholeAdapter = {
     }
 
     const now = new Date();
+    const cleanReplyNick = String(replyToNickname || '').trim() || null;
     const entry = {
       id: `cmt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       pothole_id: potholeId,
       user_id: authorUserId || null,
+      parent_id: parentId || null,
+      reply_to_nickname: parentId ? cleanReplyNick : null,
+      reply_to_user_id: parentId ? replyToUserId || null : null,
       author_nickname: String(authorNickname || 'Cidadão').trim() || 'Cidadão',
       content: cleanContent,
       created_at: now.toISOString(),
@@ -985,7 +1074,12 @@ export const LocalAsyncStoragePotholeAdapter = {
     const nextMap = {};
     for (const [pid, list] of Object.entries(map)) {
       const arr = Array.isArray(list) ? list : [];
-      const filtered = arr.filter((item) => item?.id !== commentId);
+      const filtered = arr.filter(
+        (item) =>
+          item?.id !== commentId &&
+          item?.parent_id !== commentId &&
+          item?.parentId !== commentId
+      );
       if (filtered.length !== arr.length) {
         changed = true;
       }
@@ -1463,6 +1557,57 @@ export const SupabasePotholeAdapter = {
       .maybeSingle();
 
     const ownerUserId = dbPothole?.user_id || currentPothole?.authorUserId || null;
+    const potholeCreatedIso = dbPothole?.created_at || currentPothole?.createdAtIso || null;
+
+    // Cooldown de 24h por usuário/relato (verifica criação do relato + atualizações recentes com foto)
+    const nowMs = Date.now();
+    let latestActivityTs = 0;
+    if (ownerUserId === activeUserId && potholeCreatedIso) {
+      const createdTs = Date.parse(potholeCreatedIso);
+      if (Number.isFinite(createdTs) && nowMs - createdTs < VERIFICATION_COOLDOWN_MS) {
+        latestActivityTs = Math.max(latestActivityTs, createdTs);
+      }
+    }
+
+    const clientCooldown = getVerificationCooldownInfo(currentPothole, activeUserId, nowMs);
+    if (clientCooldown.isLimited) {
+      latestActivityTs = Math.max(
+        latestActivityTs,
+        nowMs - (VERIFICATION_COOLDOWN_MS - clientCooldown.remainingMs)
+      );
+    }
+
+    const since24hIso = new Date(nowMs - VERIFICATION_COOLDOWN_MS).toISOString();
+    const { data: recentUserUpdates } = await supabase
+      .from('pothole_updates')
+      .select('id, status, thumb_url, full_url, created_at')
+      .eq('pothole_id', potholeId)
+      .eq('user_id', activeUserId)
+      .gte('created_at', since24hIso)
+      .order('created_at', { ascending: false })
+      .limit(10);
+
+    if (Array.isArray(recentUserUpdates)) {
+      for (const u of recentUserUpdates) {
+        if (!u?.thumb_url && !u?.full_url) continue;
+        if (isInitialSnapshotVerification(u, potholeCreatedIso)) continue;
+        const uTs = Date.parse(u.created_at || '');
+        if (Number.isFinite(uTs) && nowMs - uTs < VERIFICATION_COOLDOWN_MS) {
+          latestActivityTs = Math.max(latestActivityTs, uTs);
+        }
+      }
+    }
+
+    if (latestActivityTs > 0) {
+      const remainingMs = Math.max(0, latestActivityTs + VERIFICATION_COOLDOWN_MS - nowMs);
+      if (remainingMs > 0) {
+        const remainingHours = Math.max(1, Math.ceil(remainingMs / (60 * 60 * 1000)));
+        throw createRepositoryError(
+          `Você já atualizou este relato nas últimas 24h. Nova verificação liberada em ${remainingHours}h.`
+        );
+      }
+    }
+
     const isOtherUserSuggestingFix =
       nextStatus === 'fixed' &&
       Boolean(ownerUserId) &&
@@ -1676,21 +1821,44 @@ export const SupabasePotholeAdapter = {
     try {
       const { data, error } = await supabase
         .from('pothole_comments')
-        .select('id, pothole_id, user_id, author_nickname, content, created_at')
+        .select(
+          'id, pothole_id, user_id, parent_id, reply_to_nickname, reply_to_user_id, author_nickname, content, created_at'
+        )
         .eq('pothole_id', potholeId)
         .order('created_at', { ascending: true });
 
-      if (error || !Array.isArray(data)) {
-        return [];
+      if (!error && Array.isArray(data)) {
+        return data.map((row) => mapCommentRow(row, isDemoSession));
       }
 
-      return data.map((row) => mapCommentRow(row, isDemoSession));
+      if (error && (error.code === '42703' || String(error.message || '').includes('parent_id'))) {
+        const fallbackRes = await supabase
+          .from('pothole_comments')
+          .select('id, pothole_id, user_id, author_nickname, content, created_at')
+          .eq('pothole_id', potholeId)
+          .order('created_at', { ascending: true });
+        if (!fallbackRes.error && Array.isArray(fallbackRes.data)) {
+          return fallbackRes.data.map((row) => mapCommentRow(row, isDemoSession));
+        }
+      }
+
+      return [];
     } catch {
       return [];
     }
   },
 
-  async addComment(potholeId, { content, authorNickname, isDemoSession = false } = {}) {
+  async addComment(
+    potholeId,
+    {
+      content,
+      authorNickname,
+      parentId = null,
+      replyToNickname = null,
+      replyToUserId = null,
+      isDemoSession = false,
+    } = {}
+  ) {
     assertNotDemoSession(isDemoSession);
     if (!potholeId) {
       throw createRepositoryError('Relato inválido para comentar.');
@@ -1706,6 +1874,9 @@ export const SupabasePotholeAdapter = {
       return LocalAsyncStoragePotholeAdapter.addComment(potholeId, {
         content: cleanContent,
         authorNickname,
+        parentId,
+        replyToNickname,
+        replyToUserId,
         isDemoSession,
       });
     }
@@ -1719,16 +1890,48 @@ export const SupabasePotholeAdapter = {
     }
 
     const cleanNickname = String(authorNickname || 'Cidadão').trim() || 'Cidadão';
-    const { data, error } = await supabase
+    const cleanReplyNick = String(replyToNickname || '').trim() || null;
+    const insertRow = {
+      pothole_id: potholeId,
+      user_id: activeUserId,
+      author_nickname: cleanNickname,
+      content: cleanContent,
+    };
+
+    if (parentId) {
+      insertRow.parent_id = parentId;
+      insertRow.reply_to_nickname = cleanReplyNick;
+      insertRow.reply_to_user_id = replyToUserId || null;
+    }
+
+    let { data, error } = await supabase
       .from('pothole_comments')
-      .insert({
-        pothole_id: potholeId,
-        user_id: activeUserId,
-        author_nickname: cleanNickname,
-        content: cleanContent,
-      })
-      .select('id, pothole_id, user_id, author_nickname, content, created_at')
+      .insert(insertRow)
+      .select(
+        'id, pothole_id, user_id, parent_id, reply_to_nickname, reply_to_user_id, author_nickname, content, created_at'
+      )
       .single();
+
+    if (error && (error.code === '42703' || String(error.message || '').includes('parent_id'))) {
+      if (!parentId) {
+        const legacyRes = await supabase
+          .from('pothole_comments')
+          .insert({
+            pothole_id: potholeId,
+            user_id: activeUserId,
+            author_nickname: cleanNickname,
+            content: cleanContent,
+          })
+          .select('id, pothole_id, user_id, author_nickname, content, created_at')
+          .single();
+        data = legacyRes.data;
+        error = legacyRes.error;
+      } else {
+        throw createRepositoryError(
+          'Colunas de resposta ainda não habilitadas no Supabase. Execute supabase/migrations/20261208_comment_replies_and_24h_update_limit.sql no SQL Editor.'
+        );
+      }
+    }
 
     if (error || !data) {
       if (error?.code === '42P01' || error?.code === 'PGRST205') {
@@ -1741,8 +1944,9 @@ export const SupabasePotholeAdapter = {
       );
     }
 
-    await recordDiagnosticEvent('COMENTARIO', 'Comentário publicado no relato', {
+    await recordDiagnosticEvent('COMENTARIO', parentId ? 'Resposta publicada no comentário' : 'Comentário publicado no relato', {
       potholeId,
+      parentId: parentId || null,
     });
 
     await syncWeeklyRankingSnapshot(activeUserId);

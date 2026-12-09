@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.8';
-export const APP_BUILD_TAG = '2026.12.08-onboarding-modal-ranking-tap-details-and-photo-modal';
+export const APP_VERSION = '1.9.9';
+export const APP_BUILD_TAG = '2026.12.08-comment-replies-and-24h-verification-limit';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.9',
+    date: '08/12/2026',
+    title: 'Respostas em Comentários (1 Nível) e Limite de 24h por Relato',
+    highlights: [
+      'Adicionadas respostas em comentários com indentação em 1 nível, botão "Responder", menção @apelido, barra dispensável "Respondendo a @..." e foco automático no campo de texto.',
+      'Respostas enviam notificação no Sino (type: "comment") ao autor do comentário respondido e ao autor do relato (sem duplicidade), concedendo +1 ponto no Ranking Semanal quando em relatos de terceiros.',
+      'Implementado limite de 24 horas por usuário e por relato em pothole_updates (via SQL trigger e repositório), desabilitando os botões "Continua em Aberto" e "Já foi Resolvido" com aviso do tempo restante.',
+    ],
+  },
   {
     version: '1.9.8',
     date: '08/12/2026',
