@@ -288,8 +288,8 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       var moveTimer = null;
       var lastIsCloseZoom = null;
       var lastZoom = null;
-      var DETAIL_ZOOM_THRESHOLD = 16;
-      var CLUSTER_RADIUS_PX = 52;
+      var DETAIL_ZOOM_THRESHOLD = 18;
+      var CLUSTER_RADIUS_PX = 60;
 
       function postToNative(payload) {
         try {
@@ -393,7 +393,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           return [];
         }
 
-        // Modo Detalhe (zoom >= 16): exibe 100% dos marcadores como miniaturas individuais com foto
+        // Modo Detalhe (zoom >= 18): exibe 100% dos marcadores como miniaturas individuais com foto
         if (zoom >= DETAIL_ZOOM_THRESHOLD) {
           var directEntries = [];
           for (var d = 0; d < markersList.length; d++) {
@@ -402,7 +402,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           return directEntries;
         }
 
-        // Modo Visão Geral / Agrupamento (zoom < 16): exibe 100% dos marcadores como círculos numerados (inclusive count === 1)
+        // Modo Visão Geral / Agrupamento (zoom < 18): exibe 100% dos marcadores como círculos numerados (inclusive count === 1)
         var clusters = [];
         for (var i = 0; i < markersList.length; i++) {
           var m = markersList[i];
@@ -468,22 +468,18 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var ne = bounds.getNorthEast();
         var sw = bounds.getSouthWest();
         var hasSpan = Math.abs(ne.lat - sw.lat) > 0.00005 || Math.abs(ne.lng - sw.lng) > 0.00005;
+        var padded = bounds.pad(0.35);
+        var fitZoom = map.getBoundsZoom(padded, false);
         var targetZoom = Math.min(19, Math.max(currentZoom + 2, DETAIL_ZOOM_THRESHOLD));
 
-        if (!hasSpan || currentZoom >= DETAIL_ZOOM_THRESHOLD - 1) {
-          map.flyTo([cluster.lat, cluster.lng], Math.min(19, Math.max(currentZoom + 2, 17)), {
+        if (!hasSpan || currentZoom >= DETAIL_ZOOM_THRESHOLD - 1 || fitZoom <= currentZoom || fitZoom >= 16) {
+          map.flyTo([cluster.lat, cluster.lng], targetZoom, {
             duration: 0.45,
           });
           return;
         }
 
-        var padded = bounds.pad(0.35);
-        var fitZoom = map.getBoundsZoom(padded, false);
-        if (fitZoom <= currentZoom) {
-          map.flyTo([cluster.lat, cluster.lng], targetZoom, { duration: 0.45 });
-        } else {
-          map.flyToBounds(padded, { maxZoom: targetZoom, duration: 0.45 });
-        }
+        map.flyToBounds(padded, { maxZoom: targetZoom, duration: 0.45 });
       }
 
       function reconcileMarkers(forceIconUpdate) {
