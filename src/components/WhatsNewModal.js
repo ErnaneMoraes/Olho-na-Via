@@ -68,9 +68,8 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
             showsVerticalScrollIndicator={false}
           >
             <Text style={[styles.introText, { color: colors.textSecondary }]}>
-              Toda semana os colaboradores disputam o Ranking Semanal (acessível pelo ícone de
-              troféu dourado no topo). Os 3 primeiros colocados recebem um selo de coroa ou medalha
-              exibido ao lado do nome na tela principal!
+              Toda semana os colaboradores disputam o Ranking Semanal. Os 3 primeiros colocados
+              recebem um selo de coroa ou medalha exibido ao lado do nome na tela principal!
             </Text>
 
             <View style={styles.highlightsList}>
