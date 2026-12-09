@@ -2,6 +2,64 @@
 -- notificações de teste administrativas e troca obrigatória de senha no próximo login.
 -- Execute no SQL Editor do projeto Supabase antes de testar a v1.9.12.
 
+-- 0. Sincroniza public.is_app_admin() delegando para public.is_admin() / public.is_admin(uuid)
+--    com fallback seguro para public.app_admins (evitando recursão circular).
+create or replace function public.is_app_admin()
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  v_result boolean := false;
+begin
+  if auth.uid() is null then
+    return false;
+  end if;
+
+  if exists (
+    select 1
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname = 'is_admin'
+       and p.pronargs = 1
+  ) then
+    execute 'select coalesce(public.is_admin($1), false)'
+       into v_result
+      using auth.uid();
+    return coalesce(v_result, false);
+  end if;
+
+  if exists (
+    select 1
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname = 'is_admin'
+       and p.pronargs = 0
+       and p.prosrc not ilike '%is_app_admin%'
+  ) then
+    execute 'select coalesce(public.is_admin(), false)'
+       into v_result;
+    return coalesce(v_result, false);
+  end if;
+
+  if to_regclass('public.app_admins') is not null then
+    execute 'select exists (select 1 from public.app_admins where user_id = $1)'
+       into v_result
+      using auth.uid();
+    return coalesce(v_result, false);
+  end if;
+
+  return false;
+end;
+$$;
+
+revoke all on function public.is_app_admin() from public, anon;
+grant execute on function public.is_app_admin() to authenticated;
+
 -- 1. Garante coluna pothole_id anulável em user_notifications e tabela weekly_rank_snapshots
 alter table public.user_notifications
   alter column pothole_id drop not null;
