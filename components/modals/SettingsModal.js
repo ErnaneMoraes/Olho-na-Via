@@ -203,7 +203,7 @@ export function SettingsModal({
   const [passwordSuccess, setPasswordSuccess] = useState('');
   const { shakeStyle: profileShakeStyle, triggerShake: triggerProfileShake } = useShakeAnimation();
 
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
   const isCompactWidth = windowWidth < 600;
   const isRealAdmin = Boolean(session?.isAdmin && !session?.isDemo);
@@ -217,7 +217,8 @@ export function SettingsModal({
     }
   }, [effectiveIsAdmin, showAdminPanel]);
 
-  const topSafePadding = isWeb
+  const topSafePadding = 16;
+  const backdropTopPadding = isWeb
     ? 16
     : Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 12) + 8;
 
@@ -412,13 +413,15 @@ export function SettingsModal({
   const settingsBody = (
     <View
       style={[
-        isWeb ? styles.screenCardWeb : styles.screen,
+        styles.screenCard,
         {
           backgroundColor: colors.background,
+          maxHeight: isWeb ? '88dvh' : Math.round(windowHeight * 0.88),
           paddingTop: topSafePadding,
-          paddingBottom: isWeb ? 16 : Math.max(12, insets.bottom),
+          paddingBottom: isWeb ? 16 : Math.max(16, insets.bottom),
         },
-        isWeb ? [cardShadow, { borderColor: colors.border, borderWidth }] : null,
+        cardShadow,
+        { borderColor: colors.border, borderWidth },
       ]}
     >
       <View style={[SharedStyles.contentContainer, styles.header]}>
@@ -466,7 +469,7 @@ export function SettingsModal({
       </View>
 
       <ScrollView
-        style={isWeb ? styles.webScroll : undefined}
+        style={styles.webScroll}
         contentContainerStyle={[SharedStyles.contentContainer, styles.scrollContent]}
         showsVerticalScrollIndicator={false}
       >
@@ -1294,7 +1297,7 @@ export function SettingsModal({
   return (
     <Modal
       visible={visible}
-      transparent={isWeb}
+      transparent
       animationType={isWeb ? 'fade' : 'slide'}
       onRequestClose={() => {
         if (pendingAnonymousTarget !== null) {
@@ -1315,39 +1318,34 @@ export function SettingsModal({
           onComplete={() => setShowQuickGuide(false)}
         />
       ) : showAdminPanel && effectiveIsAdmin ? (
-        isWeb ? (
-          <View
-            style={[
-              styles.webBackdrop,
-              { justifyContent: isCompactWidth ? 'flex-end' : 'center' },
-            ]}
-          >
-            <AdminPanelModal
-              inline
-              session={session}
-              onClose={() => setShowAdminPanel(false)}
-              onModerationChange={onModerationChange}
-            />
-          </View>
-        ) : (
+        <View
+          style={[
+            styles.webBackdrop,
+            {
+              paddingTop: backdropTopPadding,
+              justifyContent: isCompactWidth ? 'flex-end' : 'center',
+            },
+          ]}
+        >
           <AdminPanelModal
             inline
             session={session}
             onClose={() => setShowAdminPanel(false)}
             onModerationChange={onModerationChange}
           />
-        )
-      ) : isWeb ? (
+        </View>
+      ) : (
         <View
           style={[
             styles.webBackdrop,
-            { justifyContent: isCompactWidth ? 'flex-end' : 'center' },
+            {
+              paddingTop: backdropTopPadding,
+              justifyContent: isCompactWidth ? 'flex-end' : 'center',
+            },
           ]}
         >
           {settingsBody}
         </View>
-      ) : (
-        settingsBody
       )}
       <ConfirmModal
         inline
@@ -1375,10 +1373,9 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     alignItems: 'center',
   },
-  screenCardWeb: {
+  screenCard: {
     width: '100%',
     maxWidth: 520,
-    maxHeight: '88dvh',
     borderRadius: 24,
     paddingHorizontal: 16,
     overflow: 'hidden',

@@ -369,8 +369,9 @@ export function PhotoReviewModal({
             },
           ]}
         >
-          <View
-            ref={touchAreaRef}
+          <View style={styles.canvasStage}>
+            <View
+              ref={touchAreaRef}
             onLayout={(e) => {
               const { width: fw, height: fh } = e.nativeEvent.layout;
               frameSizeRef.current = { width: fw, height: fh };
@@ -401,6 +402,7 @@ export function PhotoReviewModal({
                 ]}
               />
             ))}
+            </View>
           </View>
 
           <View style={styles.toolbarRow}>
@@ -561,9 +563,16 @@ const styles = StyleSheet.create({
   imageFrameOuter: {
     overflow: 'hidden',
   },
+  canvasStage: {
+    width: '100%',
+    backgroundColor: '#111827',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   canvasTouchArea: {
     width: '100%',
     maxHeight: 380,
+    alignSelf: 'center',
     position: 'relative',
     overflow: 'hidden',
     backgroundColor: '#111827',

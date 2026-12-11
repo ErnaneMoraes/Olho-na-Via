@@ -141,6 +141,7 @@ export function PotholeCameraModal({
   } = useAppSettings();
 
   const cameraRef = useRef(null);
+  const hasRequestedPermissionRef = useRef(false);
   const [permission, requestPermission] = useCameraPermissions();
   const [facing] = useState('back');
   const [isCameraReady, setIsCameraReady] = useState(false);
@@ -158,6 +159,7 @@ export function PotholeCameraModal({
 
   useEffect(() => {
     if (!visible) {
+      hasRequestedPermissionRef.current = false;
       setCapturedPhoto(null);
       setIsCameraReady(false);
       setNoticeAccepted(false);
@@ -168,10 +170,18 @@ export function PotholeCameraModal({
       return;
     }
 
-    if (!isDesktopBlocked && permission && !permission.granted && permission.canAskAgain) {
+    if (
+      !isWeb &&
+      !isDesktopBlocked &&
+      !hasRequestedPermissionRef.current &&
+      permission &&
+      !permission.granted &&
+      permission.canAskAgain
+    ) {
+      hasRequestedPermissionRef.current = true;
       requestPermission().catch(() => {});
     }
-  }, [visible, isDesktopBlocked, permission, requestPermission]);
+  }, [visible, isWeb, isDesktopBlocked, permission, requestPermission]);
 
   const handleCancel = async () => {
     if (isCapturingPhoto || checkingSafety) return;
@@ -372,6 +382,7 @@ export function PotholeCameraModal({
       ]}
     >
       <ScrollView
+        style={styles.noticeScrollView}
         contentContainerStyle={[SharedStyles.contentContainer, styles.noticeScroll]}
         showsVerticalScrollIndicator={false}
       >
@@ -598,7 +609,7 @@ export function PotholeCameraModal({
       </View>
 
       {isCapturingPhoto || checkingSafety ? (
-        <View style={styles.capturingOverlay}>
+        <View collapsable={false} style={styles.capturingOverlay}>
           <View
             style={[
               styles.capturingCard,
@@ -678,6 +689,9 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '700',
+  },
+  noticeScrollView: {
+    width: '100%',
   },
   noticeScroll: {
     flexGrow: 1,
@@ -810,6 +824,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 24,
     zIndex: 40,
+    elevation: 20,
   },
   capturingCard: {
     paddingHorizontal: 24,
@@ -855,6 +870,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   gateCard: {
+    width: '100%',
+    maxWidth: 520,
     padding: 24,
     alignItems: 'center',
     gap: 14,
