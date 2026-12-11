@@ -13,6 +13,7 @@ import {
   StatusBar,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -125,10 +126,12 @@ export function PotholeCameraModal({
   onClose,
   onPhotoConfirmed,
   fallbackCoords = null,
+  initialReviewPhoto = null,
   guideText = 'Enquadre o problema na via',
   previewTitle = 'Revisar Foto do Problema',
 }) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const {
     colors,
     isDark,
@@ -170,6 +173,13 @@ export function PotholeCameraModal({
       return;
     }
 
+    if (initialReviewPhoto?.uri) {
+      setCapturedPhoto(initialReviewPhoto);
+      setNoticeAccepted(true);
+      setErrorMsg('');
+      return;
+    }
+
     if (
       !isWeb &&
       !isDesktopBlocked &&
@@ -181,7 +191,7 @@ export function PotholeCameraModal({
       hasRequestedPermissionRef.current = true;
       requestPermission().catch(() => {});
     }
-  }, [visible, isWeb, isDesktopBlocked, permission, requestPermission]);
+  }, [visible, initialReviewPhoto, isWeb, isDesktopBlocked, permission, requestPermission]);
 
   const handleCancel = async () => {
     if (isCapturingPhoto || checkingSafety) return;
@@ -609,7 +619,7 @@ export function PotholeCameraModal({
       </View>
 
       {isCapturingPhoto || checkingSafety ? (
-        <View collapsable={false} style={styles.capturingOverlay}>
+        <View collapsable={false} style={[styles.capturingOverlay, { width: windowWidth, height: windowHeight }]}>
           <View
             style={[
               styles.capturingCard,

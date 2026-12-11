@@ -159,8 +159,8 @@ export function AuthScreen({ onAuthenticated, initialMode = 'login' }) {
           SharedStyles.contentContainer,
           styles.scrollContent,
           {
-            paddingTop: Math.max(58, insets.top + 48),
-            paddingBottom: Math.max(24, insets.bottom + 16),
+            paddingTop: Math.max(18, insets.top + 10),
+            paddingBottom: Math.max(14, insets.bottom + 8),
           },
         ]}
         keyboardShouldPersistTaps="handled"
@@ -168,7 +168,7 @@ export function AuthScreen({ onAuthenticated, initialMode = 'login' }) {
       >
         <View style={styles.brandBlock}>
           <View style={[styles.logoBadge, { backgroundColor: colors.primary }]}>
-            <FontAwesome6 name="road" size={26} color={colors.primaryText} />
+            <FontAwesome6 name="road" size={22} color={colors.primaryText} />
           </View>
           <Text
             style={[
@@ -479,32 +479,32 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: 18,
-    gap: 18,
+    gap: 12,
   },
   brandBlock: {
     alignItems: 'center',
-    gap: 8,
+    gap: 4,
   },
   logoBadge: {
-    width: 62,
-    height: 62,
-    borderRadius: 20,
+    width: 48,
+    height: 48,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,
   },
   appTitle: {
-    fontSize: 26,
+    fontSize: 22,
   },
   appSubtitle: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
     textAlign: 'center',
-    maxWidth: 340,
+    maxWidth: 320,
   },
   card: {
-    padding: 18,
-    gap: 14,
+    padding: 14,
+    gap: 10,
   },
   segmented: {
     flexDirection: 'row',
@@ -513,7 +513,7 @@ const styles = StyleSheet.create({
   },
   segmentBtn: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -532,7 +532,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
-    minHeight: 48,
+    minHeight: 44,
     gap: 10,
   },
   input: {

@@ -385,6 +385,33 @@ export async function fetchPendingRepairReviewForPothole(userId, potholeId) {
 /**
  * Marca uma notificação específica como lida.
  */
+export async function deleteNotificationById(notificationId) {
+  if (!isSupabaseConfigured() || !supabase || !notificationId) return false;
+  try {
+    const { error } = await supabase
+      .from('user_notifications')
+      .delete()
+      .eq('id', notificationId);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function clearAllReportNotifications(userId) {
+  if (!isSupabaseConfigured() || !supabase || !userId) return false;
+  try {
+    const { error } = await supabase
+      .from('user_notifications')
+      .delete()
+      .eq('recipient_user_id', userId)
+      .neq('type', 'ranking');
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 export async function markNotificationRead(notificationId) {
   if (!isSupabaseConfigured() || !notificationId) {
     return false;

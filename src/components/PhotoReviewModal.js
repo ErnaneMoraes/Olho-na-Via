@@ -16,7 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SharedStyles } from '../../components/StyleSheet/Styles';
 import {
-  CancelButton,
+  PrimaryButton,
   SaveButton,
   SecondaryButton,
 } from '../../components/common/Buttons';
@@ -115,6 +115,7 @@ export function PhotoReviewModal({
 
   const [redactionBars, setRedactionBars] = useState([]);
   const [activeDraftBar, setActiveDraftBar] = useState(null);
+  const [redactionMode, setRedactionMode] = useState(false);
   const [privacyConfirmed, setPrivacyConfirmed] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -124,6 +125,7 @@ export function PhotoReviewModal({
   const touchAreaRef = useRef(null);
   const dragOriginRef = useRef(null);
   const processingRef = useRef(false);
+  const redactionModeRef = useRef(false);
 
   const getTouchCoords = (evt) => {
     const ne = evt?.nativeEvent || {};
@@ -153,8 +155,13 @@ export function PhotoReviewModal({
   }, [processing]);
 
   useEffect(() => {
+    redactionModeRef.current = redactionMode;
+  }, [redactionMode]);
+
+  useEffect(() => {
     setRedactionBars([]);
     setActiveDraftBar(null);
+    setRedactionMode(false);
     setPrivacyConfirmed(false);
     setProcessing(false);
     setErrorMsg('');
@@ -192,8 +199,8 @@ export function PhotoReviewModal({
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => !processingRef.current,
-        onMoveShouldSetPanResponder: () => !processingRef.current,
+        onStartShouldSetPanResponder: () => redactionModeRef.current && !processingRef.current,
+        onMoveShouldSetPanResponder: () => redactionModeRef.current && !processingRef.current,
         onPanResponderGrant: (evt) => {
           const { x: lx, y: ly } = getTouchCoords(evt);
           dragOriginRef.current = { x: lx, y: ly };
@@ -336,27 +343,10 @@ export function PhotoReviewModal({
       </View>
 
       <ScrollView
+        scrollEnabled={!redactionMode}
         contentContainerStyle={[SharedStyles.contentContainer, styles.scrollBody]}
         showsVerticalScrollIndicator={false}
       >
-        <View
-          style={[
-            styles.hintCard,
-            {
-              backgroundColor: colors.accentSoft,
-              borderColor: colors.border,
-              borderWidth: 1,
-              borderRadius: radiusInput,
-            },
-          ]}
-        >
-          <FontAwesome6 name="hand" size={14} color={colors.primary} />
-          <Text style={[styles.hintText, { color: colors.text }]}>
-            Se alguma placa de veículo ou número de casa apareceu no fundo, deslize o dedo sobre a
-            foto abaixo para cobrir com uma tarja escura antes de enviar.
-          </Text>
-        </View>
-
         <View
           style={[
             styles.imageFrameOuter,
@@ -379,7 +369,9 @@ export function PhotoReviewModal({
             style={[
               styles.canvasTouchArea,
               { aspectRatio: photoAspectRatio },
-              Platform.OS === 'web' ? { touchAction: 'none', userSelect: 'none' } : null,
+              Platform.OS === 'web'
+                ? { touchAction: redactionMode ? 'none' : 'pan-y', userSelect: 'none' }
+                : null,
             ]}
             {...panResponder.panHandlers}
           >
@@ -410,19 +402,48 @@ export function PhotoReviewModal({
               Tarjas aplicadas: {redactionBars.length}
             </Text>
             <View style={styles.toolbarActions}>
+              {redactionMode ? (
+                <PrimaryButton
+                  compact
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}
+                  label="Concluir"
+                  icon="check"
+                  disabled={processing}
+                  onPress={() => setRedactionMode(false)}
+                  style={styles.toolbarBtn}
+                />
+              ) : (
+                <SecondaryButton
+                  compact
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}
+                  label="Borrar"
+                  icon="highlighter"
+                  disabled={processing}
+                  onPress={() => setRedactionMode(true)}
+                  style={styles.toolbarBtn}
+                />
+              )}
               <SecondaryButton
                 compact
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
                 label="Desfazer"
                 icon="rotate-left"
                 disabled={redactionBars.length === 0 || processing}
                 onPress={() => setRedactionBars((prev) => prev.slice(0, -1))}
+                style={styles.toolbarBtn}
               />
               <SecondaryButton
                 compact
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
                 label="Limpar"
                 icon="eraser"
                 disabled={redactionBars.length === 0 || processing}
                 onPress={() => setRedactionBars([])}
+                style={styles.toolbarBtn}
               />
             </View>
           </View>
@@ -486,7 +507,6 @@ export function PhotoReviewModal({
           />
         </View>
 
-        <CancelButton label="Cancelar" onPress={onCancel} disabled={processing} />
       </ScrollView>
 
       {redactionTask && NativeWebView ? (
@@ -548,18 +568,6 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingBottom: 24,
   },
-  hintCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    padding: 11,
-    gap: 9,
-  },
-  hintText: {
-    flex: 1,
-    fontSize: 15,
-    lineHeight: 22,
-    fontWeight: '600',
-  },
   imageFrameOuter: {
     overflow: 'hidden',
   },
@@ -598,7 +606,13 @@ const styles = StyleSheet.create({
   toolbarActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
+    width: '100%',
+  },
+  toolbarBtn: {
+    flex: 1,
+    minWidth: 0,
   },
   confirmCard: {
     flexDirection: 'row',
