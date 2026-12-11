@@ -1,5 +1,5 @@
 import { FontAwesome6 } from '@expo/vector-icons';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Animated,
   Modal,
@@ -13,6 +13,7 @@ import {
 import { SharedStyles } from '../../components/StyleSheet/Styles';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { StaggeredItem, useModalScaleIn } from '../utils/motion';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { UndoSnackbar } from './UndoSnackbar';
 
 export function NotificationsModal({
@@ -21,13 +22,26 @@ export function NotificationsModal({
   openingNotificationId = null,
   markingAllRead = false,
   undoAllReadVisible = false,
+  undoDeleteVisible = false,
+  undoDeleteType = 'single',
   onSelectNotification,
+  onDeleteNotification,
+  onClearAll,
   onMarkAllRead,
   onUndoMarkAllRead,
   onCommitMarkAllRead,
+  onUndoDelete,
+  onCommitDelete,
   onClose,
 }) {
   const isWeb = Platform.OS === 'web';
+  const [confirmClearAllVisible, setConfirmClearAllVisible] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setConfirmClearAllVisible(false);
+    }
+  }, [visible]);
   const { animatedCardStyle } = useModalScaleIn(visible);
   const {
     colors,
@@ -93,22 +107,43 @@ export function NotificationsModal({
               ) : null}
             </View>
 
-            <Pressable
-              onPress={onClose}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Fechar notificações"
-              style={({ pressed, hovered }) => [
-                styles.closeBtn,
-                isWeb ? styles.webPointer : null,
-                {
-                  backgroundColor: colors.surfaceMuted,
-                  opacity: pressed ? 0.8 : hovered ? 0.9 : 1,
-                },
-              ]}
-            >
-              <FontAwesome6 name="xmark" size={15} color={colors.text} />
-            </Pressable>
+            <View style={styles.headerActions}>
+              {reportItems.length > 0 && typeof onClearAll === 'function' ? (
+                <Pressable
+                  onPress={() => setConfirmClearAllVisible(true)}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Limpar todas as notificações"
+                  style={({ pressed, hovered }) => [
+                    styles.clearHeaderBtn,
+                    isWeb ? styles.webPointer : null,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      opacity: pressed ? 0.78 : hovered ? 0.9 : 1,
+                    },
+                  ]}
+                >
+                  <FontAwesome6 name="trash-can" size={13} color={colors.textSecondary} />
+                </Pressable>
+              ) : null}
+
+              <Pressable
+                onPress={onClose}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Fechar notificações"
+                style={({ pressed, hovered }) => [
+                  styles.closeBtn,
+                  isWeb ? styles.webPointer : null,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    opacity: pressed ? 0.8 : hovered ? 0.9 : 1,
+                  },
+                ]}
+              >
+                <FontAwesome6 name="xmark" size={15} color={colors.text} />
+              </Pressable>
+            </View>
           </View>
 
           {unreadCount > 0 && typeof onMarkAllRead === 'function' ? (
@@ -252,14 +287,34 @@ export function NotificationsModal({
                         )}
                       </View>
 
-                      <Text
-                        style={[
-                          styles.dateText,
-                          { color: colors.textMuted, fontVariant: typography.fontVariant },
-                        ]}
-                      >
-                        {item.createdAtFormatted}
-                      </Text>
+                      <View style={styles.itemTopRight}>
+                        <Text
+                          style={[
+                            styles.dateText,
+                            { color: colors.textMuted, fontVariant: typography.fontVariant },
+                          ]}
+                        >
+                          {item.createdAtFormatted}
+                        </Text>
+                        {typeof onDeleteNotification === 'function' ? (
+                          <Pressable
+                            onPress={(e) => {
+                              e?.stopPropagation?.();
+                              onDeleteNotification(item);
+                            }}
+                            hitSlop={10}
+                            accessibilityRole="button"
+                            accessibilityLabel="Excluir notificação"
+                            style={({ pressed }) => [
+                              styles.itemDeleteBtn,
+                              isWeb ? styles.webPointer : null,
+                              { opacity: pressed ? 0.6 : 0.8 },
+                            ]}
+                          >
+                            <FontAwesome6 name="xmark" size={12} color={colors.textMuted} />
+                          </Pressable>
+                        ) : null}
+                      </View>
                     </View>
 
                     <Text
@@ -299,11 +354,33 @@ export function NotificationsModal({
         </Animated.View>
 
         <UndoSnackbar
-          visible={Boolean(undoAllReadVisible)}
-          message="Todas as notificações marcadas como lidas"
+          visible={Boolean(undoAllReadVisible || undoDeleteVisible)}
+          message={
+            undoDeleteVisible
+              ? undoDeleteType === 'all'
+                ? 'Todas as notificações foram limpas'
+                : 'Notificação removida'
+              : 'Todas as notificações marcadas como lidas'
+          }
           durationMs={4000}
-          onUndo={onUndoMarkAllRead}
-          onTimeout={onCommitMarkAllRead}
+          onUndo={undoDeleteVisible ? onUndoDelete : onUndoMarkAllRead}
+          onTimeout={undoDeleteVisible ? onCommitDelete : onCommitMarkAllRead}
+        />
+
+        <ConfirmModal
+          inline
+          danger
+          visible={confirmClearAllVisible}
+          title="Limpar todas as notificações?"
+          message="Esta ação removerá todas as notificações do histórico."
+          icon="trash-can"
+          confirmLabel="Limpar Tudo"
+          cancelLabel="Cancelar"
+          onConfirm={() => {
+            setConfirmClearAllVisible(false);
+            onClearAll?.();
+          }}
+          onCancel={() => setConfirmClearAllVisible(false)}
         />
       </View>
     </Modal>
@@ -332,6 +409,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  clearHeaderBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemTopRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  itemDeleteBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerLeft: {
     flexDirection: 'row',

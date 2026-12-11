@@ -41,6 +41,8 @@ import {
   fetchPendingRepairReviews,
   fetchReportNotificationHistory,
   fetchUnreadRankingNotifications,
+  clearAllReportNotifications,
+  deleteNotificationById,
   markAllReportNotificationsRead,
   markNotificationRead,
   markRankingNotificationsRead,
@@ -186,10 +188,13 @@ export function MapHomeScreen({
 
   const [newReportModalVisible, setNewReportModalVisible] = useState(false);
   const [draftMedia, setDraftMedia] = useState(null);
+  const [reviewReturnPhoto, setReviewReturnPhoto] = useState(null);
   const [pendingVerificationDraft, setPendingVerificationDraft] = useState(null);
   const [postSubmitModalVisible, setPostSubmitModalVisible] = useState(false);
   const [pendingMarkAllRead, setPendingMarkAllRead] = useState(null);
   const pendingMarkAllReadRef = useRef(null);
+  const [pendingDeleteNotif, setPendingDeleteNotif] = useState(null);
+  const pendingDeleteNotifRef = useRef(null);
   const reducedMotion = useReducedMotion();
   const { animatedCardStyle: postSubmitCardStyle } = useModalScaleIn(postSubmitModalVisible);
   const postSubmitCheckScale = useRef(new Animated.Value(1)).current;
@@ -848,6 +853,74 @@ export function MapHomeScreen({
     setReportNotifications(pending.previousList);
   }, []);
 
+  const commitPendingDeleteNotif = useCallback(async (overridePayload = null) => {
+    const pending = overridePayload || pendingDeleteNotifRef.current;
+    if (!pending) return;
+    pendingDeleteNotifRef.current = null;
+    setPendingDeleteNotif(null);
+    try {
+      const ok =
+        pending.type === 'all'
+          ? await clearAllReportNotifications(pending.userId)
+          : await deleteNotificationById(pending.itemId);
+      if (!ok) {
+        setReportNotifications(pending.previousList);
+      }
+    } catch {
+      setReportNotifications(pending.previousList);
+    }
+  }, []);
+
+  const handleUndoDeleteNotif = useCallback(() => {
+    const pending = pendingDeleteNotifRef.current;
+    if (!pending) return;
+    pendingDeleteNotifRef.current = null;
+    setPendingDeleteNotif(null);
+    hapticSelection();
+    setReportNotifications(pending.previousList);
+  }, []);
+
+  const handleDeleteNotification = useCallback(
+    (item) => {
+      if (!item?.id || !session?.userId || session?.isDemo) return;
+      if (pendingDeleteNotifRef.current) {
+        commitPendingDeleteNotif(pendingDeleteNotifRef.current);
+      }
+      hapticSelection();
+      const payload = {
+        type: 'single',
+        userId: session.userId,
+        itemId: item.id,
+        previousList: reportNotifications,
+      };
+      pendingDeleteNotifRef.current = payload;
+      setPendingDeleteNotif(payload);
+      setReportNotifications((prev) => prev.filter((n) => n.id !== item.id));
+    },
+    [session?.userId, session?.isDemo, reportNotifications, commitPendingDeleteNotif]
+  );
+
+  const handleClearAllReportNotifications = useCallback(() => {
+    if (!session?.userId || session?.isDemo) return;
+    if (pendingDeleteNotifRef.current) {
+      commitPendingDeleteNotif(pendingDeleteNotifRef.current);
+    }
+    hapticSelection();
+    if (pendingMarkAllReadRef.current) {
+      pendingMarkAllReadRef.current = null;
+      setPendingMarkAllRead(null);
+    }
+    const payload = {
+      type: 'all',
+      userId: session.userId,
+      itemId: null,
+      previousList: reportNotifications,
+    };
+    pendingDeleteNotifRef.current = payload;
+    setPendingDeleteNotif(payload);
+    setReportNotifications([]);
+  }, [session?.userId, session?.isDemo, reportNotifications, commitPendingDeleteNotif]);
+
   const handleMarkAllReportNotificationsRead = useCallback(() => {
     if (!session?.userId || session?.isDemo || markingAllNotificationsRead) return;
     if (pendingMarkAllReadRef.current) return;
@@ -859,18 +932,26 @@ export function MapHomeScreen({
   }, [session?.userId, session?.isDemo, markingAllNotificationsRead, reportNotifications]);
 
   useEffect(() => {
-    if (!notificationsVisible && pendingMarkAllReadRef.current) {
-      commitPendingMarkAllRead();
+    if (!notificationsVisible) {
+      if (pendingMarkAllReadRef.current) {
+        commitPendingMarkAllRead();
+      }
+      if (pendingDeleteNotifRef.current) {
+        commitPendingDeleteNotif();
+      }
     }
-  }, [notificationsVisible, commitPendingMarkAllRead]);
+  }, [notificationsVisible, commitPendingMarkAllRead, commitPendingDeleteNotif]);
 
   useEffect(
     () => () => {
       if (pendingMarkAllReadRef.current) {
         commitPendingMarkAllRead();
       }
+      if (pendingDeleteNotifRef.current) {
+        commitPendingDeleteNotif();
+      }
     },
-    [commitPendingMarkAllRead]
+    [commitPendingMarkAllRead, commitPendingDeleteNotif]
   );
 
   const handleMarkerPressById = useCallback(
@@ -917,6 +998,7 @@ export function MapHomeScreen({
 
   const handleCameraClose = useCallback(() => {
     setCameraModalVisible(false);
+    setReviewReturnPhoto(null);
     if (cameraContext.mode === 'verification' && selectedPothole) {
       setDetailModalVisible(true);
     }
@@ -925,6 +1007,7 @@ export function MapHomeScreen({
   const handlePhotoConfirmed = useCallback(
     (media) => {
       setCameraModalVisible(false);
+      setReviewReturnPhoto(null);
       if (cameraContext.mode === 'verification') {
         setPendingVerificationDraft({
           nextStatus: cameraContext.nextStatus,
@@ -944,10 +1027,25 @@ export function MapHomeScreen({
       await deletePotholePhotos(draftMedia.thumbUri, draftMedia.fullUri);
     }
     setDraftMedia(null);
+    setReviewReturnPhoto(null);
     setNewReportModalVisible(false);
     setCameraContext({ mode: 'new_report' });
     setCameraModalVisible(true);
   }, [draftMedia]);
+
+  const handleBackToPhotoReview = useCallback(() => {
+    if (!draftMedia?.fullUri && !draftMedia?.thumbUri) {
+      handleRetakeFromReport();
+      return;
+    }
+    setNewReportModalVisible(false);
+    setCameraContext({ mode: 'new_report' });
+    setReviewReturnPhoto({
+      uri: draftMedia.fullUri || draftMedia.thumbUri,
+      capturedCoords: draftMedia.capturedCoords || null,
+    });
+    setCameraModalVisible(true);
+  }, [draftMedia, handleRetakeFromReport]);
 
   const handleReportPublished = useCallback(
     (newReport) => {
@@ -1897,6 +1995,7 @@ export function MapHomeScreen({
       <PotholeCameraModal
         visible={cameraModalVisible}
         fallbackCoords={userCoords}
+        initialReviewPhoto={reviewReturnPhoto}
         guideText={cameraGuideText}
         previewTitle={cameraPreviewTitle}
         onClose={handleCameraClose}
@@ -1914,6 +2013,7 @@ export function MapHomeScreen({
           setDraftMedia(null);
         }}
         onRetakePhoto={handleRetakeFromReport}
+        onBackToReview={handleBackToPhotoReview}
         onReportPublished={handleReportPublished}
       />
 
@@ -2019,10 +2119,16 @@ export function MapHomeScreen({
         openingNotificationId={openingNotificationId}
         markingAllRead={markingAllNotificationsRead}
         undoAllReadVisible={Boolean(pendingMarkAllRead)}
+        undoDeleteVisible={Boolean(pendingDeleteNotif)}
+        undoDeleteType={pendingDeleteNotif?.type || 'single'}
         onSelectNotification={handleOpenNotification}
+        onDeleteNotification={handleDeleteNotification}
+        onClearAll={handleClearAllReportNotifications}
         onMarkAllRead={handleMarkAllReportNotificationsRead}
         onUndoMarkAllRead={handleUndoMarkAllRead}
         onCommitMarkAllRead={commitPendingMarkAllRead}
+        onUndoDelete={handleUndoDeleteNotif}
+        onCommitDelete={commitPendingDeleteNotif}
         onClose={() => setNotificationsVisible(false)}
       />
 

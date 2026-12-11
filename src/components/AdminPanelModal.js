@@ -69,6 +69,8 @@ function confirmSingle(title, message, confirmLabel, onConfirmed) {
   ]);
 }
 
+const ALL_USERS_TARGET = '__ALL__';
+
 function shortId(id) {
   const s = String(id || '');
   return s.length > 12 ? `${s.slice(0, 8)}…` : s;
@@ -133,6 +135,7 @@ export function AdminPanelModal({
   const [testNotifTargetUserId, setTestNotifTargetUserId] = useState(session?.userId || '');
   const [testNotifPickerOpen, setTestNotifPickerOpen] = useState(false);
   const [testNotifType, setTestNotifType] = useState('ranking'); // 'ranking' | 'comment'
+  const [testNotifTitle, setTestNotifTitle] = useState('');
   const [testNotifMessage, setTestNotifMessage] = useState('');
   const [testNotifBusy, setTestNotifBusy] = useState(false);
   const [testNotifStatus, setTestNotifStatus] = useState('idle');
@@ -197,6 +200,7 @@ export function AdminPanelModal({
       setTestNotifOpen(false);
       setTestNotifPickerOpen(false);
       setTestNotifType('ranking');
+      setTestNotifTitle('');
       setTestNotifMessage('');
       setTestNotifFeedback(null);
       setZoomMedia(null);
@@ -420,18 +424,24 @@ export function AdminPanelModal({
 
   const handleSendTestNotification = async () => {
     if (!testNotifTargetUserId || testNotifBusy) return;
+    const isBroadcast = testNotifTargetUserId === ALL_USERS_TARGET;
     setTestNotifBusy(true);
     setTestNotifStatus('loading');
     setTestNotifFeedback(null);
     try {
       await adminSendTestNotification({
-        targetUserId: testNotifTargetUserId,
+        targetUserId: isBroadcast ? null : testNotifTargetUserId,
+        sendToAll: isBroadcast,
         notifType: testNotifType,
         customMessage: testNotifMessage,
+        customTitle: testNotifTitle,
       });
-      const recipient = profiles.find((p) => p.id === testNotifTargetUserId);
-      const recipientLabel =
-        recipient?.id === session?.userId
+      const recipient = isBroadcast
+        ? null
+        : profiles.find((p) => p.id === testNotifTargetUserId);
+      const recipientLabel = isBroadcast
+        ? 'todos os usuários'
+        : recipient?.id === session?.userId
           ? `${recipient?.nickname || 'Você'} (Você)`
           : recipient?.nickname || shortId(testNotifTargetUserId);
       const channelLabel =
@@ -439,6 +449,7 @@ export function AdminPanelModal({
           ? 'Ranking Semanal (Troféu)'
           : 'Atividade / Comentário (Sininho)';
 
+      setTestNotifTitle('');
       setTestNotifMessage('');
       setTestNotifStatus('success');
       hapticSuccess();
@@ -1049,8 +1060,10 @@ export function AdminPanelModal({
       );
     }
 
-    const selectedTestRecipient =
-      profiles.find((p) => p.id === testNotifTargetUserId) || profiles[0] || null;
+    const isAllUsersTarget = testNotifTargetUserId === ALL_USERS_TARGET;
+    const selectedTestRecipient = isAllUsersTarget
+      ? null
+      : profiles.find((p) => p.id === testNotifTargetUserId) || profiles[0] || null;
     const isSelectedTestRecipientSelf =
       Boolean(selectedTestRecipient?.id) && selectedTestRecipient.id === session?.userId;
 
@@ -1120,11 +1133,20 @@ export function AdminPanelModal({
               >
                 <View style={styles.denseRowMain}>
                   <Text numberOfLines={1} style={[styles.denseRowTitle, { color: colors.text }]}>
-                    {selectedTestRecipient
-                      ? `${selectedTestRecipient.nickname || 'Cidadão'}${isSelectedTestRecipientSelf ? ' (Você)' : ''}`
-                      : 'Selecione um usuário'}
+                    {isAllUsersTarget
+                      ? 'Todos os usuários (Broadcast)'
+                      : selectedTestRecipient
+                        ? `${selectedTestRecipient.nickname || 'Cidadão'}${isSelectedTestRecipientSelf ? ' (Você)' : ''}`
+                        : 'Selecione um usuário'}
                   </Text>
-                  {selectedTestRecipient?.email ? (
+                  {isAllUsersTarget ? (
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.denseRowSubtitle, { color: colors.textSecondary }]}
+                    >
+                      Enviar para toda a base ({profiles.length} cadastrados)
+                    </Text>
+                  ) : selectedTestRecipient?.email ? (
                     <Text
                       numberOfLines={1}
                       style={[styles.denseRowSubtitle, { color: colors.textSecondary }]}
@@ -1153,6 +1175,34 @@ export function AdminPanelModal({
                   ]}
                   nestedScrollEnabled
                 >
+                  <Pressable
+                    key={ALL_USERS_TARGET}
+                    onPress={() => {
+                      setTestNotifTargetUserId(ALL_USERS_TARGET);
+                      setTestNotifPickerOpen(false);
+                      setTestNotifFeedback(null);
+                    }}
+                    style={[
+                      styles.recipientOptionRow,
+                      isAllUsersTarget ? { backgroundColor: colors.accentSoft } : null,
+                      isWeb ? styles.webPointer : null,
+                    ]}
+                  >
+                    <View style={styles.denseRowMain}>
+                      <Text numberOfLines={1} style={[styles.recipientOptionTitle, { color: colors.primary }]}>
+                        Todos os usuários (Broadcast)
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.denseRowSubtitle, { color: colors.textSecondary }]}
+                      >
+                        Envia para toda a base ({profiles.length} usuários)
+                      </Text>
+                    </View>
+                    {isAllUsersTarget ? (
+                      <FontAwesome6 name="check" size={12} color={colors.primary} />
+                    ) : null}
+                  </Pressable>
                   {profiles.map((p, idx) => {
                     const isSelfOption = p.id === session?.userId;
                     const isChosen = p.id === testNotifTargetUserId;
@@ -1166,7 +1216,7 @@ export function AdminPanelModal({
                         }}
                         style={[
                           styles.recipientOptionRow,
-                          idx > 0 ? { borderTopWidth: 1, borderTopColor: colors.dividerColor } : null,
+                          { borderTopWidth: 1, borderTopColor: colors.dividerColor },
                           isChosen ? { backgroundColor: colors.accentSoft } : null,
                           isWeb ? styles.webPointer : null,
                         ]}
@@ -1260,6 +1310,31 @@ export function AdminPanelModal({
               </View>
 
               <Text style={[styles.testFieldLabel, { color: colors.textSecondary }]}>
+                Título personalizado (opcional)
+              </Text>
+              <TextInput
+                value={testNotifTitle}
+                onChangeText={setTestNotifTitle}
+                placeholder={
+                  testNotifType === 'ranking'
+                    ? 'Ex.: Teste: Ranking Semanal'
+                    : 'Ex.: Teste: Novo comentário'
+                }
+                placeholderTextColor={colors.textMuted}
+                maxLength={80}
+                style={[
+                  styles.testMessageInput,
+                  {
+                    backgroundColor: colors.inputBackground,
+                    borderColor: colors.border,
+                    borderWidth,
+                    borderRadius: radiusInput,
+                    color: colors.text,
+                  },
+                ]}
+              />
+
+              <Text style={[styles.testFieldLabel, { color: colors.textSecondary }]}>
                 Mensagem personalizada (opcional)
               </Text>
               <TextInput
@@ -1329,16 +1404,29 @@ export function AdminPanelModal({
                 </View>
               ) : null}
 
-              <PrimaryButton
-                compact
-                label={testNotifBusy ? 'Enviando...' : 'Enviar Notificação de Teste'}
-                status={testNotifStatus}
-                successLabel="Enviada!"
-                icon="paper-plane"
-                loading={testNotifBusy}
-                disabled={testNotifBusy || !testNotifTargetUserId}
-                onPress={handleSendTestNotification}
-              />
+              {isAllUsersTarget ? (
+                <HoldToConfirmButton
+                  compact
+                  label={testNotifBusy ? 'Enviando...' : 'Segure para enviar a todos'}
+                  holdingLabel="Solte para cancelar..."
+                  icon="paper-plane"
+                  holdDurationMs={1200}
+                  loading={testNotifBusy}
+                  disabled={testNotifBusy || !testNotifTargetUserId}
+                  onConfirm={handleSendTestNotification}
+                />
+              ) : (
+                <PrimaryButton
+                  compact
+                  label={testNotifBusy ? 'Enviando...' : 'Enviar Notificação de Teste'}
+                  status={testNotifStatus}
+                  successLabel="Enviada!"
+                  icon="paper-plane"
+                  loading={testNotifBusy}
+                  disabled={testNotifBusy || !testNotifTargetUserId}
+                  onPress={handleSendTestNotification}
+                />
+              )}
             </View>
           ) : null}
         </View>

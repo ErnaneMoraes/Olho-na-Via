@@ -1,6 +1,6 @@
 import { FontAwesome6 } from '@expo/vector-icons';
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppSettings } from '../../src/context/AppSettingsContext';
 import { CancelButton, DangerButton, PrimaryButton, SecondaryButton } from './Buttons';
@@ -21,6 +21,7 @@ export function ConfirmModal({
   hideCancel = false,
 }) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { colors, radiusCard, borderWidth, cardShadow } = useAppSettings();
 
   if (inline && !visible) {
@@ -30,8 +31,8 @@ export function ConfirmModal({
   const content = (
     <View
       style={[
-        styles.backdrop,
-        inline ? styles.inlineOverlay : null,
+        inline ? styles.inlineOverlay : styles.backdrop,
+        inline ? { width: windowWidth, height: windowHeight } : null,
         {
           backgroundColor: colors.overlay,
           paddingTop: Math.max(20, insets.top),
@@ -45,6 +46,7 @@ export function ConfirmModal({
           styles.card,
           cardShadow,
           {
+            maxWidth: Math.min(460, Math.max(280, windowWidth - 40)),
             backgroundColor: colors.card,
             borderColor: colors.border,
             borderWidth,
@@ -117,8 +119,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   inlineOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
     zIndex: 100,
+    elevation: 100,
   },
   card: {
     width: '100%',
@@ -146,15 +154,18 @@ const styles = StyleSheet.create({
   },
   actions: {
     width: '100%',
+    alignItems: 'stretch',
     gap: 10,
     marginTop: 6,
   },
   rowActions: {
+    width: '100%',
     flexDirection: 'row',
     gap: 10,
   },
   flexButton: {
     flex: 1,
+    minWidth: 0,
   },
 });
 

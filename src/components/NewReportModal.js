@@ -6,6 +6,7 @@ import {
   Animated,
   Image,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Modal,
   Platform,
   Pressable,
@@ -15,11 +16,16 @@ import {
   Switch,
   Text,
   TextInput,
+  UIManager,
   View,
 } from 'react-native';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SharedStyles } from '../../components/StyleSheet/Styles';
-import { CancelButton, SaveButton, SecondaryButton } from '../../components/common/Buttons';
+import { SaveButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { reverseGeocodeCoordinate } from '../services/geocodingService';
 import { deletePotholePhotos } from '../services/potholeMediaService';
@@ -35,6 +41,7 @@ export function NewReportModal({
   fallbackCoords,
   onClose,
   onRetakePhoto,
+  onBackToReview,
   onReportPublished,
 }) {
   const insets = useSafeAreaInsets();
@@ -302,11 +309,12 @@ export function NewReportModal({
         </View>
 
         <ScrollView
+          style={styles.scrollView}
           contentContainerStyle={[SharedStyles.contentContainer, styles.scrollBody]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Prévia da foto capturada */}
+          {/* Prévia compacta da foto capturada */}
           {previewUri ? (
             <View
               style={[
@@ -320,22 +328,27 @@ export function NewReportModal({
                 },
               ]}
             >
-              <Image source={{ uri: previewUri }} style={styles.photoPreview} resizeMode="cover" />
-              <View style={styles.photoFooter}>
-                <View style={[styles.badgePill, { backgroundColor: colors.successSoft }]}>
-                  <FontAwesome6 name="circle-check" size={12} color={colors.success} />
-                  <Text style={[styles.badgeText, { color: colors.success }]}>
-                    Foto pronta (miniatura + HD)
-                  </Text>
-                </View>
-
-                <SecondaryButton
-                  compact
-                  label="Tirar Outra Foto"
-                  icon="camera"
-                  onPress={onRetakePhoto}
-                  disabled={saving}
+              <View style={styles.photoCompactRow}>
+                <Image
+                  source={{ uri: previewUri }}
+                  style={[styles.photoThumbCompact, { borderRadius: radiusInput }]}
+                  resizeMode="cover"
                 />
+                <View style={styles.photoCompactInfo}>
+                  <View style={[styles.badgePill, { backgroundColor: colors.successSoft }]}>
+                    <FontAwesome6 name="circle-check" size={12} color={colors.success} />
+                    <Text style={[styles.badgeText, { color: colors.success }]}>
+                      Foto pronta
+                    </Text>
+                  </View>
+                  <SecondaryButton
+                    compact
+                    label="Tirar Outra"
+                    icon="camera"
+                    onPress={onRetakePhoto}
+                    disabled={saving}
+                  />
+                </View>
               </View>
             </View>
           ) : null}
@@ -458,13 +471,13 @@ export function NewReportModal({
                   Publicar de forma anônima
                 </Text>
                 <Text style={[styles.switchSubtitle, { color: colors.textSecondary }]}>
-                  Seu apelido ficará oculto para o público ('Usuário Anônimo'), mas administradores
-                  podem visualizar sua identidade para moderação.
+                  Oculta seu apelido para o público ('Usuário Anônimo').
                 </Text>
               </View>
               <Switch
                 value={isAnonymous}
                 onValueChange={(nextVal) => {
+                  LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
                   if (nextVal && !isAnonymous) {
                     triggerAnonToast();
                   } else if (!nextVal) {
@@ -506,33 +519,46 @@ export function NewReportModal({
             ) : null}
           </View>
 
-          {/* Confirmação obrigatória de privacidade da imagem */}
-          <Pressable
-            onPress={() => {
-              hapticSelection();
-              setPrivacyConfirmed((v) => !v);
-            }}
-            style={[
-              styles.privacyCheckCard,
-              {
-                backgroundColor: privacyConfirmed ? colors.successSoft : colors.surfaceMuted,
-                borderColor: privacyConfirmed ? colors.success : colors.border,
-                borderWidth: 1,
-                borderRadius: radiusInput,
-              },
-            ]}
-          >
-            <FontAwesome6
-              name={privacyConfirmed ? 'square-check' : 'square'}
-              size={18}
-              color={privacyConfirmed ? colors.success : colors.textSecondary}
-            />
-            <Text style={[styles.privacyCheckText, { color: colors.text }]}>
-              Confirmo que a foto mostra apenas o problema na via e não contém rostos, crianças,
-              placas de veículos, números de casas ou conteúdo impróprio.
-            </Text>
-          </Pressable>
+          {/* Confirmação de privacidade (exibida apenas se não confirmada na revisão da foto) */}
+          {!capturedMedia?.privacyConfirmed ? (
+            <Pressable
+              onPress={() => {
+                hapticSelection();
+                setPrivacyConfirmed((v) => !v);
+              }}
+              style={[
+                styles.privacyCheckCard,
+                {
+                  backgroundColor: privacyConfirmed ? colors.successSoft : colors.surfaceMuted,
+                  borderColor: privacyConfirmed ? colors.success : colors.border,
+                  borderWidth: 1,
+                  borderRadius: radiusInput,
+                },
+              ]}
+            >
+              <FontAwesome6
+                name={privacyConfirmed ? 'square-check' : 'square'}
+                size={18}
+                color={privacyConfirmed ? colors.success : colors.textSecondary}
+              />
+              <Text style={[styles.privacyCheckText, { color: colors.text }]}>
+                Confirmo que a foto mostra apenas o problema na via e não contém rostos, crianças,
+                placas de veículos, números de casas ou conteúdo impróprio.
+              </Text>
+            </Pressable>
+          ) : null}
+        </ScrollView>
 
+        <View
+          style={[
+            SharedStyles.contentContainer,
+            styles.pinnedFooter,
+            {
+              backgroundColor: colors.background,
+              borderTopColor: colors.border,
+            },
+          ]}
+        >
           {errorMsg ? (
             <Animated.View
               style={[
@@ -606,9 +632,10 @@ export function NewReportModal({
           ) : null}
 
           <View style={styles.footerButtons}>
-            <CancelButton
-              label="Cancelar"
-              onPress={handleDismiss}
+            <SecondaryButton
+              label="Voltar"
+              icon="arrow-left"
+              onPress={onBackToReview || onRetakePhoto}
               disabled={saving}
               style={styles.footerBtn}
             />
@@ -622,7 +649,7 @@ export function NewReportModal({
               style={styles.footerBtn}
             />
           </View>
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -655,24 +682,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  scrollView: {
+    flex: 1,
+  },
   scrollBody: {
-    gap: 14,
-    paddingBottom: 24,
+    gap: 12,
+    paddingBottom: 16,
   },
   photoCard: {
-    overflow: 'hidden',
+    padding: 10,
   },
-  photoPreview: {
-    width: '100%',
-    height: 190,
+  photoCompactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
-  photoFooter: {
+  photoThumbCompact: {
+    width: 64,
+    height: 64,
+  },
+  photoCompactInfo: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 12,
-    gap: 10,
     flexWrap: 'wrap',
+    gap: 8,
   },
   badgePill: {
     flexDirection: 'row',
@@ -739,7 +774,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   multiLineInput: {
-    minHeight: 96,
+    minHeight: 84,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
@@ -850,10 +885,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     lineHeight: 17,
   },
+  pinnedFooter: {
+    borderTopWidth: 1,
+    paddingTop: 10,
+    gap: 8,
+  },
   footerButtons: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 4,
   },
   footerBtn: {
     flex: 1,

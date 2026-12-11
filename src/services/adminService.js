@@ -305,11 +305,16 @@ export async function adminSetForcePasswordChange(targetUserId, required = true)
  * Envia uma notificação de teste (Ranking/Troféu ou Atividade/Sininho) para qualquer usuário via RPC SECURITY DEFINER.
  */
 export async function adminSendTestNotification({
-  targetUserId,
+  targetUserId = null,
+  sendToAll = false,
   notifType = 'ranking',
   customMessage = '',
+  customTitle = '',
 } = {}) {
-  if (!targetUserId) throw createAdminError('Selecione um usuário destinatário.');
+  const isBroadcast = Boolean(sendToAll);
+  if (!isBroadcast && !targetUserId) {
+    throw createAdminError('Selecione um usuário destinatário.');
+  }
 
   await requireAdminSession();
 
@@ -317,11 +322,14 @@ export async function adminSendTestNotification({
     ? notifType
     : 'ranking';
   const cleanMsg = String(customMessage || '').trim();
+  const cleanTitle = String(customTitle || '').trim();
 
   const { data, error } = await supabase.rpc('admin_send_test_notification', {
-    target_user_id: targetUserId,
+    target_user_id: isBroadcast ? null : targetUserId,
     notif_type: normalizedType,
     custom_message: cleanMsg || null,
+    custom_title: cleanTitle || null,
+    send_to_all: isBroadcast,
   });
 
   if (error) {
