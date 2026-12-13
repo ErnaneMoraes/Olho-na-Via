@@ -8,11 +8,15 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   nickname text not null check (char_length(trim(nickname)) >= 2),
   is_blocked boolean not null default false,
+  anonymous_in_ranking boolean not null default false,
   created_at timestamptz not null default now()
 );
 
 alter table public.profiles
   add column if not exists is_blocked boolean not null default false;
+
+alter table public.profiles
+  add column if not exists anonymous_in_ranking boolean not null default false;
 
 alter table public.profiles enable row level security;
 

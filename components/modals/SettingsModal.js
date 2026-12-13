@@ -153,6 +153,7 @@ export function SettingsModal({
   onOpenWhatsNew,
   onOpenRecentReports,
   onSetAnonymousMode,
+  onSetAnonymousInRanking,
   onModerationChange,
   onRequestLogout,
   onClose,
@@ -164,6 +165,8 @@ export function SettingsModal({
     toggleDarkMode,
     defaultAnonymous,
     setDefaultAnonymous,
+    anonymousInRanking,
+    setAnonymousInRanking,
     cameraShutterSound,
     setCameraShutterSound,
     adminModeEnabled,
@@ -183,6 +186,8 @@ export function SettingsModal({
   const [openSection, setOpenSection] = useState(null);
   const [anonToastMsg, setAnonToastMsg] = useState('');
   const [pendingAnonymousTarget, setPendingAnonymousTarget] = useState(null);
+  const [savingAnonymousInRanking, setSavingAnonymousInRanking] = useState(false);
+  const [rankingPrivacyError, setRankingPrivacyError] = useState('');
   const anonToastTimerRef = useRef(null);
   const [logs, setLogs] = useState([]);
   const [diagFeedback, setDiagFeedback] = useState('');
@@ -210,6 +215,10 @@ export function SettingsModal({
   const effectiveIsAdmin = Boolean(isRealAdmin && adminModeEnabled);
   const currentAnonymousValue =
     typeof session?.isAnonymousMode === 'boolean' ? session.isAnonymousMode : defaultAnonymous;
+  const currentAnonymousInRankingValue =
+    typeof session?.anonymousInRanking === 'boolean'
+      ? session.anonymousInRanking
+      : anonymousInRanking;
 
   useEffect(() => {
     if (!effectiveIsAdmin && showAdminPanel) {
@@ -252,6 +261,8 @@ export function SettingsModal({
       setOpenSection(null);
       setAnonToastMsg('');
       setPendingAnonymousTarget(null);
+      setSavingAnonymousInRanking(false);
+      setRankingPrivacyError('');
       if (effectiveIsAdmin) {
         loadLogs();
       } else {
@@ -353,6 +364,27 @@ export function SettingsModal({
     hapticSelection();
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setOpenSection((prev) => (prev === key ? null : key));
+  };
+
+  const handleToggleAnonymousInRanking = async (nextVal) => {
+    if (savingAnonymousInRanking) return;
+    const target = Boolean(nextVal);
+    setRankingPrivacyError('');
+    setSavingAnonymousInRanking(true);
+    try {
+      hapticSelection();
+      if (typeof onSetAnonymousInRanking === 'function') {
+        await onSetAnonymousInRanking(target);
+      } else {
+        await setAnonymousInRanking(target);
+      }
+    } catch (err) {
+      setRankingPrivacyError(
+        err?.message || 'Não foi possível salvar a preferência de privacidade no ranking.'
+      );
+    } finally {
+      setSavingAnonymousInRanking(false);
+    }
   };
 
   const handleExportLogs = async () => {
@@ -987,6 +1019,54 @@ export function SettingsModal({
                         <FontAwesome6 name="circle-info" size={12} color={colors.background} />
                         <Text style={[styles.toastPillText, { color: colors.background }]}>
                           {anonToastMsg}
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    <View
+                      style={[
+                        styles.profileSectionDivider,
+                        { borderTopColor: colors.dividerColor },
+                      ]}
+                    />
+
+                    <View style={styles.switchRow}>
+                      <View style={styles.switchInfo}>
+                        <Text style={[styles.switchTitle, { color: colors.text }]}>
+                          Exibir como Anônimo no Ranking
+                        </Text>
+                        <Text style={[styles.helperText, { color: colors.textSecondary }]}>
+                          Quando ativado, seu apelido será exibido como "Anônimo" no Ranking
+                          Semanal para os demais usuários.
+                        </Text>
+                      </View>
+                      <Switch
+                        value={currentAnonymousInRankingValue}
+                        disabled={savingAnonymousInRanking}
+                        onValueChange={handleToggleAnonymousInRanking}
+                        trackColor={{ false: colors.border, true: colors.primary }}
+                        thumbColor="#FFFFFF"
+                      />
+                    </View>
+
+                    {rankingPrivacyError ? (
+                      <View
+                        style={[
+                          styles.pwdFeedbackBanner,
+                          {
+                            backgroundColor: colors.dangerSoft,
+                            borderColor: colors.danger,
+                            borderRadius: radiusInput,
+                          },
+                        ]}
+                      >
+                        <FontAwesome6
+                          name="circle-exclamation"
+                          size={14}
+                          color={colors.danger}
+                        />
+                        <Text style={[styles.pwdFeedbackText, { color: colors.dangerText }]}>
+                          {rankingPrivacyError}
                         </Text>
                       </View>
                     ) : null}
