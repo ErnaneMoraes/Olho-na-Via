@@ -30,6 +30,7 @@ import { WeeklyRankingModal } from '../components/WeeklyRankingModal';
 import { WHATS_NEW_V1_9_11_KEY, WhatsNewModal } from '../components/WhatsNewModal';
 import { ForcePasswordChangeModal } from '../components/ForcePasswordChangeModal';
 import { RecentReportsModal } from '../components/RecentReportsModal';
+import { WebAccessQrCard } from '../components/WebAccessQrCard';
 import { OnboardingScreen } from './OnboardingScreen';
 import {
   getAnonymousModeConfirmationCopy,
@@ -2165,11 +2166,9 @@ export function MapHomeScreen({
             <Text style={[styles.webNoticeBody, { color: colors.textSecondary }]}>
               Relatos e fotos de problemas na via não podem ser enviados a partir de um computador ou
               notebook. Para registrar com a câmera traseira no local, acesse o Olho na Via pelo
-              navegador do seu smartphone.
+              navegador do seu smartphone apontando a câmera para o QR Code ou pelo link abaixo:
             </Text>
-            <Text style={[styles.webNoticeHighlight, { color: colors.primary }]}>
-              O link oficial para baixar o aplicativo Android será disponibilizado em breve.
-            </Text>
+            <WebAccessQrCard />
             <PrimaryButton
               label="Entendi"
               icon="check"

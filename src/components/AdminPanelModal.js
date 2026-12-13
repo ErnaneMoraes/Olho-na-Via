@@ -147,12 +147,12 @@ export function AdminPanelModal({
   const [recoveredParentPhoto, setRecoveredParentPhoto] = useState(null);
   const [restoringPhoto, setRestoringPhoto] = useState(false);
 
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
   const isCompactWidth = windowWidth < 600;
   const isDesktopWeb = isWeb && windowWidth >= 768;
 
-  const topSafePadding = isWeb
+  const topSafePadding = isWeb || inline
     ? 16
     : Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 12) + 8;
 
@@ -2244,15 +2244,21 @@ export function AdminPanelModal({
   const content = (
     <View
       style={[
-        isWeb ? styles.screenCardWeb : styles.screen,
+        isWeb || inline ? styles.screenCardWeb : styles.screen,
         isDesktopWeb ? styles.screenCardWebWide : null,
+        isWeb || inline
+          ? {
+              maxWidth: Math.min(isDesktopWeb ? 640 : 520, Math.max(280, windowWidth - 32)),
+              maxHeight: isWeb ? '88dvh' : Math.round(windowHeight * 0.88),
+            }
+          : null,
         {
           backgroundColor: colors.background,
           paddingTop: topSafePadding,
           paddingBottom: isWeb ? 16 : Math.max(12, insets.bottom),
           minHeight: isWeb && zoomMedia ? 340 : undefined,
         },
-        isWeb ? [cardShadow, { borderColor: colors.border, borderWidth }] : null,
+        isWeb || inline ? [cardShadow, { borderColor: colors.border, borderWidth }] : null,
       ]}
     >
       <View style={[SharedStyles.contentContainer, styles.header]}>
@@ -2299,7 +2305,7 @@ export function AdminPanelModal({
       {isAdmin ? renderSegmentedTabs() : null}
 
       <ScrollView
-        style={isWeb ? styles.webScroll : undefined}
+        style={isWeb || inline ? styles.webScroll : undefined}
         contentContainerStyle={[SharedStyles.contentContainer, styles.scrollBody]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -2450,7 +2456,6 @@ const styles = StyleSheet.create({
   screenCardWeb: {
     width: '100%',
     maxWidth: 520,
-    maxHeight: '88dvh',
     borderRadius: 24,
     paddingHorizontal: 16,
     overflow: 'hidden',
@@ -2464,6 +2469,7 @@ const styles = StyleSheet.create({
   },
   screen: {
     flex: 1,
+    width: '100%',
     paddingHorizontal: 16,
   },
   webPointer: {
