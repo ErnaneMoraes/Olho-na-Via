@@ -12,10 +12,17 @@ import { AuthScreen } from './src/screens/AuthScreen';
 import { MapHomeScreen } from './src/screens/MapHomeScreen';
 import { ONBOARDING_STORAGE_KEY, OnboardingScreen } from './src/screens/OnboardingScreen';
 import { authService } from './src/services/authService';
+import { potholeRepository } from './src/services/potholeRepository';
 
 function AppRootContent() {
-  const { colors, isDark, isSettingsReady, defaultAnonymous, setDefaultAnonymous } =
-    useAppSettings();
+  const {
+    colors,
+    isDark,
+    isSettingsReady,
+    defaultAnonymous,
+    setDefaultAnonymous,
+    setAnonymousInRanking,
+  } = useAppSettings();
   const [session, setSession] = useState(null);
   const [authInitialMode, setAuthInitialMode] = useState('login');
   const [onboardingDone, setOnboardingDone] = useState(false);
@@ -66,6 +73,25 @@ function AppRootContent() {
       }
     },
     [session, setDefaultAnonymous]
+  );
+
+  const handleSetAnonymousInRanking = useCallback(
+    async (nextValue) => {
+      const target = Boolean(nextValue);
+      if (!session || session.isDemo) return;
+      await potholeRepository.updateAnonymousInRanking(target, {
+        nickname: session.nickname,
+        isDemoSession: Boolean(session.isDemo),
+      });
+      await setAnonymousInRanking(target);
+      const updated = await authService.updateSession({ anonymousInRanking: target });
+      if (updated) {
+        setSession(updated);
+      } else {
+        setSession((prev) => (prev ? { ...prev, anonymousInRanking: target } : prev));
+      }
+    },
+    [session, setAnonymousInRanking]
   );
 
   const handleToggleAnonymousMode = useCallback(async () => {
@@ -128,6 +154,7 @@ function AppRootContent() {
           session={session}
           onToggleAnonymousMode={handleToggleAnonymousMode}
           onSetAnonymousMode={handleSetAnonymousMode}
+          onSetAnonymousInRanking={handleSetAnonymousInRanking}
           onNicknameUpdated={handleUpdateNickname}
           onForcePasswordChangeResolved={handleForcePasswordChangeResolved}
           onLogout={handleLogout}

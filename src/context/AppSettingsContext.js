@@ -33,6 +33,7 @@ function normalizeMapRadiusKm(value) {
 
 const DEFAULT_SETTINGS = {
   defaultAnonymous: false,
+  anonymousInRanking: false,
   cameraShutterSound: false,
   darkMode: false,
   adminModeEnabled: true,
@@ -43,6 +44,7 @@ const AppSettingsContext = createContext(null);
 
 export function AppSettingsProvider({ children }) {
   const [defaultAnonymous, setDefaultAnonymousState] = useState(false);
+  const [anonymousInRanking, setAnonymousInRankingState] = useState(false);
   const [cameraShutterSound, setCameraShutterSoundState] = useState(false);
   const [darkMode, setDarkModeState] = useState(false);
   const [adminModeEnabled, setAdminModeEnabledState] = useState(true);
@@ -61,6 +63,7 @@ export function AppSettingsProvider({ children }) {
         if (rawSettings) {
           const parsed = JSON.parse(rawSettings);
           const nextDefaultAnonymous = Boolean(parsed.defaultAnonymous);
+          const nextAnonymousInRanking = Boolean(parsed.anonymousInRanking);
           const nextShutterSound = Boolean(parsed.cameraShutterSound);
           const nextDarkMode = Boolean(parsed.darkMode);
           const nextAdminMode =
@@ -69,12 +72,14 @@ export function AppSettingsProvider({ children }) {
             parsed.mapRadiusKm === undefined ? 5 : normalizeMapRadiusKm(parsed.mapRadiusKm);
           settingsRef.current = {
             defaultAnonymous: nextDefaultAnonymous,
+            anonymousInRanking: nextAnonymousInRanking,
             cameraShutterSound: nextShutterSound,
             darkMode: nextDarkMode,
             adminModeEnabled: nextAdminMode,
             mapRadiusKm: nextMapRadiusKm,
           };
           setDefaultAnonymousState(nextDefaultAnonymous);
+          setAnonymousInRankingState(nextAnonymousInRanking);
           setCameraShutterSoundState(nextShutterSound);
           setDarkModeState(nextDarkMode);
           setAdminModeEnabledState(nextAdminMode);
@@ -103,6 +108,7 @@ export function AppSettingsProvider({ children }) {
       merged.mapRadiusKm === undefined ? 5 : normalizeMapRadiusKm(merged.mapRadiusKm);
     settingsRef.current = merged;
     setDefaultAnonymousState(Boolean(merged.defaultAnonymous));
+    setAnonymousInRankingState(Boolean(merged.anonymousInRanking));
     setCameraShutterSoundState(Boolean(merged.cameraShutterSound));
     setDarkModeState(Boolean(merged.darkMode));
     setAdminModeEnabledState(
@@ -118,6 +124,11 @@ export function AppSettingsProvider({ children }) {
 
   const setDefaultAnonymous = useCallback(
     (value) => persistSettings({ defaultAnonymous: Boolean(value) }),
+    [persistSettings]
+  );
+
+  const setAnonymousInRanking = useCallback(
+    (value) => persistSettings({ anonymousInRanking: Boolean(value) }),
     [persistSettings]
   );
 
@@ -186,6 +197,7 @@ export function AppSettingsProvider({ children }) {
       isGoogleMapsTheme: true,
       settings: {
         defaultAnonymous,
+        anonymousInRanking,
         cameraShutterSound,
         darkMode,
         adminModeEnabled,
@@ -193,6 +205,8 @@ export function AppSettingsProvider({ children }) {
       },
       defaultAnonymous,
       setDefaultAnonymous,
+      anonymousInRanking,
+      setAnonymousInRanking,
       postAnonymously: defaultAnonymous,
       setPostAnonymously: setDefaultAnonymous,
       cameraShutterSound,
@@ -214,6 +228,8 @@ export function AppSettingsProvider({ children }) {
       toggleDarkMode,
       defaultAnonymous,
       setDefaultAnonymous,
+      anonymousInRanking,
+      setAnonymousInRanking,
       cameraShutterSound,
       setCameraShutterSound,
       adminModeEnabled,

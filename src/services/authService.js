@@ -92,6 +92,33 @@ function translateSupabaseAuthError(error) {
   return error?.message || 'Não foi possível autenticar na nuvem.';
 }
 
+async function fetchSupabaseProfilePreferences(userId) {
+  if (!userId || !supabase) return null;
+  const res = await supabase
+    .from('profiles')
+    .select('nickname, anonymous_in_ranking')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (!res.error) {
+    return res.data || null;
+  }
+
+  if (
+    res.error.code === '42703' ||
+    String(res.error.message || '').includes('anonymous_in_ranking')
+  ) {
+    const fallback = await supabase
+      .from('profiles')
+      .select('nickname')
+      .eq('id', userId)
+      .maybeSingle();
+    return fallback.data ? { ...fallback.data, anonymous_in_ranking: false } : null;
+  }
+
+  return null;
+}
+
 /**
  * Adaptador local em conformidade com a LGPD usando AsyncStorage + expo-crypto.
  * Mantido para Modo Demonstração e fallback quando o .env não estiver configurado.
@@ -342,14 +369,14 @@ export const SupabaseAuthAdapter = {
       if (autoSignIn.data?.user && autoSignIn.data?.session) {
         let resolvedNickname =
           autoSignIn.data.user.user_metadata?.nickname || cleanNickname || 'Cidadão';
+        let resolvedAnonymousInRanking = false;
         try {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('nickname')
-            .eq('id', autoSignIn.data.user.id)
-            .maybeSingle();
+          const profile = await fetchSupabaseProfilePreferences(autoSignIn.data.user.id);
           if (profile?.nickname) {
             resolvedNickname = profile.nickname;
+          }
+          if (typeof profile?.anonymous_in_ranking === 'boolean') {
+            resolvedAnonymousInRanking = profile.anonymous_in_ranking;
           }
         } catch {
           // Mantém apelido disponível
@@ -359,6 +386,7 @@ export const SupabaseAuthAdapter = {
         const session = {
           userId: autoSignIn.data.user.id,
           nickname: resolvedNickname,
+          anonymousInRanking: resolvedAnonymousInRanking,
           isDemo: false,
           isAdmin: Boolean(isAdmin),
           forcePasswordChange: Boolean(
@@ -420,6 +448,7 @@ export const SupabaseAuthAdapter = {
     const session = {
       userId: activeUser?.id || `usr_${Date.now()}`,
       nickname: cleanNickname,
+      anonymousInRanking: false,
       isDemo: false,
       isAdmin: Boolean(isAdmin),
       provider: 'supabase',
@@ -453,18 +482,18 @@ export const SupabaseAuthAdapter = {
     }
 
     let resolvedNickname = data.user.user_metadata?.nickname || 'Cidadão';
+    let resolvedAnonymousInRanking = false;
     try {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('nickname')
-        .eq('id', data.user.id)
-        .maybeSingle();
+      const profile = await fetchSupabaseProfilePreferences(data.user.id);
       if (profile?.nickname) {
         resolvedNickname = profile.nickname;
       } else {
         await supabase
           .from('profiles')
           .upsert({ id: data.user.id, nickname: resolvedNickname }, { onConflict: 'id' });
+      }
+      if (typeof profile?.anonymous_in_ranking === 'boolean') {
+        resolvedAnonymousInRanking = profile.anonymous_in_ranking;
       }
     } catch {
       // Usa apelido dos metadados se a leitura de perfil falhar pontualmente
@@ -474,6 +503,7 @@ export const SupabaseAuthAdapter = {
     const session = {
       userId: data.user.id,
       nickname: resolvedNickname,
+      anonymousInRanking: resolvedAnonymousInRanking,
       isDemo: false,
       isAdmin: Boolean(isAdmin),
       forcePasswordChange: Boolean(data.user.user_metadata?.force_password_change),
@@ -534,14 +564,14 @@ export const SupabaseAuthAdapter = {
 
       let resolvedNickname =
         cached?.nickname || activeUser.user_metadata?.nickname || 'Cidadão';
+      let resolvedAnonymousInRanking = Boolean(cached?.anonymousInRanking);
       try {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('nickname')
-          .eq('id', activeUser.id)
-          .maybeSingle();
+        const profile = await fetchSupabaseProfilePreferences(activeUser.id);
         if (profile?.nickname) {
           resolvedNickname = profile.nickname;
+        }
+        if (typeof profile?.anonymous_in_ranking === 'boolean') {
+          resolvedAnonymousInRanking = profile.anonymous_in_ranking;
         }
       } catch {
         // Mantém fallback em cache
@@ -552,6 +582,7 @@ export const SupabaseAuthAdapter = {
         ...(cached || {}),
         userId: activeUser.id,
         nickname: resolvedNickname,
+        anonymousInRanking: resolvedAnonymousInRanking,
         isDemo: false,
         isAdmin: Boolean(isAdmin),
         forcePasswordChange: Boolean(activeUser.user_metadata?.force_password_change),

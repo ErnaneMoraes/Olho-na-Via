@@ -113,6 +113,7 @@ export function MapHomeScreen({
   session,
   onToggleAnonymousMode,
   onSetAnonymousMode,
+  onSetAnonymousInRanking,
   onNicknameUpdated,
   onForcePasswordChangeResolved,
   onLogout,
@@ -1609,6 +1610,7 @@ export function MapHomeScreen({
           onOpenOnboarding={handleOpenOnboardingFromSettings}
           onOpenWhatsNew={handleOpenWhatsNewFromSettings}
           onSetAnonymousMode={onSetAnonymousMode}
+          onSetAnonymousInRanking={onSetAnonymousInRanking}
           onModerationChange={handleManualRefresh}
           onRequestLogout={handleRequestLogoutFromSettings}
           onClose={() => setSettingsVisible(false)}
@@ -1708,6 +1710,7 @@ export function MapHomeScreen({
           onOpenOnboarding={handleOpenOnboardingFromSettings}
           onOpenWhatsNew={handleOpenWhatsNewFromSettings}
           onSetAnonymousMode={onSetAnonymousMode}
+          onSetAnonymousInRanking={onSetAnonymousInRanking}
           onModerationChange={handleManualRefresh}
           onRequestLogout={handleRequestLogoutFromSettings}
           onClose={() => setSettingsVisible(false)}
@@ -1929,6 +1932,7 @@ export function MapHomeScreen({
         onOpenWhatsNew={handleOpenWhatsNewFromSettings}
         onOpenRecentReports={handleOpenRecentReportsFromSettings}
         onSetAnonymousMode={onSetAnonymousMode}
+        onSetAnonymousInRanking={onSetAnonymousInRanking}
         onModerationChange={handleManualRefresh}
         onRequestLogout={handleRequestLogoutFromSettings}
         onClose={() => setSettingsVisible(false)}

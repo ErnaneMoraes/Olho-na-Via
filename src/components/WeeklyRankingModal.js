@@ -100,12 +100,20 @@ export function WeeklyRankingModal({
 
   const entries = rankingData.entries || [];
   const topThree = entries.slice(0, 3);
-  const remaining = entries.slice(3);
   const currentUserId = !session?.isDemo ? session?.userId || null : null;
   const shouldMaskNames = Boolean(session?.isDemo || isAnonymousMode);
 
-  const getDisplayName = (entry) =>
-    shouldMaskNames ? `Colaborador #${entry.rank}` : entry.nickname;
+  const getDisplayName = (entry) => {
+    if (!entry) return 'Cidadão';
+    if (shouldMaskNames) {
+      return `Colaborador #${entry.rank}`;
+    }
+    const isMe = Boolean(currentUserId && entry.userId === currentUserId);
+    if (entry.isAnonymousInRanking && !isMe) {
+      return 'Anônimo';
+    }
+    return entry.nickname;
+  };
 
   const myEntry = currentUserId
     ? entries.find((item) => item.userId === currentUserId) || null
@@ -417,6 +425,11 @@ export function WeeklyRankingModal({
                         </View>
                       ) : null}
                     </View>
+                    {isSelectedMe && selectedUserEntry.isAnonymousInRanking && !shouldMaskNames ? (
+                      <Text style={[styles.detailMetricSub, { color: colors.textSecondary }]}>
+                        Exibido como &quot;Anônimo&quot; para os demais usuários
+                      </Text>
+                    ) : null}
                   </View>
 
                   <View
@@ -878,117 +891,6 @@ export function WeeklyRankingModal({
                     );
                   })}
                 </View>
-
-                {/* Lista #4 em diante */}
-                {remaining.length > 0 ? (
-                  <View style={styles.listSection}>
-                    <Text style={[styles.listSectionTitle, { color: colors.textSecondary }]}>
-                      Demais colaboradores ({remaining.length})
-                    </Text>
-                    <View style={styles.listStack}>
-                      {remaining.map((entry, idx) => {
-                        const isMe = Boolean(currentUserId && entry.userId === currentUserId);
-                        return (
-                          <StaggeredItem key={entry.userId} index={Math.min(idx + 3, 10)}>
-                            <TouchableOpacity
-                              activeOpacity={0.78}
-                              onPress={() => {
-                                hapticSelection();
-                                setSelectedUserEntry(entry);
-                              }}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Ver detalhes de ${getDisplayName(entry)}`}
-                              style={[
-                                styles.rankRowCard,
-                                isWeb ? styles.webPointer : null,
-                                cardShadow,
-                                {
-                                  backgroundColor: isMe ? colors.accentSoft : colors.card,
-                                  borderColor: isMe ? colors.primary : colors.border,
-                                  borderWidth: isMe ? 1.5 : borderWidth,
-                                  borderRadius: radiusCard,
-                                },
-                              ]}
-                            >
-                            <View
-                              style={[
-                                styles.rankNumberBadge,
-                                {
-                                  backgroundColor: isMe ? colors.primary : colors.surfaceMuted,
-                                },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.rankNumberText,
-                                  {
-                                    color: isMe ? colors.primaryText : colors.text,
-                                    fontVariant: typography.fontVariant,
-                                  },
-                                ]}
-                              >
-                                #{entry.rank}
-                              </Text>
-                            </View>
-
-                            <View style={styles.rankInfoCol}>
-                              <View style={styles.rankNameRow}>
-                                <Text
-                                  numberOfLines={1}
-                                  ellipsizeMode="tail"
-                                  style={[styles.rankNameText, { color: colors.text }]}
-                                >
-                                  {getDisplayName(entry)}
-                                </Text>
-                                {isMe ? (
-                                  <View
-                                    style={[
-                                      styles.youInlineBadge,
-                                      { backgroundColor: colors.primary },
-                                    ]}
-                                  >
-                                    <Text
-                                      style={[
-                                        styles.youInlineBadgeText,
-                                        { color: colors.primaryText },
-                                      ]}
-                                    >
-                                      (Você)
-                                    </Text>
-                                  </View>
-                                ) : null}
-                              </View>
-                            </View>
-
-                            <View style={styles.rankPointsCol}>
-                              <Text
-                                style={[
-                                  styles.rankPointsValue,
-                                  {
-                                    color: isMe ? colors.primary : colors.text,
-                                    fontVariant: typography.fontVariant,
-                                  },
-                                ]}
-                              >
-                                {entry.totalPoints}
-                              </Text>
-                              <Text style={[styles.rankPointsUnit, { color: colors.textMuted }]}>
-                                {entry.totalPoints === 1 ? 'pt' : 'pts'}
-                              </Text>
-                            </View>
-
-                            <FontAwesome6
-                              name="chevron-right"
-                              size={12}
-                              color={colors.textMuted}
-                            />
-                            </TouchableOpacity>
-                          </StaggeredItem>
-                        );
-                      })}
-                    </View>
-                  </View>
-                ) : null}
               </View>
             )}
           </ScrollView>

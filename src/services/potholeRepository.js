@@ -397,6 +397,7 @@ function finalizeRankingEntries(bucketsMap) {
     rank: idx + 1,
     userId: entry.userId,
     nickname: entry.nickname || 'Cidadão',
+    isAnonymousInRanking: Boolean(entry.isAnonymousInRanking),
     reportsCount: entry.reportsCount,
     verificationsCount: entry.verificationsCount,
     commentsCount: entry.commentsCount,
@@ -1133,6 +1134,7 @@ export const LocalAsyncStoragePotholeAdapter = {
           buckets.set(userId, {
             userId,
             nickname: fallbackNickname || 'Cidadão',
+            isAnonymousInRanking: false,
             reportsCount: 0,
             verificationsCount: 0,
             commentsCount: 0,
@@ -1290,6 +1292,11 @@ export const LocalAsyncStoragePotholeAdapter = {
     }
 
     return { nickname: cleanNickname };
+  },
+
+  async updateAnonymousInRanking(enabled, { isDemoSession = false } = {}) {
+    assertNotDemoSession(isDemoSession);
+    return { anonymousInRanking: Boolean(enabled) };
   },
 };
 
@@ -2085,6 +2092,7 @@ export const SupabasePotholeAdapter = {
             !isAnonymous && fallbackNickname && fallbackNickname !== 'Usuário Anônimo'
               ? String(fallbackNickname).trim()
               : 'Cidadão',
+          isAnonymousInRanking: false,
           reportsCount: 0,
           verificationsCount: 0,
           commentsCount: 0,
@@ -2156,16 +2164,35 @@ export const SupabasePotholeAdapter = {
 
     const userIds = Array.from(buckets.keys());
     if (userIds.length > 0) {
-      const { data: profileRows } = await supabase
+      let profileRows = null;
+      const profRes = await supabase
         .from('profiles')
-        .select('id, nickname')
+        .select('id, nickname, anonymous_in_ranking')
         .in('id', userIds);
+
+      if (!profRes.error) {
+        profileRows = profRes.data;
+      } else if (
+        profRes.error.code === '42703' ||
+        String(profRes.error.message || '').includes('anonymous_in_ranking')
+      ) {
+        const fallbackProfRes = await supabase
+          .from('profiles')
+          .select('id, nickname')
+          .in('id', userIds);
+        profileRows = fallbackProfRes.data;
+      }
+
       if (Array.isArray(profileRows)) {
         for (const prof of profileRows) {
           const target = prof?.id ? buckets.get(prof.id) : null;
+          if (!target) continue;
           const cleanNick = String(prof?.nickname || '').trim();
-          if (target && cleanNick) {
+          if (cleanNick) {
             target.nickname = cleanNick;
+          }
+          if (typeof prof?.anonymous_in_ranking === 'boolean') {
+            target.isAnonymousInRanking = prof.anonymous_in_ranking;
           }
         }
       }
@@ -2258,6 +2285,71 @@ export const SupabasePotholeAdapter = {
 
     return { nickname: cleanNickname };
   },
+
+  async updateAnonymousInRanking(enabled, { nickname = 'Cidadão', isDemoSession = false } = {}) {
+    assertNotDemoSession(isDemoSession);
+    const target = Boolean(enabled);
+
+    if (!isSupabaseConfigured()) {
+      return LocalAsyncStoragePotholeAdapter.updateAnonymousInRanking(target, { isDemoSession });
+    }
+
+    const { data: authData, error: authErr } = await supabase.auth.getUser();
+    const activeUserId = authData?.user?.id || null;
+    if (authErr || !activeUserId) {
+      throw createRepositoryError(
+        'Sessão expirada ou conta não autenticada. Entre novamente para atualizar sua privacidade.'
+      );
+    }
+
+    const { data: updatedRow, error: updateErr } = await supabase
+      .from('profiles')
+      .update({ anonymous_in_ranking: target })
+      .eq('id', activeUserId)
+      .select('id')
+      .maybeSingle();
+
+    if (updateErr) {
+      if (
+        updateErr.code === '42703' ||
+        String(updateErr.message || '').includes('anonymous_in_ranking')
+      ) {
+        throw createRepositoryError(
+          'Coluna anonymous_in_ranking ainda não habilitada no Supabase. Execute supabase/migrations/20261213_anonymous_in_ranking.sql no SQL Editor.'
+        );
+      }
+      throw createRepositoryError(
+        updateErr.message || 'Não foi possível salvar sua preferência de privacidade no ranking.'
+      );
+    }
+
+    if (!updatedRow) {
+      const cleanNickname =
+        String(nickname || authData?.user?.user_metadata?.nickname || 'Cidadão').trim() ||
+        'Cidadão';
+      const { error: upsertErr } = await supabase
+        .from('profiles')
+        .upsert(
+          {
+            id: activeUserId,
+            nickname: cleanNickname.length >= 2 ? cleanNickname : 'Cidadão',
+            anonymous_in_ranking: target,
+          },
+          { onConflict: 'id' }
+        );
+      if (upsertErr) {
+        throw createRepositoryError(
+          upsertErr.message || 'Não foi possível salvar sua preferência de privacidade no ranking.'
+        );
+      }
+    }
+
+    await recordDiagnosticEvent('PRIVACIDADE', 'Preferência de anonimato no ranking atualizada', {
+      anonymousInRanking: target,
+    });
+
+    return { anonymousInRanking: target };
+  },
 };
 
 export function createPotholeRepository(adapter) {
@@ -2275,6 +2367,8 @@ export function createPotholeRepository(adapter) {
     fetchWeeklyRanking: (options) => adapter.fetchWeeklyRanking(options),
     updateUserAuthorNickname: (newNickname, options) =>
       adapter.updateUserAuthorNickname(newNickname, options),
+    updateAnonymousInRanking: (enabled, options) =>
+      adapter.updateAnonymousInRanking(enabled, options),
     deleteReport: (id, options) => adapter.deleteReport(id, options),
     clearAllReports: (options) => adapter.clearAllReports(options),
   };
