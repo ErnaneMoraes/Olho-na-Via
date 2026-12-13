@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.16';
-export const APP_BUILD_TAG = '2026.12.09-ux-motion-microinteractions-and-upload-progress';
+export const APP_VERSION = '1.9.17';
+export const APP_BUILD_TAG = '2026.12.13-desktop-qr-code-admin-apk-layout-and-ranking-privacy';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.17',
+    date: '13/12/2026',
+    title: 'QR Code de Acesso no Desktop, Layout Admin no APK e Privacidade no Ranking',
+    highlights: [
+      'Adicionado cartão com QR Code e link direto para o Olho na Via ao tentar enviar relatos por navegadores desktop, facilitando a abertura rápida no celular.',
+      'Ajustado o layout do Painel Administrativo no APK Android para melhor encaixe em tela e prevenção de cortes.',
+      'Incluída opção de privacidade para permanecer anônimo no Ranking Semanal e foco no pódio Top 3, além de ajustes na câmera web e alinhamento da revisão de fotos.',
+    ],
+  },
   {
     version: '1.9.16',
     date: '09/12/2026',

@@ -1,91 +1,16 @@
-diff --git a/.gitignore b/.gitignore
-index 7ceb916..54fcfcc 100644
---- a/.gitignore
-+++ b/.gitignore
-@@ -10,6 +10,3 @@ yarn-debug.*
- yarn-error.*
- .DS_Store
- Thumbs.db
--Gemini.md
--GEMINI.md
--gemini.md
-diff --git a/src/components/AdminPanelModal.js b/src/components/AdminPanelModal.js
-index cbfc6dc..61562ac 100644
---- a/src/components/AdminPanelModal.js
-+++ b/src/components/AdminPanelModal.js
-@@ -147,12 +147,12 @@ export function AdminPanelModal({
-   const [recoveredParentPhoto, setRecoveredParentPhoto] = useState(null);
-   const [restoringPhoto, setRestoringPhoto] = useState(false);
- 
--  const { width: windowWidth } = useWindowDimensions();
-+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-   const isWeb = Platform.OS === 'web';
-   const isCompactWidth = windowWidth < 600;
-   const isDesktopWeb = isWeb && windowWidth >= 768;
- 
--  const topSafePadding = isWeb
-+  const topSafePadding = isWeb || inline
-     ? 16
-     : Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 12) + 8;
- 
-@@ -2244,15 +2244,21 @@ export function AdminPanelModal({
-   const content = (
-     <View
-       style={[
--        isWeb ? styles.screenCardWeb : styles.screen,
-+        isWeb || inline ? styles.screenCardWeb : styles.screen,
-         isDesktopWeb ? styles.screenCardWebWide : null,
-+        isWeb || inline
-+          ? {
-+              maxWidth: Math.min(isDesktopWeb ? 640 : 520, Math.max(280, windowWidth - 32)),
-+              maxHeight: isWeb ? '88dvh' : Math.round(windowHeight * 0.88),
-+            }
-+          : null,
-         {
-           backgroundColor: colors.background,
-           paddingTop: topSafePadding,
-           paddingBottom: isWeb ? 16 : Math.max(12, insets.bottom),
-           minHeight: isWeb && zoomMedia ? 340 : undefined,
-         },
--        isWeb ? [cardShadow, { borderColor: colors.border, borderWidth }] : null,
-+        isWeb || inline ? [cardShadow, { borderColor: colors.border, borderWidth }] : null,
-       ]}
-     >
-       <View style={[SharedStyles.contentContainer, styles.header]}>
-@@ -2299,7 +2305,7 @@ export function AdminPanelModal({
-       {isAdmin ? renderSegmentedTabs() : null}
- 
-       <ScrollView
--        style={isWeb ? styles.webScroll : undefined}
-+        style={isWeb || inline ? styles.webScroll : undefined}
-         contentContainerStyle={[SharedStyles.contentContainer, styles.scrollBody]}
-         showsVerticalScrollIndicator={false}
-         keyboardShouldPersistTaps="handled"
-@@ -2450,7 +2456,6 @@ const styles = StyleSheet.create({
-   screenCardWeb: {
-     width: '100%',
-     maxWidth: 520,
--    maxHeight: '88dvh',
-     borderRadius: 24,
-     paddingHorizontal: 16,
-     overflow: 'hidden',
-@@ -2464,6 +2469,7 @@ const styles = StyleSheet.create({
-   },
-   screen: {
-     flex: 1,
-+    width: '100%',
-     paddingHorizontal: 16,
-   },
-   webPointer: {
-diff --git a/src/components/PotholeCameraModal.js b/src/components/PotholeCameraModal.js
-index 2679eb2..3f2fbbd 100644
---- a/src/components/PotholeCameraModal.js
-+++ b/src/components/PotholeCameraModal.js
-@@ -30,6 +30,38 @@ import { canCapturePotholePhotos } from '../utils/devicePlatform';
- import { PhotoReviewModal } from './PhotoReviewModal';
- 
- const SHUTTER_GPS_TIMEOUT_MS = 4500;
-+const WEB_ACCESS_URL = 'https://ernanemoraes.github.io/Olho-na-Via/';
+diff --git a/src/components/WebAccessQrCard.js b/src/components/WebAccessQrCard.js
+new file mode 100644
+index 0000000..95e53d9
+--- /dev/null
++++ b/src/components/WebAccessQrCard.js
+@@ -0,0 +1,131 @@
++import { FontAwesome6 } from '@expo/vector-icons';
++import React from 'react';
++import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
++import { useAppSettings } from '../context/AppSettingsContext';
++
++export const WEB_ACCESS_URL = 'https://ernanemoraes.github.io/Olho-na-Via/';
++
 +const WEB_ACCESS_QR_ROWS = [
 +  '11111110010001001111101111111',
 +  '10000010110111111010101000001',
@@ -117,69 +42,63 @@ index 2679eb2..3f2fbbd 100644
 +  '10000010101100101001101111010',
 +  '11111110110110000101001110100',
 +];
- 
- function normalizeFallbackCoords(fallbackCoords) {
-   if (
-@@ -292,9 +324,53 @@ export function PotholeCameraModal({
-         <Text style={[styles.gateBody, { color: colors.textSecondary }]}>
-           Relatos e fotos de problemas na via não podem ser enviados a partir de um computador ou
-           notebook. Para registrar com a câmera traseira no local, acesse o Olho na Via pelo
--          navegador do seu smartphone. O link oficial para baixar o aplicativo Android será
--          disponibilizado em breve.
-+          navegador do seu smartphone apontando a câmera para o QR Code ou pelo link abaixo:
-         </Text>
 +
-+        <View
-+          style={[
-+            styles.qrWrapper,
-+            { borderColor: colors.border, borderRadius: radiusInput },
-+          ]}
-+          accessibilityLabel="QR Code para acessar o Olho na Via no celular"
-+        >
-+          <View style={styles.qrGrid}>
-+            {WEB_ACCESS_QR_ROWS.map((row, rowIndex) => (
-+              <View key={rowIndex} style={styles.qrRow}>
-+                {row.split('').map((cell, colIndex) => (
-+                  <View
-+                    key={colIndex}
-+                    style={[
-+                      styles.qrCell,
-+                      { backgroundColor: cell === '1' ? '#111827' : '#FFFFFF' },
-+                    ]}
-+                  />
-+                ))}
-+              </View>
-+            ))}
-+          </View>
++export function WebAccessQrCard() {
++  const { colors, radiusInput } = useAppSettings();
++
++  return (
++    <View style={styles.container}>
++      <View
++        style={[styles.qrWrapper, { borderColor: colors.border, borderRadius: radiusInput }]}
++        accessibilityLabel="QR Code para acessar o Olho na Via no celular"
++      >
++        <View style={styles.qrGrid}>
++          {WEB_ACCESS_QR_ROWS.map((row, rowIndex) => (
++            <View key={rowIndex} style={styles.qrRow}>
++              {row.split('').map((cell, colIndex) => (
++                <View
++                  key={colIndex}
++                  style={[
++                    styles.qrCell,
++                    { backgroundColor: cell === '1' ? '#111827' : '#FFFFFF' },
++                  ]}
++                />
++              ))}
++            </View>
++          ))}
 +        </View>
++      </View>
 +
-+        <Pressable
-+          onPress={() => Linking.openURL(WEB_ACCESS_URL).catch(() => {})}
-+          accessibilityRole="link"
-+          accessibilityLabel="Abrir link do Olho na Via"
-+          style={({ pressed }) => [
-+            styles.webLinkPill,
-+            {
-+              backgroundColor: colors.accentSoft,
-+              borderColor: colors.primary,
-+              borderRadius: radiusInput,
-+              opacity: pressed ? 0.8 : 1,
-+            },
-+            Platform.OS === 'web' ? { cursor: 'pointer' } : null,
-+          ]}
-+        >
-+          <FontAwesome6 name="link" size={12} color={colors.primary} />
-+          <Text style={[styles.webLinkText, { color: colors.primary }]} selectable>
-+            {WEB_ACCESS_URL}
-+          </Text>
-+        </Pressable>
-         <View style={styles.gateActions}>
-           <PrimaryButton label="Entendi" icon="check" onPress={handleCancel} />
-         </View>
-@@ -903,6 +979,39 @@ const styles = StyleSheet.create({
-     lineHeight: 20,
-     textAlign: 'center',
-   },
++      <Pressable
++        onPress={() => Linking.openURL(WEB_ACCESS_URL).catch(() => {})}
++        accessibilityRole="link"
++        accessibilityLabel="Abrir link do Olho na Via"
++        style={({ pressed }) => [
++          styles.webLinkPill,
++          {
++            backgroundColor: colors.accentSoft,
++            borderColor: colors.primary,
++            borderRadius: radiusInput,
++            opacity: pressed ? 0.8 : 1,
++          },
++          Platform.OS === 'web' ? { cursor: 'pointer' } : null,
++        ]}
++      >
++        <FontAwesome6 name="link" size={12} color={colors.primary} />
++        <Text style={[styles.webLinkText, { color: colors.primary }]} selectable>
++          {WEB_ACCESS_URL}
++        </Text>
++      </Pressable>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create({
++  container: {
++    width: '100%',
++    alignItems: 'center',
++    gap: 10,
++  },
 +  qrWrapper: {
 +    backgroundColor: '#FFFFFF',
 +    padding: 10,
@@ -213,6 +132,32 @@ index 2679eb2..3f2fbbd 100644
 +    textDecorationLine: 'underline',
 +    flexShrink: 1,
 +  },
-   gateActions: {
-     width: '100%',
-     gap: 10,
++});
++
++export default WebAccessQrCard;
+diff --git a/src/screens/MapHomeScreen.js b/src/screens/MapHomeScreen.js
+index d4dc707..85a2308 100644
+--- a/src/screens/MapHomeScreen.js
++++ b/src/screens/MapHomeScreen.js
+@@ -30,6 +30,7 @@ import { WeeklyRankingModal } from '../components/WeeklyRankingModal';
+ import { WHATS_NEW_V1_9_11_KEY, WhatsNewModal } from '../components/WhatsNewModal';
+ import { ForcePasswordChangeModal } from '../components/ForcePasswordChangeModal';
+ import { RecentReportsModal } from '../components/RecentReportsModal';
++import { WebAccessQrCard } from '../components/WebAccessQrCard';
+ import { OnboardingScreen } from './OnboardingScreen';
+ import {
+   getAnonymousModeConfirmationCopy,
+@@ -2165,11 +2166,9 @@ export function MapHomeScreen({
+             <Text style={[styles.webNoticeBody, { color: colors.textSecondary }]}>
+               Relatos e fotos de problemas na via não podem ser enviados a partir de um computador ou
+               notebook. Para registrar com a câmera traseira no local, acesse o Olho na Via pelo
+-              navegador do seu smartphone.
+-            </Text>
+-            <Text style={[styles.webNoticeHighlight, { color: colors.primary }]}>
+-              O link oficial para baixar o aplicativo Android será disponibilizado em breve.
++              navegador do seu smartphone apontando a câmera para o QR Code ou pelo link abaixo:
+             </Text>
++            <WebAccessQrCard />
+             <PrimaryButton
+               label="Entendi"
+               icon="check"
