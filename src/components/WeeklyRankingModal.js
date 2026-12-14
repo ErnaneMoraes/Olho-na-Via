@@ -15,6 +15,7 @@ import {
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { getCurrentWeekRange, potholeRepository } from '../services/potholeRepository';
+import { playOpenRankingSound } from '../services/soundEffectsService';
 import { hapticSelection } from '../utils/haptics';
 import { StaggeredItem, useModalScaleIn } from '../utils/motion';
 
@@ -40,6 +41,9 @@ export function WeeklyRankingModal({
   const [selectedUserEntry, setSelectedUserEntry] = useState(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const hasMarkedAlertsRef = useRef(false);
+  const hasPlayedOpenSoundRef = useRef(false);
+  const isVisibleRef = useRef(visible);
+  isVisibleRef.current = visible;
   const [rankingData, setRankingData] = useState(() => ({
     rangeLabel: getCurrentWeekRange().rangeLabel,
     entries: [],
@@ -67,6 +71,10 @@ export function WeeklyRankingModal({
         entries: nextEntries,
       });
       onRankingLoaded?.(nextEntries);
+      if (isVisibleRef.current && !hasPlayedOpenSoundRef.current) {
+        hasPlayedOpenSoundRef.current = true;
+        playOpenRankingSound();
+      }
     } catch (err) {
       setErrorMsg(err?.message || 'Não foi possível carregar o Ranking Semanal.');
     } finally {
@@ -82,6 +90,7 @@ export function WeeklyRankingModal({
       loadRanking();
     } else {
       hasMarkedAlertsRef.current = false;
+      hasPlayedOpenSoundRef.current = false;
     }
   }, [visible, loadRanking]);
 

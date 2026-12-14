@@ -54,7 +54,6 @@ import { generateSeedPotholes } from '../services/potholeSeedService';
 import {
   playLevelUpSound,
   playNotificationSound,
-  playOpenRankingSound,
   playReportCreatedSound,
 } from '../services/soundEffectsService';
 import { isSupabaseConfigured } from '../services/supabaseClient';
@@ -679,7 +678,6 @@ export function MapHomeScreen({
     setWhatsNewVisible(false);
     AsyncStorage.setItem(WHATS_NEW_V1_9_11_KEY, 'true').catch(() => {});
     setActiveRankingAlerts(rankingNotifications);
-    playOpenRankingSound();
     setTimeout(() => {
       setRankingVisible(true);
     }, Platform.OS === 'web' ? 40 : 180);
@@ -728,7 +726,6 @@ export function MapHomeScreen({
 
   const handleOpenWeeklyRanking = useCallback(() => {
     setActiveRankingAlerts(rankingNotifications);
-    playOpenRankingSound();
     setRankingVisible(true);
   }, [rankingNotifications]);
 
