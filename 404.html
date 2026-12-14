@@ -5,7 +5,7 @@
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>Olho na Via</title>
-    <meta name="theme-color" content="#F7F9FC" />
+    <meta name="theme-color" content="#1A73E8" />
     <meta name="mobile-web-app-capable" content="yes" />
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
@@ -25,7 +25,12 @@
         flex: 1;
       }
     </style>
-  <link rel="icon" href="/Olho-na-Via/favicon.ico"/></head>
+  <link rel="icon" href="/Olho-na-Via/favicon.ico"/>    <link rel="manifest" href="/Olho-na-Via/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Olho na Via" />
+    <link rel="apple-touch-icon" href="/Olho-na-Via/icons/icon-192.png" />
+  </head>
 
   <body>
     <!-- Use static rendering with Expo Router to support running without JavaScript. -->
@@ -33,5 +38,14 @@
     <!-- The root element for your Expo app. -->
     <div id="root"></div>
   <script src="/Olho-na-Via/_expo/static/js/web/index-3bef45a89abc7fda62ce6b9959a9e06f.js" defer></script>
-</body>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker
+            .register('/Olho-na-Via/sw.js', { scope: '/Olho-na-Via/' })
+            .catch(function () {});
+        });
+      }
+    </script>
+  </body>
 </html>
