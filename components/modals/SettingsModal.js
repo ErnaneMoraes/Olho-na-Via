@@ -656,21 +656,23 @@ export function SettingsModal({
                 ]}
               >
                 <View style={styles.accordionHeader}>
-                  <View style={[styles.accordionIconWrap, { backgroundColor: colors.accentSoft }]}>
-                    <FontAwesome6 name="award" size={14} color={colors.primary} />
+                  <View style={styles.accordionHeaderLeft}>
+                    <View style={[styles.accordionIcon, { backgroundColor: colors.accentSoft }]}>
+                      <FontAwesome6 name="award" size={14} color={colors.primary} />
+                    </View>
+                    <View style={styles.accordionTitleCol}>
+                      <Text numberOfLines={1} style={[styles.accordionTitle, { color: colors.text }]}>
+                        Conquistas
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.accordionSubtitle, { color: colors.textSecondary }]}
+                      >
+                        Nível, ofensiva diária e medalhas conquistadas
+                      </Text>
+                    </View>
                   </View>
-                  <View style={styles.accordionTitleCol}>
-                    <Text numberOfLines={1} style={[styles.accordionTitle, { color: colors.text }]}>
-                      Conquistas
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.accordionSubtitle, { color: colors.textSecondary }]}
-                    >
-                      Nível, ofensiva diária e medalhas conquistadas
-                    </Text>
-                  </View>
-                  <FontAwesome6 name="chevron-right" size={13} color={colors.textMuted} />
+                  <FontAwesome6 name="chevron-right" size={13} color={colors.textSecondary} />
                 </View>
               </Pressable>
             ) : null}

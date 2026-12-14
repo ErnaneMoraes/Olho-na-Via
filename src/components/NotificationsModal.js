@@ -199,6 +199,7 @@ export function NotificationsModal({
                 const isCommentNotif =
                   item.type === 'pothole_comment' || item.type === 'comment';
                 const isStatusNotif = item.type === 'status';
+                const isStreakNotif = item.type === 'streak';
                 const isReplyNotif =
                   isCommentNotif &&
                   String(item.title || '').toLowerCase().includes('resposta');
@@ -218,7 +219,7 @@ export function NotificationsModal({
                             ? 'rgba(37, 99, 235, 0.14)'
                             : colors.accentSoft
                           : colors.surfaceMuted,
-                        borderColor: isUnread ? colors.primary : colors.border,
+                        borderColor: isUnread ? (isStreakNotif ? '#EF4444' : colors.primary) : colors.border,
                         borderWidth: isUnread ? 1.5 : 1,
                         borderRadius: radiusCard,
                         opacity: pressed ? 0.85 : hovered ? 0.94 : isUnread ? 1 : 0.86,
@@ -237,28 +238,44 @@ export function NotificationsModal({
                         >
                           <FontAwesome6
                             name={
-                              isCommentNotif
-                                ? 'comment-dots'
-                                : isStatusNotif
-                                  ? 'bell'
-                                  : 'circle-check'
+                              isStreakNotif
+                                ? 'fire'
+                                : isCommentNotif
+                                  ? 'comment-dots'
+                                  : isStatusNotif
+                                    ? 'bell'
+                                    : 'circle-check'
                             }
                             size={11}
-                            color={isUnread ? colors.primary : colors.textSecondary}
+                            color={
+                              isStreakNotif
+                                ? '#EF4444'
+                                : isUnread
+                                  ? colors.primary
+                                  : colors.textSecondary
+                            }
                           />
                           <Text
                             style={[
                               styles.typeText,
-                              { color: isUnread ? colors.primary : colors.textSecondary },
+                              {
+                                color: isStreakNotif
+                                  ? '#EF4444'
+                                  : isUnread
+                                    ? colors.primary
+                                    : colors.textSecondary,
+                              },
                             ]}
                           >
-                            {isCommentNotif
-                              ? isReplyNotif
-                                ? 'Nova resposta'
-                                : 'Novo comentário'
-                              : isStatusNotif
-                                ? 'Atividade / Status'
-                                : 'Revisão solicitada'}
+                            {isStreakNotif
+                              ? 'Ofensiva Diária'
+                              : isCommentNotif
+                                ? isReplyNotif
+                                  ? 'Nova resposta'
+                                  : 'Novo comentário'
+                                : isStatusNotif
+                                  ? 'Atividade / Status'
+                                  : 'Revisão solicitada'}
                           </Text>
                         </View>
 

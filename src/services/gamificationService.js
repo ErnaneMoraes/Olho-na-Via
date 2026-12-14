@@ -533,3 +533,89 @@ export async function shareAppContent({ title = 'Olho na Via', message }) {
   await Share.share({ title, message: fullMessage });
   return { shared: true, method: 'native-share' };
 }
+
+const STREAK_NOTIFS_PREFIX = '@olhonavia:streak_notifications:';
+
+export async function listStreakNotifications(userId) {
+  if (!userId) return [];
+  try {
+    const raw = await AsyncStorage.getItem(`${STREAK_NOTIFS_PREFIX}${userId}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function recordDailyStreakNotificationIfNew(userId, stats) {
+  if (!userId || !stats?.activeToday || (Number(stats?.streakDays) || 0) < 1) {
+    return null;
+  }
+  const todayKey = toLocalDateKey(new Date());
+  const notifId = `streak_${todayKey}`;
+  try {
+    const current = await listStreakNotifications(userId);
+    if (current.some((n) => n.id === notifId)) {
+      return null;
+    }
+    const days = Number(stats.streakDays) || 1;
+    const item = {
+      id: notifId,
+      type: 'streak',
+      title: `Ofensiva Diária: ${days} ${days === 1 ? 'dia seguido' : 'dias seguidos'}!`,
+      body:
+        days === 1
+          ? 'Você iniciou sua ofensiva diária hoje! Volte amanhã para manter o fogo aceso.'
+          : `Você manteve sua ofensiva por ${days} dias seguidos colaborando com a cidade.`,
+      is_read: false,
+      created_at: new Date().toISOString(),
+    };
+    const next = [item, ...current].slice(0, 15);
+    await AsyncStorage.setItem(`${STREAK_NOTIFS_PREFIX}${userId}`, JSON.stringify(next));
+    return item;
+  } catch {
+    return null;
+  }
+}
+
+export async function markStreakNotificationRead(userId, notifId) {
+  if (!userId || !notifId) return;
+  try {
+    const current = await listStreakNotifications(userId);
+    const next = current.map((n) => (n.id === notifId ? { ...n, is_read: true } : n));
+    await AsyncStorage.setItem(`${STREAK_NOTIFS_PREFIX}${userId}`, JSON.stringify(next));
+  } catch {
+    // Silencioso
+  }
+}
+
+export async function markAllStreakNotificationsRead(userId) {
+  if (!userId) return;
+  try {
+    const current = await listStreakNotifications(userId);
+    const next = current.map((n) => ({ ...n, is_read: true }));
+    await AsyncStorage.setItem(`${STREAK_NOTIFS_PREFIX}${userId}`, JSON.stringify(next));
+  } catch {
+    // Silencioso
+  }
+}
+
+export async function deleteStreakNotification(userId, notifId) {
+  if (!userId || !notifId) return;
+  try {
+    const current = await listStreakNotifications(userId);
+    const next = current.filter((n) => n.id !== notifId);
+    await AsyncStorage.setItem(`${STREAK_NOTIFS_PREFIX}${userId}`, JSON.stringify(next));
+  } catch {
+    // Silencioso
+  }
+}
+
+export async function clearAllStreakNotifications(userId) {
+  if (!userId) return;
+  try {
+    await AsyncStorage.setItem(`${STREAK_NOTIFS_PREFIX}${userId}`, JSON.stringify([]));
+  } catch {
+    // Silencioso
+  }
+}

@@ -61,9 +61,15 @@ import {
 } from '../services/soundEffectsService';
 import {
   checkGamificationProgression,
+  clearAllStreakNotifications,
+  deleteStreakNotification,
   fetchPreviousWeekRecap,
   fetchUserGamificationProfile,
+  listStreakNotifications,
+  markAllStreakNotificationsRead,
+  markStreakNotificationRead,
   markWeeklyRecapSeen,
+  recordDailyStreakNotificationIfNew,
 } from '../services/gamificationService';
 import { isSupabaseConfigured } from '../services/supabaseClient';
 import { canCapturePotholePhotos } from '../utils/devicePlatform';
@@ -182,7 +188,6 @@ export function MapHomeScreen({
   const [citizenProfileVisible, setCitizenProfileVisible] = useState(false);
   const [weeklyRecapVisible, setWeeklyRecapVisible] = useState(false);
   const [weeklyRecapData, setWeeklyRecapData] = useState(null);
-  const [dailyStreakDays, setDailyStreakDays] = useState(0);
   const [rankingVisible, setRankingVisible] = useState(false);
   const [onboardingReplayVisible, setOnboardingReplayVisible] = useState(false);
   const [whatsNewVisible, setWhatsNewVisible] = useState(false);
@@ -233,14 +238,19 @@ export function MapHomeScreen({
       setPendingReviewNotifications([]);
       return;
     }
-    const [historyList, rankingList, pendingList] = await Promise.all([
+    const [historyList, rankingList, pendingList, streakList] = await Promise.all([
       fetchReportNotificationHistory(session.userId, 40),
       fetchUnreadRankingNotifications(session.userId),
       fetchPendingRepairReviews(session.userId),
+      listStreakNotifications(session.userId),
     ]);
-    const nextReportList = Array.isArray(historyList)
+    const cloudList = Array.isArray(historyList)
       ? historyList.filter((item) => item?.type !== 'ranking')
       : [];
+    const nextReportList = [
+      ...(Array.isArray(streakList) ? streakList : []),
+      ...cloudList,
+    ].sort((a, b) => Date.parse(b?.created_at || '') - Date.parse(a?.created_at || ''));
     const nextRankingList = Array.isArray(rankingList) ? rankingList : [];
     const nextPendingList = Array.isArray(pendingList) ? pendingList : [];
 
@@ -259,6 +269,11 @@ export function MapHomeScreen({
 
   const unreadReportNotificationsCount = useMemo(
     () => reportNotifications.filter((item) => !item.is_read && item.type !== 'ranking').length,
+    [reportNotifications]
+  );
+
+  const hasUnreadStreakNotification = useMemo(
+    () => reportNotifications.some((item) => !item.is_read && item.type === 'streak'),
     [reportNotifications]
   );
 
@@ -346,14 +361,23 @@ export function MapHomeScreen({
 
   useEffect(() => {
     if (!session?.userId || session?.isDemo) {
-      setDailyStreakDays(0);
       return undefined;
     }
     let active = true;
     fetchUserGamificationProfile(session.userId)
       .then(async (profile) => {
         if (!active || !profile) return;
-        setDailyStreakDays(profile.stats?.streakDays || 0);
+        const createdStreakNotif = await recordDailyStreakNotificationIfNew(
+          session.userId,
+          profile.stats
+        );
+        if (active && createdStreakNotif) {
+          setReportNotifications((prev) =>
+            prev.some((n) => n.id === createdStreakNotif.id)
+              ? prev
+              : [createdStreakNotif, ...prev]
+          );
+        }
         const prog = await checkGamificationProgression(session.userId, profile);
         if (active && (prog.leveledUp || prog.newBadges.length > 0)) {
           playLevelUpSound();
@@ -921,10 +945,22 @@ export function MapHomeScreen({
       setOpeningNotificationId(item.id);
       try {
         if (!item.is_read) {
-          await markNotificationRead(item.id);
+          if (item.type === 'streak') {
+            await markStreakNotificationRead(session?.userId, item.id);
+          } else {
+            await markNotificationRead(item.id);
+          }
           setReportNotifications((prev) =>
             prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
           );
+        }
+
+        if (item.type === 'streak') {
+          setNotificationsVisible(false);
+          setTimeout(() => {
+            setCitizenProfileVisible(true);
+          }, Platform.OS === 'web' ? 40 : 160);
+          return;
         }
 
         if (!item.pothole_id) {
@@ -968,7 +1004,10 @@ export function MapHomeScreen({
     setPendingMarkAllRead(null);
     setMarkingAllNotificationsRead(true);
     try {
-      const ok = await markAllReportNotificationsRead(pending.userId);
+      const [ok] = await Promise.all([
+        markAllReportNotificationsRead(pending.userId),
+        markAllStreakNotificationsRead(pending.userId),
+      ]);
       if (!ok) {
         setReportNotifications(pending.previousList);
       }
@@ -994,10 +1033,18 @@ export function MapHomeScreen({
     pendingDeleteNotifRef.current = null;
     setPendingDeleteNotif(null);
     try {
-      const ok =
-        pending.type === 'all'
-          ? await clearAllReportNotifications(pending.userId)
-          : await deleteNotificationById(pending.itemId);
+      let ok = true;
+      if (pending.type === 'all') {
+        const [cloudOk] = await Promise.all([
+          clearAllReportNotifications(pending.userId),
+          clearAllStreakNotifications(pending.userId),
+        ]);
+        ok = cloudOk;
+      } else if (String(pending.itemId || '').startsWith('streak_')) {
+        await deleteStreakNotification(pending.userId, pending.itemId);
+      } else {
+        ok = await deleteNotificationById(pending.itemId);
+      }
       if (!ok) {
         setReportNotifications(pending.previousList);
       }
@@ -1492,20 +1539,6 @@ export function MapHomeScreen({
           {session?.isDemo ? 'Demonstração' : activeAuthorLabel}
         </Text>
         {renderUserRankMicroBadge()}
-        {!session?.isDemo && dailyStreakDays > 0 ? (
-          <View
-            style={[
-              styles.rankMicroPill,
-              {
-                backgroundColor: isDark ? 'rgba(239, 68, 68, 0.22)' : '#FEF2F2',
-                borderColor: isDark ? 'rgba(248, 113, 113, 0.45)' : '#FECACA',
-              },
-            ]}
-          >
-            <FontAwesome6 name="fire" size={10} color="#EF4444" />
-            <Text style={[styles.rankMicroText, { color: '#EF4444' }]}>{dailyStreakDays}d</Text>
-          </View>
-        ) : null}
       </Pressable>
 
       <View style={styles.topActions}>
@@ -1566,12 +1599,19 @@ export function MapHomeScreen({
               <Animated.View
                 style={[
                   styles.notifBadge,
-                  { backgroundColor: colors.danger, transform: [{ scale: bellBadgeScale }] },
+                  {
+                    backgroundColor: hasUnreadStreakNotification ? '#EF4444' : colors.danger,
+                    transform: [{ scale: bellBadgeScale }],
+                  },
                 ]}
               >
-                <Text style={styles.notifBadgeText}>
-                  {unreadReportNotificationsCount > 9 ? '9+' : unreadReportNotificationsCount}
-                </Text>
+                {hasUnreadStreakNotification ? (
+                  <FontAwesome6 name="fire" size={10} color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.notifBadgeText}>
+                    {unreadReportNotificationsCount > 9 ? '9+' : unreadReportNotificationsCount}
+                  </Text>
+                )}
               </Animated.View>
             ) : null}
           </Pressable>
