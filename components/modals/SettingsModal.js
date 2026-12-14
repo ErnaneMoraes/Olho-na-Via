@@ -636,12 +636,12 @@ export function SettingsModal({
               </View>
             </AccordionSection>
 
-            {/* Meu Nível, Ofensiva Diária e Medalhas */}
+            {/* Conquistas */}
             {!session?.isDemo && typeof onOpenCitizenProfile === 'function' ? (
               <Pressable
                 onPress={() => onOpenCitizenProfile()}
                 accessibilityRole="button"
-                accessibilityLabel="Meu Nível, Ofensiva Diária e Medalhas"
+                accessibilityLabel="Conquistas — Nível, ofensiva diária e medalhas"
                 style={({ pressed, hovered }) => [
                   styles.accordionCard,
                   cardShadow,
@@ -661,13 +661,13 @@ export function SettingsModal({
                   </View>
                   <View style={styles.accordionTitleCol}>
                     <Text numberOfLines={1} style={[styles.accordionTitle, { color: colors.text }]}>
-                      Meu Nível, Ofensiva e Medalhas
+                      Conquistas
                     </Text>
                     <Text
                       numberOfLines={1}
                       style={[styles.accordionSubtitle, { color: colors.textSecondary }]}
                     >
-                      Patente, dias seguidos e conquistas desbloqueadas
+                      Nível, ofensiva diária e medalhas conquistadas
                     </Text>
                   </View>
                   <FontAwesome6 name="chevron-right" size={13} color={colors.textMuted} />

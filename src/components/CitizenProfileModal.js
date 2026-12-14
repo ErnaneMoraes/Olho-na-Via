@@ -55,6 +55,7 @@ export function CitizenProfileModal({
   const levelInfo = profile?.levelInfo;
   const stats = profile?.stats;
   const badges = profile?.badges || [];
+  const unlockedBadges = badges.filter((b) => b.unlocked);
 
   const handleShareProfile = async () => {
     if (!profile || !levelInfo || !stats) return;
@@ -111,7 +112,7 @@ export function CitizenProfileModal({
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.title, { color: colors.text }]}>
-                  Meu Nível & Conquistas
+                  Conquistas
                 </Text>
                 <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
                   {session?.isDemo ? 'Modo Demonstração' : session?.nickname || 'Cidadão'}
@@ -248,56 +249,68 @@ export function CitizenProfileModal({
                 </View>
               </View>
 
-              {/* 1C: Medalhas / Conquistas */}
+              {/* 1C: Medalhas Conquistadas */}
               <View style={styles.sectionHeader}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                  Medalhas ({profile.unlockedCount}/{badges.length})
+                  Medalhas Conquistadas ({unlockedBadges.length})
                 </Text>
               </View>
 
-              <View style={styles.badgesGrid}>
-                {badges.map((badge) => (
-                  <View
-                    key={badge.id}
-                    style={[
-                      styles.badgeCard,
-                      {
-                        backgroundColor: badge.unlocked ? colors.card : colors.surfaceMuted,
-                        borderColor: badge.unlocked ? badge.color : colors.border,
-                        borderRadius: radiusInput,
-                        opacity: badge.unlocked ? 1 : 0.72,
-                      },
-                    ]}
-                  >
+              {unlockedBadges.length === 0 ? (
+                <View
+                  style={[
+                    styles.emptyBadgesBox,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      borderColor: colors.border,
+                      borderRadius: radiusInput,
+                    },
+                  ]}
+                >
+                  <FontAwesome6 name="medal" size={20} color={colors.textMuted} />
+                  <Text style={[styles.emptyBadgesText, { color: colors.textSecondary }]}>
+                    Você ainda não conquistou medalhas. Publique relatos, confirme vias ou comente para desbloquear suas primeiras conquistas!
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.badgesGrid}>
+                  {unlockedBadges.map((badge) => (
                     <View
+                      key={badge.id}
                       style={[
-                        styles.badgeIconCircle,
-                        { backgroundColor: badge.unlocked ? badge.color : colors.border },
+                        styles.badgeCard,
+                        {
+                          backgroundColor: colors.card,
+                          borderColor: badge.color,
+                          borderRadius: radiusInput,
+                        },
                       ]}
                     >
-                      <FontAwesome6
-                        name={badge.icon}
-                        size={14}
-                        color={badge.unlocked ? '#FFFFFF' : colors.textMuted}
-                      />
+                      <View
+                        style={[
+                          styles.badgeIconCircle,
+                          { backgroundColor: badge.color },
+                        ]}
+                      >
+                        <FontAwesome6
+                          name={badge.icon}
+                          size={14}
+                          color="#FFFFFF"
+                        />
+                      </View>
+                      <Text style={[styles.badgeTitle, { color: colors.text }]} numberOfLines={1}>
+                        {badge.title}
+                      </Text>
+                      <Text style={[styles.badgeDesc, { color: colors.textSecondary }]} numberOfLines={2}>
+                        {badge.description}
+                      </Text>
+                      <Text style={[styles.badgeProgress, { color: badge.color }]}>
+                        Conquistada!
+                      </Text>
                     </View>
-                    <Text style={[styles.badgeTitle, { color: colors.text }]} numberOfLines={1}>
-                      {badge.title}
-                    </Text>
-                    <Text style={[styles.badgeDesc, { color: colors.textSecondary }]} numberOfLines={2}>
-                      {badge.description}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.badgeProgress,
-                        { color: badge.unlocked ? badge.color : colors.textMuted },
-                      ]}
-                    >
-                      {badge.unlocked ? 'Desbloqueada!' : badge.progressLabel}
-                    </Text>
-                  </View>
-                ))}
-              </View>
+                  ))}
+                </View>
+              )}
 
               {shareMsg ? (
                 <Text style={[styles.shareToast, { color: colors.success }]}>{shareMsg}</Text>
@@ -514,6 +527,18 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     marginTop: 2,
+  },
+  emptyBadgesBox: {
+    borderWidth: 1,
+    padding: 16,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyBadgesText: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    textAlign: 'center',
+    fontWeight: '600',
   },
   shareToast: {
     textAlign: 'center',

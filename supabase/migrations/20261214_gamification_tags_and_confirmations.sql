@@ -177,17 +177,20 @@ begin
     v_distinct_streets,
     v_total_views
   from public.potholes
-  where user_id = v_target_user;
+  where user_id = v_target_user
+    and created_at >= '2026-12-14T09:58:00Z'::timestamptz;
 
   select count(*)::int
   into v_total_verifications
   from public.pothole_updates
-  where user_id = v_target_user;
+  where user_id = v_target_user
+    and created_at >= '2026-12-14T09:58:00Z'::timestamptz;
 
   select count(*)::int
   into v_total_comments
   from public.pothole_comments
-  where user_id = v_target_user;
+  where user_id = v_target_user
+    and created_at >= '2026-12-14T09:58:00Z'::timestamptz;
 
   v_lifetime_points := (v_total_reports * 3) + (v_total_verifications * 2) + v_total_comments;
 
@@ -197,14 +200,17 @@ begin
     select to_char(created_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as day_str
     from public.potholes
     where user_id = v_target_user
+      and created_at >= '2026-12-14T09:58:00Z'::timestamptz
     union
     select to_char(created_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as day_str
     from public.pothole_updates
     where user_id = v_target_user
+      and created_at >= '2026-12-14T09:58:00Z'::timestamptz
     union
     select to_char(created_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as day_str
     from public.pothole_comments
     where user_id = v_target_user
+      and created_at >= '2026-12-14T09:58:00Z'::timestamptz
   ) days;
 
   return jsonb_build_object(

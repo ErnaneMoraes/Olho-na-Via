@@ -149,8 +149,9 @@ export function computeDailyStreak(activityDates = []) {
   return { streakDays: streak, activeToday };
 }
 
-const LOCAL_ACTIVITY_PREFIX = '@olhonavia:daily_activity:';
-const SEEN_GAMIFICATION_PREFIX = '@olhonavia:gamification_seen:';
+const GAMIFICATION_EPOCH_ISO = '2026-12-14T09:58:00.000Z';
+const LOCAL_ACTIVITY_PREFIX = '@olhonavia:daily_activity_v2:';
+const SEEN_GAMIFICATION_PREFIX = '@olhonavia:gamification_seen_v2:';
 const WEEKLY_RECAP_SEEN_PREFIX = '@olhonavia:weekly_recap_seen:';
 
 export async function recordLocalDailyActivity(userId) {
@@ -235,16 +236,19 @@ export async function fetchUserGamificationProfile(userId) {
             .from('potholes')
             .select('id, status, street_address, view_count, created_at')
             .eq('user_id', userId)
+            .gte('created_at', GAMIFICATION_EPOCH_ISO)
             .limit(500),
           supabase
             .from('pothole_updates')
             .select('id, created_at')
             .eq('user_id', userId)
+            .gte('created_at', GAMIFICATION_EPOCH_ISO)
             .limit(500),
           supabase
             .from('pothole_comments')
             .select('id, created_at')
             .eq('user_id', userId)
+            .gte('created_at', GAMIFICATION_EPOCH_ISO)
             .limit(500),
         ]);
 
@@ -304,9 +308,12 @@ export async function fetchUserGamificationProfile(userId) {
 
   if (!rawStats) {
     const localReports = await potholeRepository.listReports();
-    const mine = (Array.isArray(localReports) ? localReports : []).filter(
-      (r) => !r.authorUserId || r.authorUserId === userId
-    );
+    const epochTs = Date.parse(GAMIFICATION_EPOCH_ISO);
+    const mine = (Array.isArray(localReports) ? localReports : []).filter((r) => {
+      if (r.authorUserId && r.authorUserId !== userId) return false;
+      const ts = r.createdAtIso ? Date.parse(r.createdAtIso) : 0;
+      return Number.isFinite(ts) && ts >= epochTs;
+    });
     const datesSet = new Set(localDates);
     const streetsSet = new Set();
     let fixedReports = 0;
