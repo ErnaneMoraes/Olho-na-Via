@@ -637,7 +637,7 @@ export function SettingsModal({
             </AccordionSection>
 
             {/* Meu Nível, Ofensiva Diária e Medalhas */}
-            {!isDemo && typeof onOpenCitizenProfile === 'function' ? (
+            {!session?.isDemo && typeof onOpenCitizenProfile === 'function' ? (
               <Pressable
                 onPress={() => onOpenCitizenProfile()}
                 accessibilityRole="button"
