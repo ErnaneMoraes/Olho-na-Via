@@ -861,29 +861,21 @@ export function PotholeCameraModal({
                     appSoundsEnabled ? 'Desativar som da câmera' : 'Ativar som da câmera'
                   }
                   style={[
-                    styles.flashBtn,
+                    styles.hudIconBtn,
                     {
                       backgroundColor: appSoundsEnabled ? colors.accentSoft : colors.card,
                       borderColor: appSoundsEnabled ? colors.primary : colors.border,
                       borderWidth,
-                      borderRadius: radiusButton,
+                      borderRadius: 22,
                       opacity: isCapturingPhoto || checkingSafety ? 0.5 : 1,
                     },
                   ]}
                 >
                   <FontAwesome6
                     name={appSoundsEnabled ? 'volume-high' : 'volume-xmark'}
-                    size={14}
+                    size={16}
                     color={appSoundsEnabled ? colors.primary : colors.textSecondary}
                   />
-                  <Text
-                    style={[
-                      styles.flashText,
-                      { color: appSoundsEnabled ? colors.primary : colors.text },
-                    ]}
-                  >
-                    Som
-                  </Text>
                 </Pressable>
 
                 <Pressable
@@ -891,29 +883,21 @@ export function PotholeCameraModal({
                   disabled={isCapturingPhoto || checkingSafety}
                   accessibilityLabel="Alternar flash"
                   style={[
-                    styles.flashBtn,
+                    styles.hudIconBtn,
                     {
                       backgroundColor: flashEnabled ? colors.warningSoft : colors.card,
                       borderColor: flashEnabled ? colors.warning : colors.border,
                       borderWidth,
-                      borderRadius: radiusButton,
+                      borderRadius: 22,
                       opacity: isCapturingPhoto || checkingSafety ? 0.5 : 1,
                     },
                   ]}
                 >
                   <FontAwesome6
                     name="bolt"
-                    size={14}
+                    size={16}
                     color={flashEnabled ? colors.warning : colors.textSecondary}
                   />
-                  <Text
-                    style={[
-                      styles.flashText,
-                      { color: flashEnabled ? colors.warningText : colors.text },
-                    ]}
-                  >
-                    Flash
-                  </Text>
                 </Pressable>
               </View>
             ) : (
@@ -1093,26 +1077,31 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   hudIconBtn: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   hudSpacer: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
   },
   guidePill: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     gap: 7,
-    flexShrink: 1,
+    minWidth: 0,
   },
   guideText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
+    flexShrink: 1,
   },
   hudRightActions: {
     flexDirection: 'row',
