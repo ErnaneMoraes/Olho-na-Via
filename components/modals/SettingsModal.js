@@ -152,6 +152,7 @@ export function SettingsModal({
   onOpenOnboarding,
   onOpenWhatsNew,
   onOpenRecentReports,
+  onOpenCitizenProfile,
   onSetAnonymousMode,
   onSetAnonymousInRanking,
   onModerationChange,
@@ -634,6 +635,45 @@ export function SettingsModal({
                 </Text>
               </View>
             </AccordionSection>
+
+            {/* Meu Nível, Ofensiva Diária e Medalhas */}
+            {!isDemo && typeof onOpenCitizenProfile === 'function' ? (
+              <Pressable
+                onPress={() => onOpenCitizenProfile()}
+                accessibilityRole="button"
+                accessibilityLabel="Meu Nível, Ofensiva Diária e Medalhas"
+                style={({ pressed, hovered }) => [
+                  styles.accordionCard,
+                  cardShadow,
+                  Platform.OS === 'web' ? { cursor: 'pointer' } : null,
+                  {
+                    backgroundColor: isWeb && hovered ? colors.surfaceMuted : colors.card,
+                    borderColor: colors.border,
+                    borderWidth,
+                    borderRadius: radiusCard,
+                    opacity: pressed ? 0.85 : 1,
+                  },
+                ]}
+              >
+                <View style={styles.accordionHeader}>
+                  <View style={[styles.accordionIconWrap, { backgroundColor: colors.accentSoft }]}>
+                    <FontAwesome6 name="award" size={14} color={colors.primary} />
+                  </View>
+                  <View style={styles.accordionTitleCol}>
+                    <Text numberOfLines={1} style={[styles.accordionTitle, { color: colors.text }]}>
+                      Meu Nível, Ofensiva e Medalhas
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.accordionSubtitle, { color: colors.textSecondary }]}
+                    >
+                      Patente, dias seguidos e conquistas desbloqueadas
+                    </Text>
+                  </View>
+                  <FontAwesome6 name="chevron-right" size={13} color={colors.textMuted} />
+                </View>
+              </Pressable>
+            ) : null}
 
             {/* Relatos Recentes em ordem cronológica (acessível a todos os usuários) */}
             <Pressable

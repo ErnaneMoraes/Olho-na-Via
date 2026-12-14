@@ -28,6 +28,11 @@ import { SharedStyles } from '../../components/StyleSheet/Styles';
 import { SaveButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { reverseGeocodeCoordinate } from '../services/geocodingService';
+import {
+  PROBLEM_TYPE_OPTIONS,
+  SEVERITY_OPTIONS,
+  recordLocalDailyActivity,
+} from '../services/gamificationService';
 import { deletePotholePhotos } from '../services/potholeMediaService';
 import { potholeRepository } from '../services/potholeRepository';
 import { hapticSelection, hapticSuccess } from '../utils/haptics';
@@ -65,6 +70,8 @@ export function NewReportModal({
   );
   const [gpsLoading, setGpsLoading] = useState(false);
   const [streetAddress, setStreetAddress] = useState('');
+  const [problemType, setProblemType] = useState('pothole');
+  const [severity, setSeverity] = useState('medium');
   const [comment, setComment] = useState('');
   const [isAnonymous, setIsAnonymous] = useState(Boolean(initialAnonymous));
   const [anonToastMsg, setAnonToastMsg] = useState('');
@@ -108,6 +115,8 @@ export function NewReportModal({
 
     let active = true;
     setComment('');
+    setProblemType('pothole');
+    setSeverity('medium');
     setErrorMsg('');
     setAnonToastMsg('');
     setPublishStatus('idle');
@@ -247,6 +256,8 @@ export function NewReportModal({
         latitude: coords.latitude,
         longitude: coords.longitude,
         streetAddress: streetAddress.trim() || 'Via localizada por GPS',
+        problemType,
+        severity,
         comment: trimmedComment,
         isAnonymous,
         authorNickname: session?.nickname || 'Cidadão',
@@ -262,6 +273,7 @@ export function NewReportModal({
       setUploadProgress(100);
       setPublishStatus('success');
       hapticSuccess();
+      recordLocalDailyActivity(session?.userId);
       notifyDataRestored();
       successTimerRef.current = setTimeout(() => {
         successTimerRef.current = null;
@@ -410,6 +422,99 @@ export function NewReportModal({
                   placeholderTextColor={colors.textMuted}
                   style={[styles.singleLineInput, { color: colors.text }]}
                 />
+              </View>
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+                Tipo de Problema
+              </Text>
+              <View style={styles.chipGrid}>
+                {PROBLEM_TYPE_OPTIONS.map((opt) => {
+                  const active = problemType === opt.id;
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      onPress={() => {
+                        hapticSelection();
+                        setProblemType(opt.id);
+                      }}
+                      style={[
+                        styles.selectChip,
+                        {
+                          backgroundColor: active ? colors.accentSoft : colors.inputBackground,
+                          borderColor: active ? colors.primary : colors.border,
+                          borderWidth,
+                          borderRadius: radiusInput,
+                        },
+                      ]}
+                    >
+                      <FontAwesome6
+                        name={opt.icon}
+                        size={13}
+                        color={active ? colors.primary : colors.textSecondary}
+                      />
+                      <Text
+                        style={[
+                          styles.selectChipText,
+                          { color: active ? colors.primary : colors.text },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+                Gravidade na Via
+              </Text>
+              <View style={styles.severityRow}>
+                {SEVERITY_OPTIONS.map((opt) => {
+                  const active = severity === opt.id;
+                  const tone = colors[opt.colorKey] || colors.primary;
+                  const toneSoft =
+                    opt.colorKey === 'success'
+                      ? colors.successSoft
+                      : opt.colorKey === 'danger'
+                        ? colors.dangerSoft
+                        : colors.accentSoft;
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      onPress={() => {
+                        hapticSelection();
+                        setSeverity(opt.id);
+                      }}
+                      style={[
+                        styles.severityChip,
+                        {
+                          backgroundColor: active ? toneSoft : colors.inputBackground,
+                          borderColor: active ? tone : colors.border,
+                          borderWidth,
+                          borderRadius: radiusInput,
+                        },
+                      ]}
+                    >
+                      <FontAwesome6
+                        name={opt.icon}
+                        size={13}
+                        color={active ? tone : colors.textSecondary}
+                      />
+                      <Text
+                        style={[
+                          styles.selectChipText,
+                          { color: active ? tone : colors.text },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
 
@@ -896,6 +1001,35 @@ const styles = StyleSheet.create({
   },
   footerBtn: {
     flex: 1,
+  },
+  chipGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  selectChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 11,
+    minHeight: 44,
+  },
+  severityRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  severityChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 8,
+  },
+  selectChipText: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 });
 

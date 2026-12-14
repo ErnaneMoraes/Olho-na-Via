@@ -186,6 +186,19 @@ const SOUND_BRIDGE_HTML = `<!DOCTYPE html>
         [587.33, 739.99, 880.0, 1174.66].forEach(function (f, i) {
           playHarpCrystal(f, 0.04 + i * 0.06, 0.5, 0.15);
         });
+      } else if (effectId === 'top_one') {
+        playSoftThump(110, 0.0, 0.28);
+        playWarmBrass(329.63, 0.0, 0.16, 0.18);
+        playWarmBrass(440.0, 0.13, 0.16, 0.19);
+        playWarmBrass(523.25, 0.26, 0.18, 0.2);
+        playSoftThump(146.83, 0.4, 0.34);
+        playWarmBrass(293.66, 0.4, 0.9, 0.2);
+        playWarmBrass(369.99, 0.4, 0.9, 0.18);
+        playWarmBrass(440.0, 0.4, 0.9, 0.18);
+        playWarmBrass(587.33, 0.4, 0.9, 0.22);
+        [1174.66, 1479.98, 1760.0, 2349.32, 2959.96].forEach(function (f, i) {
+          playHarpCrystal(f, 0.43 + i * 0.05, 0.62, 0.14);
+        });
       }
     } catch (e) {}
   };

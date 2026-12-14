@@ -42,6 +42,12 @@ import {
 } from '../services/adminService';
 import { reverseGeocodeCoordinate } from '../services/geocodingService';
 import {
+  getProblemTypeMeta,
+  getSeverityMeta,
+  recordLocalDailyActivity,
+  shareAppContent,
+} from '../services/gamificationService';
+import {
   fetchPendingRepairReviewForPothole,
   fetchPendingReviewsForPothole,
   submitAdminStatusModeration,
@@ -187,6 +193,9 @@ export function PotholeDetailModal({
   const [verificationUploadProgress, setVerificationUploadProgress] = useState(0);
   const [verificationSaveStatus, setVerificationSaveStatus] = useState('idle');
   const [verificationError, setVerificationError] = useState('');
+  const [quickConfirming, setQuickConfirming] = useState(false);
+  const [quickConfirmMsg, setQuickConfirmMsg] = useState('');
+  const [shareFeedback, setShareFeedback] = useState('');
   const [submittingAuthorReview, setSubmittingAuthorReview] = useState(false);
   const [submittingReviewId, setSubmittingReviewId] = useState(null);
   const [authorReviewFeedback, setAuthorReviewFeedback] = useState('');
@@ -1044,6 +1053,7 @@ export function PotholeDetailModal({
       setVerificationUploadProgress(100);
       setVerificationSaveStatus('success');
       hapticSuccess();
+      recordLocalDailyActivity(session?.userId);
       if (pendingVerificationDraft.nextStatus === 'fixed') {
         playReportResolvedSound();
       }
@@ -1059,6 +1069,50 @@ export function PotholeDetailModal({
       setSavingVerification(false);
       setVerificationSaveStatus('idle');
       setVerificationUploadProgress(0);
+    }
+  };
+
+  const handleQuickConfirmStillOpen = async () => {
+    if (!pothole || quickConfirming || isDemo || verificationCooldown.isLimited) return;
+    setQuickConfirming(true);
+    setQuickConfirmMsg('');
+    try {
+      const updated = await potholeRepository.confirmStillOpen(pothole.id, {
+        isAnonymous: Boolean(initialAnonymous),
+        authorNickname: session?.nickname || 'Cidadão',
+        authorUserId: session?.userId || null,
+        currentPothole: pothole,
+        isDemoSession: isDemo,
+      });
+      hapticSuccess();
+      recordLocalDailyActivity(session?.userId);
+      notifyDataRestored();
+      onVerificationSaved?.(updated);
+      setQuickConfirmMsg('Confirmação registrada! Obrigado por manter o mapa atualizado.');
+    } catch (err) {
+      setQuickConfirmMsg(err?.message || 'Não foi possível confirmar este relato agora.');
+    } finally {
+      setQuickConfirming(false);
+    }
+  };
+
+  const handleShareReport = async () => {
+    if (!pothole) return;
+    hapticSelection();
+    const typeMeta = getProblemTypeMeta(pothole.problemType);
+    const sevMeta = getSeverityMeta(pothole.severity);
+    const addr = resolvedAddress || pothole.streetAddress || pothole.streetHint || 'Via pública';
+    const text = isFixed
+      ? `✅ Problema resolvido no Olho na Via!\n${typeMeta.label} em ${addr} foi confirmado como resolvido pela comunidade.`
+      : `⚠️ Alerta no Olho na Via (${sevMeta.label}): ${typeMeta.label} em ${addr}.\nConfira a localização e ajude a monitorar a via!`;
+    try {
+      const res = await shareAppContent({ title: 'Olho na Via', message: text });
+      if (res?.method === 'clipboard') {
+        setShareFeedback('Link copiado para compartilhar!');
+        setTimeout(() => setShareFeedback(''), 2500);
+      }
+    } catch {
+      // Usuário cancelou compartilhamento
     }
   };
 
@@ -1470,15 +1524,25 @@ export function PotholeDetailModal({
                   </Text>
                 </View>
 
-                <Pressable
-                  onPress={handleRequestClose}
-                  disabled={savingVerification}
-                  hitSlop={10}
-                  accessibilityLabel="Fechar detalhes"
-                  style={[styles.closeBtn, { backgroundColor: colors.surfaceMuted }]}
-                >
-                  <FontAwesome6 name="xmark" size={16} color={colors.text} />
-                </Pressable>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Pressable
+                    onPress={handleShareReport}
+                    hitSlop={8}
+                    accessibilityLabel="Compartilhar relato"
+                    style={[styles.closeBtn, { backgroundColor: colors.surfaceMuted }]}
+                  >
+                    <FontAwesome6 name="share-nodes" size={15} color={colors.primary} />
+                  </Pressable>
+                  <Pressable
+                    onPress={handleRequestClose}
+                    disabled={savingVerification}
+                    hitSlop={10}
+                    accessibilityLabel="Fechar detalhes"
+                    style={[styles.closeBtn, { backgroundColor: colors.surfaceMuted }]}
+                  >
+                    <FontAwesome6 name="xmark" size={16} color={colors.text} />
+                  </Pressable>
+                </View>
               </View>
             </View>
 
@@ -1560,6 +1624,62 @@ export function PotholeDetailModal({
                   },
                 ]}
               >
+                {shareFeedback ? (
+                  <View
+                    style={[
+                      styles.cooldownBanner,
+                      {
+                        backgroundColor: colors.successSoft,
+                        borderColor: colors.success,
+                        borderRadius: radiusInput,
+                      },
+                    ]}
+                  >
+                    <FontAwesome6 name="check" size={12} color={colors.success} />
+                    <Text style={[styles.cooldownBannerText, { color: colors.success }]}>
+                      {shareFeedback}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {(() => {
+                  const typeMeta = getProblemTypeMeta(pothole.problemType);
+                  const sevMeta = getSeverityMeta(pothole.severity);
+                  const sevColor = colors[sevMeta.colorKey] || colors.primary;
+                  const sevBg =
+                    sevMeta.colorKey === 'success'
+                      ? colors.successSoft
+                      : sevMeta.colorKey === 'danger'
+                        ? colors.dangerSoft
+                        : colors.accentSoft;
+                  return (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      <View
+                        style={[
+                          styles.authorBadge,
+                          { backgroundColor: colors.surfaceMuted, borderRadius: radiusButton },
+                        ]}
+                      >
+                        <FontAwesome6 name={typeMeta.icon} size={12} color={colors.textSecondary} />
+                        <Text style={[styles.authorName, { color: colors.text }]}>
+                          {typeMeta.label}
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.authorBadge,
+                          { backgroundColor: sevBg, borderRadius: radiusButton },
+                        ]}
+                      >
+                        <FontAwesome6 name={sevMeta.icon} size={12} color={sevColor} />
+                        <Text style={[styles.authorName, { color: sevColor }]}>
+                          Gravidade {sevMeta.label}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })()}
+
                 <View style={styles.authorRow}>
                   <View
                     style={[
@@ -2248,8 +2368,21 @@ export function PotholeDetailModal({
                       )}
 
                       <View style={styles.updateButtonsColumn}>
+                        {!isFixed ? (
+                          <SecondaryButton
+                            label={
+                              quickConfirming
+                                ? 'Confirmando...'
+                                : 'Confirmar em 1 toque (Ainda está lá)'
+                            }
+                            icon="hand-point-up"
+                            loading={quickConfirming}
+                            disabled={quickConfirming || verificationCooldown.isLimited}
+                            onPress={handleQuickConfirmStillOpen}
+                          />
+                        ) : null}
                         <DangerButton
-                          label="Continua em Aberto"
+                          label="Continua em Aberto (com foto)"
                           icon="triangle-exclamation"
                           disabled={verificationCooldown.isLimited}
                           onPress={() => {
@@ -2269,6 +2402,12 @@ export function PotholeDetailModal({
                           }}
                         />
                       </View>
+
+                      {quickConfirmMsg ? (
+                        <Text style={[styles.helperText, { color: colors.primary, fontWeight: '700' }]}>
+                          {quickConfirmMsg}
+                        </Text>
+                      ) : null}
 
                       <View
                         style={[

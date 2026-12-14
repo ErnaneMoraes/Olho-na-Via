@@ -755,6 +755,8 @@ async function mapCloudPotholeRow(
     originalSnapshotUpdateId: originalPhoto.originalSnapshotUpdateId,
     createdAt: formatDateTimePtBr(row.created_at),
     createdAtIso: row.created_at,
+    problemType: row.problem_type || 'pothole',
+    severity: row.severity || 'medium',
     confirmations: Number(row.confirmations) || 1,
     viewCount: Number(row.view_count ?? 0),
     pendingReviewCount: pendingCount,
@@ -838,6 +840,8 @@ export const LocalAsyncStoragePotholeAdapter = {
     authorUserId,
     thumbUri,
     fullUri,
+    problemType = 'pothole',
+    severity = 'medium',
     isDemoSession = false,
   }) {
     assertNotDemoSession(isDemoSession);
@@ -876,6 +880,8 @@ export const LocalAsyncStoragePotholeAdapter = {
       originalFullUri: fullUri,
       createdAt: formatDateTimePtBr(now),
       createdAtIso: now.toISOString(),
+      problemType: problemType || 'pothole',
+      severity: severity || 'medium',
       confirmations: 1,
       viewCount: 0,
       verifications: [],
@@ -1014,6 +1020,90 @@ export const LocalAsyncStoragePotholeAdapter = {
       isAnonymous: anonymousFlag,
       hasNote: Boolean(cleanNote),
     });
+
+    return updatedPothole;
+  },
+
+  async confirmStillOpen(
+    potholeId,
+    {
+      isAnonymous,
+      authorNickname,
+      authorUserId,
+      currentPothole,
+      isDemoSession = false,
+    } = {}
+  ) {
+    assertNotDemoSession(isDemoSession);
+    const now = new Date();
+    if (authorUserId) {
+      const targetForCooldown =
+        currentPothole || (await this.getReportById(potholeId)) || null;
+      const cooldown = getVerificationCooldownInfo(targetForCooldown, authorUserId, now.getTime());
+      if (cooldown.isLimited) {
+        throw createRepositoryError(
+          `Você já confirmou ou atualizou este relato nas últimas 24h. Nova verificação liberada em ${cooldown.remainingHours}h.`
+        );
+      }
+    }
+
+    const anonymousFlag = Boolean(isAnonymous);
+    const entry = {
+      id: `conf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      status: 'open',
+      statusLabel: 'Continua em Aberto',
+      note: 'Confirmação rápida: problema ainda presente na via.',
+      isAnonymous: anonymousFlag,
+      authorNickname: anonymousFlag
+        ? 'Usuário Anônimo'
+        : String(authorNickname || 'Cidadão').trim(),
+      authorUserId: authorUserId || null,
+      thumbUri: null,
+      fullUri: null,
+      createdAt: formatDateTimePtBr(now),
+      createdAtIso: now.toISOString(),
+    };
+
+    const currentReports = await this.listReports();
+    const reportIndex = currentReports.findIndex((item) => item.id === potholeId);
+    let updatedPothole = null;
+
+    if (reportIndex >= 0) {
+      const target = currentReports[reportIndex];
+      const existingVerifications = Array.isArray(target.verifications)
+        ? target.verifications
+        : [];
+      updatedPothole = {
+        ...target,
+        confirmations: (target.confirmations || 1) + 1,
+        verifications: [entry, ...existingVerifications],
+      };
+      const nextReports = [...currentReports];
+      nextReports[reportIndex] = updatedPothole;
+      await AsyncStorage.setItem(REPORTS_STORAGE_KEY, JSON.stringify(nextReports));
+    } else {
+      const overrides = await readSeedOverrides();
+      const baseSeed = currentPothole || { id: potholeId, verifications: [], confirmations: 1 };
+      const prevOverride = overrides[potholeId] || {};
+      const existingVerifications = Array.isArray(prevOverride.verifications)
+        ? prevOverride.verifications
+        : Array.isArray(baseSeed.verifications)
+          ? baseSeed.verifications
+          : [];
+      const prevConfirmations =
+        typeof prevOverride.confirmations === 'number'
+          ? prevOverride.confirmations
+          : baseSeed.confirmations || 1;
+      const patch = {
+        confirmations: prevConfirmations + 1,
+        verifications: [entry, ...existingVerifications],
+      };
+      await AsyncStorage.setItem(
+        SEED_UPDATES_STORAGE_KEY,
+        JSON.stringify({ ...overrides, [potholeId]: patch })
+      );
+      updatedPothole = { ...baseSeed, ...patch };
+    }
 
     return updatedPothole;
   },
@@ -1331,29 +1421,37 @@ export const SupabasePotholeAdapter = {
           ? getBoundingBoxForRadius(center.latitude, center.longitude, numericRadius)
           : bounds;
 
-      let query = supabase
-        .from('potholes')
-        .select(
-          'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at'
-        )
-        .order('created_at', { ascending: false })
-        .limit(isUnboundedAll ? 1000 : useRadiusFilter ? 300 : 150);
+      const buildListQuery = (selectCols) => {
+        let q = supabase
+          .from('potholes')
+          .select(selectCols)
+          .order('created_at', { ascending: false })
+          .limit(isUnboundedAll ? 1000 : useRadiusFilter ? 300 : 150);
 
-      if (
-        queryBounds &&
-        Number.isFinite(queryBounds.minLat) &&
-        Number.isFinite(queryBounds.maxLat) &&
-        Number.isFinite(queryBounds.minLng) &&
-        Number.isFinite(queryBounds.maxLng)
-      ) {
-        query = query
-          .gte('latitude', queryBounds.minLat)
-          .lte('latitude', queryBounds.maxLat)
-          .gte('longitude', queryBounds.minLng)
-          .lte('longitude', queryBounds.maxLng);
+        if (
+          queryBounds &&
+          Number.isFinite(queryBounds.minLat) &&
+          Number.isFinite(queryBounds.maxLat) &&
+          Number.isFinite(queryBounds.minLng) &&
+          Number.isFinite(queryBounds.maxLng)
+        ) {
+          q = q
+            .gte('latitude', queryBounds.minLat)
+            .lte('latitude', queryBounds.maxLat)
+            .gte('longitude', queryBounds.minLng)
+            .lte('longitude', queryBounds.maxLng);
+        }
+        return q;
+      };
+
+      const BASE_SELECT_COLS =
+        'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at';
+      const EXTENDED_SELECT_COLS = `${BASE_SELECT_COLS}, problem_type, severity`;
+
+      let { data: rows, error } = await buildListQuery(EXTENDED_SELECT_COLS);
+      if (error && (error.code === '42703' || String(error.message || '').includes('problem_type'))) {
+        ({ data: rows, error } = await buildListQuery(BASE_SELECT_COLS));
       }
-
-      const { data: rows, error } = await query;
       if (error) {
         throw error;
       }
@@ -1446,6 +1544,8 @@ export const SupabasePotholeAdapter = {
       fullUri,
       thumbBase64,
       fullBase64,
+      problemType = 'pothole',
+      severity = 'medium',
     } = payload;
 
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
@@ -1480,7 +1580,7 @@ export const SupabasePotholeAdapter = {
     });
 
     // Exibe "Usuário Anônimo" ao público preservando user_id ativo (auth.uid()) para RLS e moderação
-    const insertPayload = {
+    const baseInsertPayload = {
       user_id: activeUserId,
       author_nickname: anonymousFlag ? 'Usuário Anônimo' : cleanNickname,
       is_anonymous: anonymousFlag,
@@ -1494,13 +1594,27 @@ export const SupabasePotholeAdapter = {
       confirmations: 1,
     };
 
-    const { data, error } = await supabase
+    const BASE_SELECT_COLS =
+      'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at';
+    const EXTENDED_SELECT_COLS = `${BASE_SELECT_COLS}, problem_type, severity`;
+
+    let { data, error } = await supabase
       .from('potholes')
-      .insert(insertPayload)
-      .select(
-        'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at'
-      )
+      .insert({
+        ...baseInsertPayload,
+        problem_type: problemType || 'pothole',
+        severity: severity || 'medium',
+      })
+      .select(EXTENDED_SELECT_COLS)
       .single();
+
+    if (error && (error.code === '42703' || String(error.message || '').includes('problem_type'))) {
+      ({ data, error } = await supabase
+        .from('potholes')
+        .insert(baseInsertPayload)
+        .select(BASE_SELECT_COLS)
+        .single());
+    }
 
     if (error || !data) {
       await potholeMediaStorage.removePhotoPair(uploaded).catch(() => {});
@@ -1774,6 +1888,90 @@ export const SupabasePotholeAdapter = {
     );
   },
 
+  async confirmStillOpen(potholeId, payload = {}) {
+    assertNotDemoSession(payload?.isDemoSession);
+    const idStr = String(potholeId || '');
+    if (!isSupabaseConfigured() || idStr.startsWith('seed-') || idStr.startsWith('rep_')) {
+      return LocalAsyncStoragePotholeAdapter.confirmStillOpen(potholeId, payload);
+    }
+
+    const { isAnonymous, authorNickname, currentPothole } = payload;
+    const { data: authData, error: authErr } = await supabase.auth.getUser();
+    const activeUserId = authData?.user?.id || null;
+    if (authErr || !activeUserId) {
+      throw createRepositoryError(
+        'Sessão expirada ou conta não autenticada. Entre novamente para confirmar.'
+      );
+    }
+
+    const anonymousFlag = Boolean(isAnonymous);
+    const cleanNickname = String(authorNickname || 'Cidadão').trim();
+
+    let rpcSucceeded = false;
+    try {
+      const { error: rpcError } = await supabase.rpc('confirm_pothole_still_open', {
+        p_pothole_id: potholeId,
+        p_is_anonymous: anonymousFlag,
+        p_author_nickname: cleanNickname,
+      });
+      if (!rpcError) {
+        rpcSucceeded = true;
+      } else {
+        const msg = String(rpcError.message || '');
+        if (
+          rpcError.code !== '42883' &&
+          !msg.includes('Could not find the function') &&
+          !msg.includes('confirm_pothole_still_open')
+        ) {
+          throw createRepositoryError(msg || 'Não foi possível confirmar este relato.');
+        }
+      }
+    } catch (err) {
+      if (err?.name === 'RepositoryError' || err?.message?.includes('24h')) {
+        throw err;
+      }
+    }
+
+    if (!rpcSucceeded) {
+      const cooldown = getVerificationCooldownInfo(currentPothole, activeUserId, Date.now());
+      if (cooldown.isLimited) {
+        throw createRepositoryError(
+          `Você já confirmou ou atualizou este relato nas últimas 24h. Nova verificação liberada em ${cooldown.remainingHours}h.`
+        );
+      }
+
+      const { error: insertErr } = await supabase.from('pothole_updates').insert({
+        pothole_id: potholeId,
+        user_id: activeUserId,
+        author_nickname: anonymousFlag ? 'Usuário Anônimo' : cleanNickname,
+        is_anonymous: anonymousFlag,
+        status: 'open',
+        note: 'Confirmação rápida: problema ainda presente na via.',
+        thumb_url: null,
+        full_url: null,
+      });
+      if (insertErr) {
+        throw createRepositoryError(
+          insertErr.message || 'Não foi possível registrar a confirmação.'
+        );
+      }
+
+      const nextCount = (Number(currentPothole?.confirmations) || 1) + 1;
+      await supabase
+        .from('potholes')
+        .update({ confirmations: nextCount })
+        .eq('id', potholeId);
+    }
+
+    await syncWeeklyRankingSnapshot(activeUserId);
+    const refreshed = await this.getReportById(potholeId);
+    if (refreshed) return refreshed;
+    return {
+      ...currentPothole,
+      confirmations: (Number(currentPothole?.confirmations) || 1) + 1,
+    };
+  },
+
   async getReportById(potholeId, { isDemoSession = false } = {}) {
     if (!potholeId) return null;
     if (!isSupabaseConfigured()) {
@@ -1782,13 +1980,23 @@ export const SupabasePotholeAdapter = {
     }
 
     try {
-      const { data: row, error } = await supabase
+      const BASE_SELECT_COLS =
+        'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at';
+      const EXTENDED_SELECT_COLS = `${BASE_SELECT_COLS}, problem_type, severity`;
+
+      let { data: row, error } = await supabase
         .from('potholes')
-        .select(
-          'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at'
-        )
+        .select(EXTENDED_SELECT_COLS)
         .eq('id', potholeId)
         .single();
+
+      if (error && (error.code === '42703' || String(error.message || '').includes('problem_type'))) {
+        ({ data: row, error } = await supabase
+          .from('potholes')
+          .select(BASE_SELECT_COLS)
+          .eq('id', potholeId)
+          .single());
+      }
 
       if (error || !row) {
         const localItem = await LocalAsyncStoragePotholeAdapter.getReportById(potholeId);
@@ -2360,6 +2568,7 @@ export function createPotholeRepository(adapter) {
     applySeedOverrides: (seedList) => adapter.applySeedOverrides(seedList),
     createReport: (payload) => adapter.createReport(payload),
     addVerification: (potholeId, payload) => adapter.addVerification(potholeId, payload),
+    confirmStillOpen: (potholeId, payload) => adapter.confirmStillOpen(potholeId, payload),
     recoverOriginalPhoto: (pothole) => recoverOriginalPhotoForPothole(pothole),
     listComments: (potholeId, options) => adapter.listComments(potholeId, options),
     addComment: (potholeId, payload) => adapter.addComment(potholeId, payload),

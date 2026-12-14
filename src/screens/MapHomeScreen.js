@@ -30,6 +30,8 @@ import { WeeklyRankingModal } from '../components/WeeklyRankingModal';
 import { WHATS_NEW_V1_9_11_KEY, WhatsNewModal } from '../components/WhatsNewModal';
 import { ForcePasswordChangeModal } from '../components/ForcePasswordChangeModal';
 import { RecentReportsModal } from '../components/RecentReportsModal';
+import { CitizenProfileModal } from '../components/CitizenProfileModal';
+import { WeeklyRecapModal } from '../components/WeeklyRecapModal';
 import { WebAccessQrCard } from '../components/WebAccessQrCard';
 import { OnboardingScreen } from './OnboardingScreen';
 import {
@@ -55,7 +57,14 @@ import {
   playLevelUpSound,
   playNotificationSound,
   playReportCreatedSound,
+  playTopOneSound,
 } from '../services/soundEffectsService';
+import {
+  checkGamificationProgression,
+  fetchPreviousWeekRecap,
+  fetchUserGamificationProfile,
+  markWeeklyRecapSeen,
+} from '../services/gamificationService';
 import { isSupabaseConfigured } from '../services/supabaseClient';
 import { canCapturePotholePhotos } from '../utils/devicePlatform';
 import { hapticSelection, hapticSuccess } from '../utils/haptics';
@@ -170,6 +179,10 @@ export function MapHomeScreen({
 
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [recentReportsVisible, setRecentReportsVisible] = useState(false);
+  const [citizenProfileVisible, setCitizenProfileVisible] = useState(false);
+  const [weeklyRecapVisible, setWeeklyRecapVisible] = useState(false);
+  const [weeklyRecapData, setWeeklyRecapData] = useState(null);
+  const [dailyStreakDays, setDailyStreakDays] = useState(0);
   const [rankingVisible, setRankingVisible] = useState(false);
   const [onboardingReplayVisible, setOnboardingReplayVisible] = useState(false);
   const [whatsNewVisible, setWhatsNewVisible] = useState(false);
@@ -289,12 +302,17 @@ export function MapHomeScreen({
     if (unreadRankingNotificationsCount > prevTrophyCountRef.current) {
       pulseBadge(trophyBadgeScale);
       if (notificationsHydratedRef.current) {
+        const hasTopOne = rankingNotifications.some((item) =>
+          /1º|líder|liderança|topo do ranking/i.test(`${item?.title || ''} ${item?.message || ''}`)
+        );
         const hasRankClimb = rankingNotifications.some((item) =>
-          /subiu|pódio|líder|lider|1º|ultrapassou você/i.test(
+          /subiu|pódio|líder|lider|1º/i.test(
             `${item?.title || ''} ${item?.message || ''}`
           ) && !/ultrapassou você/i.test(`${item?.title || ''} ${item?.message || ''}`)
         );
-        if (hasRankClimb) {
+        if (hasTopOne) {
+          playTopOneSound();
+        } else if (hasRankClimb) {
           playLevelUpSound();
         } else {
           playNotificationSound();
@@ -317,10 +335,51 @@ export function MapHomeScreen({
     }
     const prev = prevWeeklyRankRef.current;
     if (userWeeklyRank && (!prev || userWeeklyRank.rank < prev.rank)) {
-      playLevelUpSound();
+      if (userWeeklyRank.rank === 1 && (!prev || prev.rank !== 1)) {
+        playTopOneSound();
+      } else {
+        playLevelUpSound();
+      }
     }
     prevWeeklyRankRef.current = userWeeklyRank;
   }, [userWeeklyRank]);
+
+  useEffect(() => {
+    if (!session?.userId || session?.isDemo) {
+      setDailyStreakDays(0);
+      return undefined;
+    }
+    let active = true;
+    fetchUserGamificationProfile(session.userId)
+      .then(async (profile) => {
+        if (!active || !profile) return;
+        setDailyStreakDays(profile.stats?.streakDays || 0);
+        const prog = await checkGamificationProgression(session.userId, profile);
+        if (active && (prog.leveledUp || prog.newBadges.length > 0)) {
+          playLevelUpSound();
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [session?.userId, session?.isDemo, dataRefreshToken]);
+
+  useEffect(() => {
+    if (!session?.userId || session?.isDemo) return undefined;
+    let active = true;
+    fetchPreviousWeekRecap(session.userId, { force: false })
+      .then((recap) => {
+        if (active && recap) {
+          setWeeklyRecapData(recap);
+          setWeeklyRecapVisible(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [session?.userId, session?.isDemo]);
 
   useEffect(() => {
     if (!postSubmitModalVisible) return;
@@ -703,6 +762,26 @@ export function MapHomeScreen({
       setRecentReportsVisible(true);
     }, Platform.OS === 'web' ? 40 : 180);
   }, []);
+
+  const handleOpenCitizenProfileFromModal = useCallback(() => {
+    setSettingsVisible(false);
+    setRankingVisible(false);
+    setTimeout(() => {
+      setCitizenProfileVisible(true);
+    }, Platform.OS === 'web' ? 40 : 180);
+  }, []);
+
+  const handleOpenWeeklyRecapFromProfile = useCallback(async () => {
+    if (!session?.userId || session?.isDemo) return;
+    setCitizenProfileVisible(false);
+    const recap = await fetchPreviousWeekRecap(session.userId, { force: true });
+    if (recap) {
+      setWeeklyRecapData(recap);
+      setTimeout(() => {
+        setWeeklyRecapVisible(true);
+      }, Platform.OS === 'web' ? 40 : 180);
+    }
+  }, [session?.userId, session?.isDemo]);
 
   const handleSelectRecentReport = useCallback((report) => {
     if (!report?.id) return;
@@ -1413,6 +1492,20 @@ export function MapHomeScreen({
           {session?.isDemo ? 'Demonstração' : activeAuthorLabel}
         </Text>
         {renderUserRankMicroBadge()}
+        {!session?.isDemo && dailyStreakDays > 0 ? (
+          <View
+            style={[
+              styles.rankMicroPill,
+              {
+                backgroundColor: isDark ? 'rgba(239, 68, 68, 0.22)' : '#FEF2F2',
+                borderColor: isDark ? 'rgba(248, 113, 113, 0.45)' : '#FECACA',
+              },
+            ]}
+          >
+            <FontAwesome6 name="fire" size={10} color="#EF4444" />
+            <Text style={[styles.rankMicroText, { color: '#EF4444' }]}>{dailyStreakDays}d</Text>
+          </View>
+        ) : null}
       </Pressable>
 
       <View style={styles.topActions}>
@@ -1988,6 +2081,7 @@ export function MapHomeScreen({
         onOpenOnboarding={handleOpenOnboardingFromSettings}
         onOpenWhatsNew={handleOpenWhatsNewFromSettings}
         onOpenRecentReports={handleOpenRecentReportsFromSettings}
+        onOpenCitizenProfile={handleOpenCitizenProfileFromModal}
         onSetAnonymousMode={onSetAnonymousMode}
         onSetAnonymousInRanking={onSetAnonymousInRanking}
         onModerationChange={handleManualRefresh}
@@ -2019,7 +2113,30 @@ export function MapHomeScreen({
         rankingAlerts={activeRankingAlerts}
         onMarkAlertsRead={handleMarkRankingAlertsRead}
         onRankingLoaded={handleRankingEntriesLoaded}
+        onOpenCitizenProfile={
+          !session?.isDemo ? handleOpenCitizenProfileFromModal : undefined
+        }
         onClose={() => setRankingVisible(false)}
+      />
+
+      <CitizenProfileModal
+        visible={citizenProfileVisible}
+        session={session}
+        onOpenWeeklyRecap={
+          !session?.isDemo ? handleOpenWeeklyRecapFromProfile : undefined
+        }
+        onClose={() => setCitizenProfileVisible(false)}
+      />
+
+      <WeeklyRecapModal
+        visible={weeklyRecapVisible}
+        recap={weeklyRecapData}
+        onClose={() => {
+          setWeeklyRecapVisible(false);
+          if (weeklyRecapData?.seenKey) {
+            markWeeklyRecapSeen(weeklyRecapData.seenKey);
+          }
+        }}
       />
 
       <WhatsNewModal

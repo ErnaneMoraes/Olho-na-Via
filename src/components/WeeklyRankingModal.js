@@ -15,7 +15,8 @@ import {
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { getCurrentWeekRange, potholeRepository } from '../services/potholeRepository';
-import { playOpenRankingSound } from '../services/soundEffectsService';
+import { shareAppContent } from '../services/gamificationService';
+import { playOpenRankingSound, playTopOneSound } from '../services/soundEffectsService';
 import { hapticSelection } from '../utils/haptics';
 import { StaggeredItem, useModalScaleIn } from '../utils/motion';
 
@@ -28,6 +29,7 @@ export function WeeklyRankingModal({
   rankingAlerts = [],
   onMarkAlertsRead,
   onRankingLoaded,
+  onOpenCitizenProfile,
   onClose,
 }) {
   const isWeb = Platform.OS === 'web';
@@ -40,6 +42,7 @@ export function WeeklyRankingModal({
   const [rulesOverlayVisible, setRulesOverlayVisible] = useState(false);
   const [selectedUserEntry, setSelectedUserEntry] = useState(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState('');
   const hasMarkedAlertsRef = useRef(false);
   const hasPlayedOpenSoundRef = useRef(false);
   const isVisibleRef = useRef(visible);
@@ -73,7 +76,13 @@ export function WeeklyRankingModal({
       onRankingLoaded?.(nextEntries);
       if (isVisibleRef.current && !hasPlayedOpenSoundRef.current) {
         hasPlayedOpenSoundRef.current = true;
-        playOpenRankingSound();
+        const activeUid = !session?.isDemo ? session?.userId || null : null;
+        const mine = activeUid ? nextEntries.find((item) => item.userId === activeUid) : null;
+        if (mine && mine.rank === 1) {
+          playTopOneSound();
+        } else {
+          playOpenRankingSound();
+        }
       }
     } catch (err) {
       setErrorMsg(err?.message || 'Não foi possível carregar o Ranking Semanal.');
@@ -87,6 +96,7 @@ export function WeeklyRankingModal({
       setRulesOverlayVisible(false);
       setSelectedUserEntry(null);
       setBannerDismissed(false);
+      setShareFeedback('');
       loadRanking();
     } else {
       hasMarkedAlertsRef.current = false;
@@ -613,6 +623,43 @@ export function WeeklyRankingModal({
             </View>
 
             <View style={styles.headerRightActions}>
+              {!session?.isDemo && myEntry ? (
+                <Pressable
+                  onPress={async () => {
+                    hapticSelection();
+                    const text =
+                      myEntry.rank === 1
+                        ? `👑 Estou em #1 no Ranking Semanal do Olho na Via (${rankingData.rangeLabel}) com ${myEntry.totalPoints} pontos!`
+                        : `🏆 Estou em #${myEntry.rank} no Ranking Semanal do Olho na Via (${rankingData.rangeLabel}) com ${myEntry.totalPoints} pontos!`;
+                    try {
+                      const res = await shareAppContent({
+                        title: 'Ranking Semanal — Olho na Via',
+                        message: text,
+                      });
+                      if (res?.method === 'clipboard') {
+                        setShareFeedback('Posição copiada para compartilhar!');
+                        setTimeout(() => setShareFeedback(''), 2500);
+                      }
+                    } catch {
+                      // Cancelado
+                    }
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Compartilhar minha posição no ranking"
+                  style={({ pressed, hovered }) => [
+                    styles.headerCircleBtn,
+                    isWeb ? styles.webPointer : null,
+                    {
+                      backgroundColor: colors.accentSoft,
+                      opacity: pressed ? 0.8 : hovered ? 0.9 : 1,
+                    },
+                  ]}
+                >
+                  <FontAwesome6 name="share-nodes" size={14} color={colors.primary} />
+                </Pressable>
+              ) : null}
+
               <Pressable
                 onPress={() => setRulesOverlayVisible(true)}
                 hitSlop={8}
@@ -957,6 +1004,22 @@ export function WeeklyRankingModal({
                     Faça sua 1ª contribuição esta semana para entrar no ranking!
                   </Text>
                 )}
+                {shareFeedback ? (
+                  <Text style={[styles.footerSecondaryText, { color: colors.success, fontWeight: '700' }]}>
+                    {shareFeedback}
+                  </Text>
+                ) : null}
+                {typeof onOpenCitizenProfile === 'function' ? (
+                  <TouchableOpacity
+                    activeOpacity={0.78}
+                    onPress={onOpenCitizenProfile}
+                    style={{ marginTop: 4 }}
+                  >
+                    <Text style={[styles.footerDetailCta, { color: colors.primary }]}>
+                      Ver meu nível, ofensiva diária e medalhas →
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
             </View>
               </View>

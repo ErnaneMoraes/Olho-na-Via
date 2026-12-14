@@ -276,6 +276,22 @@ export function playSoundEffect(effectId) {
         });
         break;
 
+      case 'top_one':
+        // Clímax dourado exclusivo ao atingir o 1º lugar (Top 1)
+        playSoftThump(110, 0.0, 0.28);
+        playWarmBrass(329.63, 0.0, 0.16, 0.18);
+        playWarmBrass(440.0, 0.13, 0.16, 0.19);
+        playWarmBrass(523.25, 0.26, 0.18, 0.2);
+        playSoftThump(146.83, 0.4, 0.34);
+        playWarmBrass(293.66, 0.4, 0.9, 0.2);
+        playWarmBrass(369.99, 0.4, 0.9, 0.18);
+        playWarmBrass(440.0, 0.4, 0.9, 0.18);
+        playWarmBrass(587.33, 0.4, 0.9, 0.22);
+        [1174.66, 1479.98, 1760.0, 2349.32, 2959.96].forEach((f, i) => {
+          playHarpCrystal(f, 0.43 + i * 0.05, 0.62, 0.14);
+        });
+        break;
+
       default:
         break;
     }
@@ -287,5 +303,6 @@ export function playSoundEffect(effectId) {
 export const playReportCreatedSound = () => playSoundEffect('report_created');
 export const playReportResolvedSound = () => playSoundEffect('report_resolved');
 export const playLevelUpSound = () => playSoundEffect('level_up');
+export const playTopOneSound = () => playSoundEffect('top_one');
 export const playNotificationSound = () => playSoundEffect('notification');
 export const playOpenRankingSound = () => playSoundEffect('open_ranking');
