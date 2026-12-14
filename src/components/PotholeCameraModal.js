@@ -1,10 +1,12 @@
 import { FontAwesome6 } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Location from 'expo-location';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
+  Easing,
   Linking,
   Modal,
   Platform,
@@ -27,9 +29,14 @@ import { recordAppErrorLog } from '../services/diagnosticLogService';
 import { verifyCapturedPhotoSafety } from '../services/photoSafetyService';
 import { deleteTempPhoto } from '../services/potholeMediaService';
 import { canCapturePotholePhotos } from '../utils/devicePlatform';
+import { hapticSelection } from '../utils/haptics';
+import { USE_NATIVE_DRIVER, useReducedMotion } from '../utils/motion';
 import { PhotoReviewModal } from './PhotoReviewModal';
 
 const SHUTTER_GPS_TIMEOUT_MS = 4500;
+const FOCUS_RING_SIZE = 72;
+const FOCUS_PULSE_DURATION_MS = 850;
+const FOCUS_INDICATOR_VISIBLE_MS = 950;
 const WEB_ACCESS_URL = 'https://ernanemoraes.github.io/Olho-na-Via/';
 const WEB_ACCESS_QR_ROWS = [
   '11111110010001001111101111111',
@@ -188,13 +195,210 @@ export function PotholeCameraModal({
   const [errorMsg, setErrorMsg] = useState('');
 
   const isWeb = Platform.OS === 'web';
+  const idleAutofocusMode = isWeb ? 'on' : 'off';
+  const activeAutofocusMode = isWeb ? 'singleShot' : 'on';
+  const reducedMotion = useReducedMotion();
+
+  const [autofocusMode, setAutofocusMode] = useState(idleAutofocusMode);
+  const [focusIndicator, setFocusIndicator] = useState(null);
+  const [isFocusing, setIsFocusing] = useState(false);
+
+  const cameraLayoutRef = useRef({ width: 0, height: 0 });
+  const focusResetTimerRef = useRef(null);
+  const focusRetriggerTimerRef = useRef(null);
+  const focusHideTimerRef = useRef(null);
+  const focusAnimRef = useRef(null);
+  const focusRingScale = useRef(new Animated.Value(1)).current;
+  const focusRingOpacity = useRef(new Animated.Value(0)).current;
+
   const isDesktopBlocked = !canCapturePotholePhotos();
   const topSafeOffset =
     Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 12) + 8;
 
+  const clearFocusState = useCallback(() => {
+    if (focusResetTimerRef.current) {
+      clearTimeout(focusResetTimerRef.current);
+      focusResetTimerRef.current = null;
+    }
+    if (focusRetriggerTimerRef.current) {
+      clearTimeout(focusRetriggerTimerRef.current);
+      focusRetriggerTimerRef.current = null;
+    }
+    if (focusHideTimerRef.current) {
+      clearTimeout(focusHideTimerRef.current);
+      focusHideTimerRef.current = null;
+    }
+    if (focusAnimRef.current) {
+      focusAnimRef.current.stop();
+      focusAnimRef.current = null;
+    }
+    focusRingOpacity.setValue(0);
+    focusRingScale.setValue(1);
+    setFocusIndicator(null);
+    setIsFocusing(false);
+    setAutofocusMode(idleAutofocusMode);
+  }, [focusRingOpacity, focusRingScale, idleAutofocusMode]);
+
+  useEffect(() => clearFocusState, [clearFocusState]);
+
+  const handleCameraLayout = useCallback((event) => {
+    const { width, height } = event?.nativeEvent?.layout || {};
+    if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
+      cameraLayoutRef.current = { width, height };
+    }
+  }, []);
+
+  const handleTapToFocus = useCallback(
+    (event) => {
+      if (!isCameraReady || isCapturingPhoto || checkingSafety) return;
+
+      const containerWidth = cameraLayoutRef.current.width || windowWidth;
+      const containerHeight = cameraLayoutRef.current.height || windowHeight;
+      const ne = event?.nativeEvent || {};
+
+      let tapX = typeof ne.locationX === 'number' ? ne.locationX : undefined;
+      let tapY = typeof ne.locationY === 'number' ? ne.locationY : undefined;
+
+      if (tapX === undefined || tapY === undefined) {
+        if (typeof ne.offsetX === 'number' && typeof ne.offsetY === 'number') {
+          tapX = ne.offsetX;
+          tapY = ne.offsetY;
+        } else if (typeof ne.pageX === 'number' && typeof ne.pageY === 'number') {
+          tapX = ne.pageX;
+          tapY = ne.pageY;
+        } else if (typeof ne.clientX === 'number' && typeof ne.clientY === 'number') {
+          tapX = ne.clientX;
+          tapY = ne.clientY;
+        }
+      }
+
+      const margin = FOCUS_RING_SIZE / 2 + 8;
+      const clampedX = Math.max(
+        margin,
+        Math.min(containerWidth - margin, Number.isFinite(tapX) ? tapX : containerWidth / 2)
+      );
+      const clampedY = Math.max(
+        margin,
+        Math.min(containerHeight - margin, Number.isFinite(tapY) ? tapY : containerHeight / 2)
+      );
+
+      hapticSelection();
+
+      if (focusResetTimerRef.current) {
+        clearTimeout(focusResetTimerRef.current);
+        focusResetTimerRef.current = null;
+      }
+      if (focusRetriggerTimerRef.current) {
+        clearTimeout(focusRetriggerTimerRef.current);
+        focusRetriggerTimerRef.current = null;
+      }
+      if (focusHideTimerRef.current) {
+        clearTimeout(focusHideTimerRef.current);
+        focusHideTimerRef.current = null;
+      }
+      if (focusAnimRef.current) {
+        focusAnimRef.current.stop();
+        focusAnimRef.current = null;
+      }
+
+      setIsFocusing(true);
+      setFocusIndicator({ x: clampedX, y: clampedY, key: Date.now() });
+
+      setAutofocusMode((current) => {
+        if (current === activeAutofocusMode) {
+          focusRetriggerTimerRef.current = setTimeout(() => {
+            focusRetriggerTimerRef.current = null;
+            setAutofocusMode(activeAutofocusMode);
+          }, 40);
+          return idleAutofocusMode;
+        }
+        return activeAutofocusMode;
+      });
+
+      focusResetTimerRef.current = setTimeout(() => {
+        focusResetTimerRef.current = null;
+        setAutofocusMode(idleAutofocusMode);
+        setIsFocusing(false);
+      }, FOCUS_PULSE_DURATION_MS);
+
+      if (reducedMotion) {
+        focusRingScale.setValue(1);
+        focusRingOpacity.setValue(1);
+        focusHideTimerRef.current = setTimeout(() => {
+          focusHideTimerRef.current = null;
+          focusRingOpacity.setValue(0);
+          setFocusIndicator(null);
+        }, FOCUS_INDICATOR_VISIBLE_MS);
+        return;
+      }
+
+      focusRingScale.setValue(1.38);
+      focusRingOpacity.setValue(0);
+
+      const anim = Animated.sequence([
+        Animated.parallel([
+          Animated.timing(focusRingScale, {
+            toValue: 1,
+            duration: 180,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.timing(focusRingOpacity, {
+            toValue: 1,
+            duration: 150,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+        ]),
+        Animated.timing(focusRingScale, {
+          toValue: 0.94,
+          duration: 110,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+        Animated.timing(focusRingScale, {
+          toValue: 1,
+          duration: 110,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+        Animated.delay(450),
+        Animated.timing(focusRingOpacity, {
+          toValue: 0,
+          duration: 220,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+      ]);
+
+      focusAnimRef.current = anim;
+      anim.start(({ finished }) => {
+        if (focusAnimRef.current === anim) {
+          focusAnimRef.current = null;
+        }
+        if (finished) {
+          setFocusIndicator(null);
+        }
+      });
+    },
+    [
+      activeAutofocusMode,
+      checkingSafety,
+      focusRingOpacity,
+      focusRingScale,
+      idleAutofocusMode,
+      isCameraReady,
+      isCapturingPhoto,
+      reducedMotion,
+      windowHeight,
+      windowWidth,
+    ]
+  );
+
   useEffect(() => {
     if (!visible) {
       hasRequestedPermissionRef.current = false;
+      clearFocusState();
       setCapturedPhoto(null);
       setIsCameraReady(false);
       setNoticeAccepted(false);
@@ -223,10 +427,19 @@ export function PotholeCameraModal({
       hasRequestedPermissionRef.current = true;
       requestPermission().catch(() => {});
     }
-  }, [visible, initialReviewPhoto, isWeb, isDesktopBlocked, permission, requestPermission]);
+  }, [
+    visible,
+    initialReviewPhoto,
+    isWeb,
+    isDesktopBlocked,
+    permission,
+    requestPermission,
+    clearFocusState,
+  ]);
 
   const handleCancel = async () => {
     if (isCapturingPhoto || checkingSafety) return;
+    clearFocusState();
     if (capturedPhoto?.uri) {
       await deleteTempPhoto(capturedPhoto.uri);
     }
@@ -240,6 +453,16 @@ export function PotholeCameraModal({
 
   const handleCapture = async () => {
     if (isDesktopBlocked || !cameraRef.current || isCapturingPhoto || checkingSafety) return;
+    if (focusHideTimerRef.current) {
+      clearTimeout(focusHideTimerRef.current);
+      focusHideTimerRef.current = null;
+    }
+    if (focusAnimRef.current) {
+      focusAnimRef.current.stop();
+      focusAnimRef.current = null;
+    }
+    focusRingOpacity.setValue(0);
+    setFocusIndicator(null);
     setErrorMsg('');
     setIsCapturingPhoto(true);
     try {
@@ -276,6 +499,7 @@ export function PotholeCameraModal({
       await recordAppErrorLog('PotholeCameraModal.capture', err);
       setErrorMsg('Erro ao acionar a câmera. Tente novamente.');
     } finally {
+      clearFocusState();
       setCheckingSafety(false);
       setIsCapturingPhoto(false);
     }
@@ -283,6 +507,7 @@ export function PotholeCameraModal({
 
   const handleRetake = async () => {
     if (checkingSafety) return;
+    clearFocusState();
     if (capturedPhoto?.uri) {
       await deleteTempPhoto(capturedPhoto.uri);
     }
@@ -534,15 +759,42 @@ export function PotholeCameraModal({
   );
 
   const renderLiveCamera = () => (
-    <View style={styles.cameraContainer}>
+    <View style={styles.cameraContainer} onLayout={handleCameraLayout}>
       <CameraView
         ref={cameraRef}
         style={StyleSheet.absoluteFill}
         facing="back"
+        autofocus={autofocusMode}
         flash={isWeb ? 'off' : flashEnabled ? 'on' : 'off'}
         enableTorch={!isWeb && isCameraReady && flashEnabled && facing === 'back'}
         onCameraReady={() => setIsCameraReady(true)}
       />
+
+      <Pressable
+        onPress={handleTapToFocus}
+        disabled={!isCameraReady || isCapturingPhoto || checkingSafety}
+        accessibilityRole="button"
+        accessibilityLabel="Toque na tela para ajustar o foco automático da câmera"
+        style={StyleSheet.absoluteFill}
+      />
+
+      {focusIndicator ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.focusRing,
+            {
+              left: focusIndicator.x - FOCUS_RING_SIZE / 2,
+              top: focusIndicator.y - FOCUS_RING_SIZE / 2,
+              borderColor: colors.warning,
+              opacity: focusRingOpacity,
+              transform: [{ scale: focusRingScale }],
+            },
+          ]}
+        >
+          <View style={[styles.focusRingDot, { backgroundColor: colors.warning }]} />
+        </Animated.View>
+      ) : null}
 
       <View
         pointerEvents="box-none"
@@ -644,8 +896,13 @@ export function PotholeCameraModal({
             <View style={[styles.corner, styles.cornerBR, { borderColor: colors.card }]} />
           </View>
           <View style={[styles.reticleHintPill, { backgroundColor: colors.overlay }]}>
+            {isFocusing ? (
+              <FontAwesome6 name="crosshairs" size={12} color={colors.warning} />
+            ) : null}
             <Text style={[styles.reticleHintText, { color: '#FFFFFF' }]}>
-              Centralize o problema na via para melhor identificação
+              {isFocusing
+                ? 'Ajustando foco...'
+                : 'Centralize o problema • Toque na tela para focar'}
             </Text>
           </View>
         </View>
@@ -870,9 +1127,32 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 14,
   },
   reticleHintPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 999,
+    gap: 6,
+  },
+  focusRing: {
+    position: 'absolute',
+    width: FOCUS_RING_SIZE,
+    height: FOCUS_RING_SIZE,
+    borderRadius: FOCUS_RING_SIZE / 2,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.45,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  focusRingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   reticleHintText: {
     fontSize: 12,
