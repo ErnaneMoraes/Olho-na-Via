@@ -28,6 +28,7 @@ import { useAppSettings } from '../context/AppSettingsContext';
 import { recordAppErrorLog } from '../services/diagnosticLogService';
 import { verifyCapturedPhotoSafety } from '../services/photoSafetyService';
 import { deleteTempPhoto } from '../services/potholeMediaService';
+import { playCameraShutterSound } from '../services/soundEffectsService';
 import { canCapturePotholePhotos } from '../utils/devicePlatform';
 import { hapticSelection } from '../utils/haptics';
 import { USE_NATIVE_DRIVER, useReducedMotion } from '../utils/motion';
@@ -469,11 +470,14 @@ export function PotholeCameraModal({
     setFocusIndicator(null);
     setErrorMsg('');
     setIsCapturingPhoto(true);
+    if (cameraSoundOn) {
+      playCameraShutterSound({ bypassGlobalMute: true });
+    }
     try {
       const [photo, freshCoords] = await Promise.all([
         cameraRef.current.takePictureAsync({
           quality: 0.85,
-          ...(isWeb ? {} : { shutterSound: Boolean(cameraSoundOn) }),
+          ...(isWeb ? {} : { shutterSound: false }),
         }),
         captureFreshShutterCoords(fallbackCoords),
       ]);
