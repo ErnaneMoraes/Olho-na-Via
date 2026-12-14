@@ -15,7 +15,7 @@ import {
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { getCurrentWeekRange, potholeRepository } from '../services/potholeRepository';
-import { shareAppContent } from '../services/gamificationService';
+import { getUserGamificationProfile, shareAppContent } from '../services/gamificationService';
 import { playOpenRankingSound, playTopOneSound } from '../services/soundEffectsService';
 import { hapticSelection } from '../utils/haptics';
 import { StaggeredItem, useModalScaleIn } from '../utils/motion';
@@ -41,6 +41,8 @@ export function WeeklyRankingModal({
   const [errorMsg, setErrorMsg] = useState('');
   const [rulesOverlayVisible, setRulesOverlayVisible] = useState(false);
   const [selectedUserEntry, setSelectedUserEntry] = useState(null);
+  const [selectedUserProfile, setSelectedUserProfile] = useState(null);
+  const [selectedProfileLoading, setSelectedProfileLoading] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [shareFeedback, setShareFeedback] = useState('');
   const hasMarkedAlertsRef = useRef(false);
@@ -127,12 +129,34 @@ export function WeeklyRankingModal({
     if (shouldMaskNames) {
       return `Colaborador #${entry.rank}`;
     }
-    const isMe = Boolean(currentUserId && entry.userId === currentUserId);
-    if (entry.isAnonymousInRanking && !isMe) {
+    if (entry.isAnonymousInRanking) {
       return 'Anônimo';
     }
     return entry.nickname;
   };
+
+  useEffect(() => {
+    if (!visible || !selectedUserEntry?.userId || session?.isDemo) {
+      setSelectedUserProfile(null);
+      setSelectedProfileLoading(false);
+      return;
+    }
+    let active = true;
+    setSelectedProfileLoading(true);
+    getUserGamificationProfile(selectedUserEntry.userId)
+      .then((prof) => {
+        if (active) setSelectedUserProfile(prof || null);
+      })
+      .catch(() => {
+        if (active) setSelectedUserProfile(null);
+      })
+      .finally(() => {
+        if (active) setSelectedProfileLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [visible, selectedUserEntry?.userId, session?.isDemo]);
 
   const myEntry = currentUserId
     ? entries.find((item) => item.userId === currentUserId) || null
@@ -572,6 +596,127 @@ export function WeeklyRankingModal({
                     </Text>
                   </View>
                 </View>
+
+                {/* Nível e Medalhas do colaborador */}
+                <View style={styles.detailGamificationSection}>
+                  <Text style={[styles.detailSectionTitle, { color: colors.text }]}>
+                    Nível e Medalhas
+                  </Text>
+                  {selectedProfileLoading ? (
+                    <View
+                      style={[
+                        styles.detailLoadingBox,
+                        {
+                          backgroundColor: colors.surfaceMuted,
+                          borderColor: colors.border,
+                          borderRadius: radiusInput,
+                        },
+                      ]}
+                    >
+                      <ActivityIndicator size="small" color={colors.primary} />
+                      <Text style={[styles.detailMetricSub, { color: colors.textSecondary }]}>
+                        Carregando nível e medalhas...
+                      </Text>
+                    </View>
+                  ) : selectedUserProfile ? (
+                    <>
+                      <View
+                        style={[
+                          styles.detailMetricRow,
+                          {
+                            backgroundColor: colors.accentSoft,
+                            borderColor: colors.primary,
+                            borderRadius: radiusInput,
+                          },
+                        ]}
+                      >
+                        <View style={[styles.detailMetricIcon, { backgroundColor: colors.primary }]}>
+                          <FontAwesome6
+                            name={selectedUserProfile.levelInfo?.icon || 'award'}
+                            size={14}
+                            color={colors.primaryText}
+                          />
+                        </View>
+                        <View style={styles.detailMetricInfo}>
+                          <Text style={[styles.detailMetricLabel, { color: colors.text, fontWeight: '800' }]}>
+                            Nível {selectedUserProfile.levelInfo?.level} •{' '}
+                            {selectedUserProfile.levelInfo?.name}
+                          </Text>
+                          <Text style={[styles.detailMetricSub, { color: colors.textSecondary }]}>
+                            {selectedUserProfile.stats?.lifetimePoints || 0} pontos acumulados
+                          </Text>
+                        </View>
+                      </View>
+
+                      {(() => {
+                        const unlocked = (selectedUserProfile.badges || []).filter(
+                          (b) => b.unlocked
+                        );
+                        if (unlocked.length === 0) {
+                          return (
+                            <Text style={[styles.detailMetricSub, { color: colors.textSecondary }]}>
+                              Nenhuma medalha conquistada ainda.
+                            </Text>
+                          );
+                        }
+                        return (
+                          <View style={styles.detailBadgesList}>
+                            <Text
+                              style={[
+                                styles.detailBadgesCaption,
+                                { color: colors.textSecondary },
+                              ]}
+                            >
+                              Medalhas conquistadas ({unlocked.length}/
+                              {selectedUserProfile.badges.length})
+                            </Text>
+                            {unlocked.map((badge) => (
+                              <View
+                                key={badge.id}
+                                style={[
+                                  styles.detailMetricRow,
+                                  {
+                                    backgroundColor: colors.surfaceMuted,
+                                    borderColor: colors.border,
+                                    borderRadius: radiusInput,
+                                  },
+                                ]}
+                              >
+                                <View
+                                  style={[
+                                    styles.detailMetricIcon,
+                                    { backgroundColor: goldPalette.medalBg },
+                                  ]}
+                                >
+                                  <FontAwesome6
+                                    name={badge.icon || 'medal'}
+                                    size={13}
+                                    color={goldPalette.accent}
+                                  />
+                                </View>
+                                <View style={styles.detailMetricInfo}>
+                                  <Text
+                                    style={[
+                                      styles.detailMetricLabel,
+                                      { color: colors.text, fontWeight: '700' },
+                                    ]}
+                                  >
+                                    {badge.title}
+                                  </Text>
+                                  <Text
+                                    style={[styles.detailMetricSub, { color: colors.textSecondary }]}
+                                  >
+                                    {badge.desc}
+                                  </Text>
+                                </View>
+                              </View>
+                            ))}
+                          </View>
+                        );
+                      })()}
+                    </>
+                  ) : null}
+                </View>
               </ScrollView>
 
               <View
@@ -980,7 +1125,7 @@ export function WeeklyRankingModal({
               },
             ]}
           >
-            <View style={styles.footerRow}>
+            <View style={styles.footerSummaryRow}>
               <FontAwesome6
                 name={session?.isDemo ? 'lock' : myEntry ? 'trophy' : 'star'}
                 size={15}
@@ -998,50 +1143,102 @@ export function WeeklyRankingModal({
                     Modo Demonstração — crie uma conta para pontuar no ranking semanal.
                   </Text>
                 ) : myEntry ? (
-                  <TouchableOpacity
-                    activeOpacity={0.78}
-                    onPress={() => setSelectedUserEntry(myEntry)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Ver detalhes da sua pontuação"
-                    style={styles.footerMyRow}
+                  <Text
+                    style={[
+                      styles.footerPrimaryText,
+                      { color: colors.text, fontVariant: typography.fontVariant },
+                    ]}
                   >
-                    <Text
-                      style={[
-                        styles.footerPrimaryText,
-                        { color: colors.text, fontVariant: typography.fontVariant },
-                      ]}
-                    >
-                      Sua posição: #{myEntry.rank} • {myEntry.totalPoints}{' '}
-                      {myEntry.totalPoints === 1 ? 'pt' : 'pts'}
-                    </Text>
-                    <Text style={[styles.footerDetailCta, { color: colors.primary }]}>
-                      Ver detalhes
-                    </Text>
-                  </TouchableOpacity>
+                    Sua posição: #{myEntry.rank} • {myEntry.totalPoints}{' '}
+                    {myEntry.totalPoints === 1 ? 'pt' : 'pts'}
+                    {myEntry.isAnonymousInRanking ? ' (Anônimo para os demais)' : ''}
+                  </Text>
                 ) : (
                   <Text style={[styles.footerPrimaryText, { color: colors.text }]}>
                     Faça sua 1ª contribuição esta semana para entrar no ranking!
                   </Text>
                 )}
                 {shareFeedback ? (
-                  <Text style={[styles.footerSecondaryText, { color: colors.success, fontWeight: '700' }]}>
+                  <Text
+                    style={[
+                      styles.footerSecondaryText,
+                      { color: colors.success, fontWeight: '700' },
+                    ]}
+                  >
                     {shareFeedback}
                   </Text>
                 ) : null}
+              </View>
+            </View>
+
+            {!session?.isDemo && (myEntry || typeof onOpenCitizenProfile === 'function') ? (
+              <View style={styles.footerActionsRow}>
+                {myEntry ? (
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      hapticSelection();
+                      setSelectedUserEntry(myEntry);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ver detalhes da sua pontuação"
+                    style={[
+                      styles.footerActionBtn,
+                      isWeb ? styles.webPointer : null,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                        borderRadius: radiusInput,
+                      },
+                    ]}
+                  >
+                    <View style={styles.footerActionLeft}>
+                      <FontAwesome6 name="chart-simple" size={13} color={colors.primary} />
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.footerActionText, { color: colors.text }]}
+                      >
+                        Ver detalhes
+                      </Text>
+                    </View>
+                    <FontAwesome6 name="chevron-right" size={11} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                ) : null}
+
                 {typeof onOpenCitizenProfile === 'function' ? (
                   <TouchableOpacity
-                    activeOpacity={0.78}
-                    onPress={onOpenCitizenProfile}
-                    style={{ marginTop: 4 }}
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      hapticSelection();
+                      onOpenCitizenProfile();
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ver meu nível, ofensiva diária e medalhas"
+                    style={[
+                      styles.footerActionBtn,
+                      isWeb ? styles.webPointer : null,
+                      {
+                        backgroundColor: colors.accentSoft,
+                        borderColor: colors.primary,
+                        borderRadius: radiusInput,
+                      },
+                    ]}
                   >
-                    <Text style={[styles.footerDetailCta, { color: colors.primary }]}>
-                      Ver meu nível, ofensiva diária e medalhas →
-                    </Text>
+                    <View style={styles.footerActionLeft}>
+                      <FontAwesome6 name="award" size={13} color={colors.primary} />
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.footerActionText, { color: colors.primary }]}
+                      >
+                        Nível e medalhas
+                      </Text>
+                    </View>
+                    <FontAwesome6 name="chevron-right" size={11} color={colors.primary} />
                   </TouchableOpacity>
                 ) : null}
               </View>
-            </View>
-              </View>
+            ) : null}
+          </View>
             </>
           )}
         </Animated.View>
@@ -1540,6 +1737,61 @@ const styles = StyleSheet.create({
   rulesFootnote: {
     fontSize: 12.5,
     lineHeight: 18,
+  },
+  detailGamificationSection: {
+    gap: 8,
+    marginTop: 4,
+  },
+  detailSectionTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  detailLoadingBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  detailBadgesList: {
+    gap: 8,
+  },
+  detailBadgesCaption: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  footerSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  footerActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+  footerActionBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  footerActionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flexShrink: 1,
+  },
+  footerActionText: {
+    fontSize: 13,
+    fontWeight: '700',
+    flexShrink: 1,
   },
 });
 
