@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -38,10 +39,10 @@ const RELEASE_HIGHLIGHTS = [
     desc: 'Confirme que o problema continua na via sem foto e classifique tipo e gravidade ao registrar.',
   },
   {
-    icon: 'volume-high',
-    tone: 'gold',
-    title: 'Sons Épicos, Compartilhar e Zoom',
-    desc: 'Efeitos sonoros em conquistas e Top 1, compartilhamento de relatos/ranking e zoom por pinça nas fotos.',
+    icon: 'share-nodes',
+    tone: 'primary',
+    title: 'Compartilhar e Zoom por Pinça',
+    desc: 'Compartilhe relatos e conquistas no WhatsApp e amplie fotos usando a pinça com dois dedos.',
   },
 ];
 
@@ -52,7 +53,16 @@ export function WhatsNewModal({
   onDismiss,
 }) {
   const isWeb = Platform.OS === 'web';
-  const { colors, isDark, radiusCard, radiusInput, borderWidth, cardShadow } = useAppSettings();
+  const {
+    colors,
+    isDark,
+    radiusCard,
+    radiusInput,
+    borderWidth,
+    cardShadow,
+    appSoundsEnabled,
+    setAppSoundsEnabled,
+  } = useAppSettings();
   const { animatedCardStyle } = useModalScaleIn(visible);
 
   const goldBg = isDark ? 'rgba(217, 119, 6, 0.22)' : '#FFFBEB';
@@ -121,6 +131,38 @@ export function WhatsNewModal({
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.highlightsList}>
+              {/* 1º item: Sons Épicos do Aplicativo com opção direta para ativar/desativar */}
+              <View
+                style={[
+                  styles.ruleCard,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: goldBorder,
+                    borderRadius: radiusInput,
+                  },
+                ]}
+              >
+                <View style={styles.soundSwitchRow}>
+                  <View style={styles.soundSwitchInfo}>
+                    <View style={styles.itemHeaderRow}>
+                      <FontAwesome6 name="volume-high" size={13} color={goldAccent} />
+                      <Text style={[styles.pointsBadge, { color: goldAccent }]}>
+                        Sons Épicos do Aplicativo
+                      </Text>
+                    </View>
+                    <Text style={[styles.highlightText, { color: colors.text }]}>
+                      Efeitos sonoros em relatos, conquistas, notificações, ranking e câmera.
+                    </Text>
+                  </View>
+                  <Switch
+                    value={appSoundsEnabled}
+                    onValueChange={setAppSoundsEnabled}
+                    trackColor={{ false: colors.border, true: colors.primary }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+              </View>
+
               {RELEASE_HIGHLIGHTS.map((item) => {
                 const toneColor = getToneColor(item.tone);
                 return (
@@ -235,6 +277,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
+  },
+  soundSwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  soundSwitchInfo: {
+    flex: 1,
+    gap: 4,
   },
   pointsBadge: {
     fontSize: 14,

@@ -273,12 +273,12 @@ export function CitizenProfileModal({
                   </Text>
                 </View>
               ) : (
-                <View style={styles.badgesGrid}>
+                <View style={styles.badgesList}>
                   {unlockedBadges.map((badge) => (
                     <View
                       key={badge.id}
                       style={[
-                        styles.badgeCard,
+                        styles.badgeRow,
                         {
                           backgroundColor: colors.card,
                           borderColor: badge.color,
@@ -298,15 +298,24 @@ export function CitizenProfileModal({
                           color="#FFFFFF"
                         />
                       </View>
-                      <Text style={[styles.badgeTitle, { color: colors.text }]} numberOfLines={1}>
-                        {badge.title}
-                      </Text>
-                      <Text style={[styles.badgeDesc, { color: colors.textSecondary }]} numberOfLines={2}>
-                        {badge.description}
-                      </Text>
-                      <Text style={[styles.badgeProgress, { color: badge.color }]}>
-                        Conquistada!
-                      </Text>
+                      <View style={styles.badgeTextCol}>
+                        <Text style={[styles.badgeTitle, { color: colors.text }]} numberOfLines={1}>
+                          {badge.title}
+                        </Text>
+                        <Text style={[styles.badgeDesc, { color: colors.textSecondary }]} numberOfLines={2}>
+                          {badge.description}
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.badgeDonePill,
+                          { backgroundColor: colors.accentSoft, borderRadius: 999 },
+                        ]}
+                      >
+                        <Text style={[styles.badgeProgress, { color: badge.color }]}>
+                          Conquistada
+                        </Text>
+                      </View>
                     </View>
                   ))}
                 </View>
@@ -496,37 +505,45 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
   },
-  badgesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  badgesList: {
     gap: 8,
   },
-  badgeCard: {
-    width: '48.5%',
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     borderWidth: 1,
-    padding: 10,
-    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
   },
   badgeIconCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 2,
+  },
+  badgeTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   badgeTitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '800',
   },
   badgeDesc: {
     fontSize: 11.5,
     lineHeight: 15,
   },
+  badgeDonePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    flexShrink: 0,
+  },
   badgeProgress: {
     fontSize: 11,
     fontWeight: '700',
-    marginTop: 2,
   },
   emptyBadgesBox: {
     borderWidth: 1,
