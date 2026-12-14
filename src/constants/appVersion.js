@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.18';
-export const APP_BUILD_TAG = '2026.12.13-epic-sound-feedbacks-pinch-zoom-and-pwa-nav-theme';
+export const APP_VERSION = '1.9.19';
+export const APP_BUILD_TAG = '2026.12.14-conquistas-ofensiva-diaria-e-novidades';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.19',
+    date: '14/12/2026',
+    title: 'Conquistas, Ofensiva Diária no Sino e Novidades da Versão',
+    highlights: [
+      'Progressão de Conquistas iniciada do zero com patentes permanentes (Observador a Lenda Urbana) e exibição exclusiva das medalhas conquistadas.',
+      'Ofensiva Diária exibida nas notificações com ícone de fogo no botão de Sino e acesso direto às Conquistas.',
+      'Tela "Novidades da Versão" atualizada com resumo das entregas recentes (Conquistas, Ofensiva, Confirmação em 1 toque, Tags de problema, Sons Épicos e Zoom por pinça).',
+    ],
+  },
   {
     version: '1.9.18',
     date: '13/12/2026',

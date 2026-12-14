@@ -2182,6 +2182,16 @@ export function MapHomeScreen({
       <WhatsNewModal
         visible={whatsNewVisible}
         onViewRanking={handleViewRankingFromWhatsNew}
+        onViewAchievements={
+          !session?.isDemo
+            ? () => {
+                handleDismissWhatsNew();
+                setTimeout(() => {
+                  setCitizenProfileVisible(true);
+                }, Platform.OS === 'web' ? 40 : 180);
+              }
+            : undefined
+        }
         onDismiss={handleDismissWhatsNew}
       />
 

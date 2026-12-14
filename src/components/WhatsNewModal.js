@@ -11,12 +11,46 @@ import {
   View,
 } from 'react-native';
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
+import { APP_VERSION } from '../constants/appVersion';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useModalScaleIn } from '../utils/motion';
 
-export const WHATS_NEW_V1_9_11_KEY = '@olho_na_via_whats_new_v1_9_11';
+export const WHATS_NEW_LATEST_KEY = '@olho_na_via_whats_new_v1_9_19';
+export const WHATS_NEW_V1_9_11_KEY = WHATS_NEW_LATEST_KEY;
 
-export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
+const RELEASE_HIGHLIGHTS = [
+  {
+    icon: 'award',
+    tone: 'primary',
+    title: 'Patentes e Medalhas (Conquistas)',
+    desc: 'Evolua do zero de Observador a Lenda Urbana e desbloqueie medalhas em Configurações → Conquistas.',
+  },
+  {
+    icon: 'fire',
+    tone: 'danger',
+    title: 'Ofensiva Diária no Sino',
+    desc: 'Contribua em dias seguidos e acompanhe seu progresso pelas notificações com o ícone de fogo.',
+  },
+  {
+    icon: 'hand-point-up',
+    tone: 'success',
+    title: 'Confirmação em 1 Toque e Tags',
+    desc: 'Confirme que o problema continua na via sem foto e classifique tipo e gravidade ao registrar.',
+  },
+  {
+    icon: 'volume-high',
+    tone: 'gold',
+    title: 'Sons Épicos, Compartilhar e Zoom',
+    desc: 'Efeitos sonoros em conquistas e Top 1, compartilhamento de relatos/ranking e zoom por pinça nas fotos.',
+  },
+];
+
+export function WhatsNewModal({
+  visible,
+  onViewRanking,
+  onViewAchievements,
+  onDismiss,
+}) {
   const isWeb = Platform.OS === 'web';
   const { colors, isDark, radiusCard, radiusInput, borderWidth, cardShadow } = useAppSettings();
   const { animatedCardStyle } = useModalScaleIn(visible);
@@ -24,6 +58,13 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
   const goldBg = isDark ? 'rgba(217, 119, 6, 0.22)' : '#FFFBEB';
   const goldBorder = isDark ? 'rgba(251, 191, 36, 0.5)' : '#F59E0B';
   const goldAccent = isDark ? '#FBBF24' : '#D97706';
+
+  const getToneColor = (tone) => {
+    if (tone === 'danger') return colors.danger;
+    if (tone === 'success') return colors.success;
+    if (tone === 'gold') return goldAccent;
+    return colors.primary;
+  };
 
   return (
     <Modal
@@ -56,7 +97,7 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
               { backgroundColor: goldBg, borderColor: goldBorder },
             ]}
           >
-            <FontAwesome6 name="trophy" size={28} color={goldAccent} />
+            <FontAwesome6 name="sparkles" size={26} color={goldAccent} />
           </View>
 
           <View
@@ -66,12 +107,12 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
             ]}
           >
             <Text style={[styles.versionPillText, { color: goldAccent }]}>
-              Novidade na v1.9.11
+              Novidades na v{APP_VERSION}
             </Text>
           </View>
 
           <Text style={[styles.title, { color: colors.text }]}>
-            Novo: Ranking Semanal!
+            Evolução, Conquistas e Mais Agilidade!
           </Text>
 
           <ScrollView
@@ -79,71 +120,41 @@ export function WhatsNewModal({ visible, onViewRanking, onDismiss }) {
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
           >
-            <Text style={[styles.introText, { color: colors.textSecondary }]}>
-              Toda semana os colaboradores disputam o Ranking Semanal. Os 3 primeiros colocados
-              recebem um selo de coroa ou medalha exibido ao lado do nome na tela principal!
-            </Text>
-
             <View style={styles.highlightsList}>
-              <View
-                style={[
-                  styles.ruleCard,
-                  {
-                    backgroundColor: colors.surfaceMuted,
-                    borderColor: colors.border,
-                    borderRadius: radiusInput,
-                  },
-                ]}
-              >
-                <Text style={[styles.pointsBadge, { color: colors.danger }]}>+3 pontos</Text>
-                <Text style={[styles.highlightText, { color: colors.text }]}>
-                  Novo registro de ocorrência publicado na via
-                </Text>
-              </View>
-
-              <View
-                style={[
-                  styles.ruleCard,
-                  {
-                    backgroundColor: colors.surfaceMuted,
-                    borderColor: colors.border,
-                    borderRadius: radiusInput,
-                  },
-                ]}
-              >
-                <Text style={[styles.pointsBadge, { color: colors.success }]}>+2 pontos</Text>
-                <Text style={[styles.highlightText, { color: colors.text }]}>
-                  Verificação de status (confirmar em aberto ou marcar como resolvido)
-                </Text>
-              </View>
-
-              <View
-                style={[
-                  styles.ruleCard,
-                  {
-                    backgroundColor: colors.surfaceMuted,
-                    borderColor: colors.border,
-                    borderRadius: radiusInput,
-                  },
-                ]}
-              >
-                <Text style={[styles.pointsBadge, { color: colors.primary }]}>+1 ponto</Text>
-                <Text style={[styles.highlightText, { color: colors.text }]}>
-                  Comentário útil em relato de outro usuário
-                </Text>
-              </View>
+              {RELEASE_HIGHLIGHTS.map((item) => {
+                const toneColor = getToneColor(item.tone);
+                return (
+                  <View
+                    key={item.title}
+                    style={[
+                      styles.ruleCard,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                        borderRadius: radiusInput,
+                      },
+                    ]}
+                  >
+                    <View style={styles.itemHeaderRow}>
+                      <FontAwesome6 name={item.icon} size={13} color={toneColor} />
+                      <Text style={[styles.pointsBadge, { color: toneColor }]}>
+                        {item.title}
+                      </Text>
+                    </View>
+                    <Text style={[styles.highlightText, { color: colors.text }]}>
+                      {item.desc}
+                    </Text>
+                  </View>
+                );
+              })}
             </View>
-
-            <Text style={[styles.footnote, { color: colors.textSecondary }]}>
-              A pontuação é reiniciada automaticamente toda segunda-feira à 00h.
-            </Text>
           </ScrollView>
 
           <View style={styles.actionsColumn}>
             <PrimaryButton
-              label="Ver Ranking Agora"
-              icon="trophy"
-              onPress={onViewRanking}
+              label={onViewAchievements ? 'Ver Minhas Conquistas' : 'Ver Ranking Agora'}
+              icon={onViewAchievements ? 'award' : 'trophy'}
+              onPress={onViewAchievements || onViewRanking}
             />
             <SecondaryButton
               label="Entendi"
@@ -218,7 +229,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    gap: 2,
+    gap: 4,
+  },
+  itemHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
   },
   pointsBadge: {
     fontSize: 14,
