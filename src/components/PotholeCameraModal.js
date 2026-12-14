@@ -180,6 +180,8 @@ export function PotholeCameraModal({
     borderWidth,
     cardShadow,
     settings,
+    appSoundsEnabled,
+    setAppSoundsEnabled,
   } = useAppSettings();
 
   const cameraRef = useRef(null);
@@ -469,7 +471,13 @@ export function PotholeCameraModal({
       const [photo, freshCoords] = await Promise.all([
         cameraRef.current.takePictureAsync({
           quality: 0.85,
-          ...(isWeb ? {} : { shutterSound: Boolean(settings?.cameraShutterSound) }),
+          ...(isWeb
+            ? {}
+            : {
+                shutterSound: Boolean(
+                  appSoundsEnabled ?? settings?.appSoundsEnabled ?? settings?.cameraShutterSound
+                ),
+              }),
         }),
         captureFreshShutterCoords(fallbackCoords),
       ]);
@@ -845,35 +853,69 @@ export function PotholeCameraModal({
             </View>
 
             {!isWeb && facing === 'back' ? (
-              <Pressable
-                onPress={() => setFlashEnabled((v) => !v)}
-                disabled={isCapturingPhoto || checkingSafety}
-                accessibilityLabel="Alternar flash"
-                style={[
-                  styles.flashBtn,
-                  {
-                    backgroundColor: flashEnabled ? colors.warningSoft : colors.card,
-                    borderColor: flashEnabled ? colors.warning : colors.border,
-                    borderWidth,
-                    borderRadius: radiusButton,
-                    opacity: isCapturingPhoto || checkingSafety ? 0.5 : 1,
-                  },
-                ]}
-              >
-                <FontAwesome6
-                  name="bolt"
-                  size={14}
-                  color={flashEnabled ? colors.warning : colors.textSecondary}
-                />
-                <Text
+              <View style={styles.hudRightActions}>
+                <Pressable
+                  onPress={() => setAppSoundsEnabled?.(!appSoundsEnabled)}
+                  disabled={isCapturingPhoto || checkingSafety}
+                  accessibilityLabel={
+                    appSoundsEnabled ? 'Desativar som da câmera' : 'Ativar som da câmera'
+                  }
                   style={[
-                    styles.flashText,
-                    { color: flashEnabled ? colors.warningText : colors.text },
+                    styles.flashBtn,
+                    {
+                      backgroundColor: appSoundsEnabled ? colors.accentSoft : colors.card,
+                      borderColor: appSoundsEnabled ? colors.primary : colors.border,
+                      borderWidth,
+                      borderRadius: radiusButton,
+                      opacity: isCapturingPhoto || checkingSafety ? 0.5 : 1,
+                    },
                   ]}
                 >
-                  Flash
-                </Text>
-              </Pressable>
+                  <FontAwesome6
+                    name={appSoundsEnabled ? 'volume-high' : 'volume-xmark'}
+                    size={14}
+                    color={appSoundsEnabled ? colors.primary : colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.flashText,
+                      { color: appSoundsEnabled ? colors.primary : colors.text },
+                    ]}
+                  >
+                    Som
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setFlashEnabled((v) => !v)}
+                  disabled={isCapturingPhoto || checkingSafety}
+                  accessibilityLabel="Alternar flash"
+                  style={[
+                    styles.flashBtn,
+                    {
+                      backgroundColor: flashEnabled ? colors.warningSoft : colors.card,
+                      borderColor: flashEnabled ? colors.warning : colors.border,
+                      borderWidth,
+                      borderRadius: radiusButton,
+                      opacity: isCapturingPhoto || checkingSafety ? 0.5 : 1,
+                    },
+                  ]}
+                >
+                  <FontAwesome6
+                    name="bolt"
+                    size={14}
+                    color={flashEnabled ? colors.warning : colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.flashText,
+                      { color: flashEnabled ? colors.warningText : colors.text },
+                    ]}
+                  >
+                    Flash
+                  </Text>
+                </Pressable>
+              </View>
             ) : (
               <View style={styles.hudSpacer} />
             )}
@@ -1072,11 +1114,16 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  hudRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   flashBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
-    height: 42,
+    height: 44,
     gap: 6,
   },
   flashText: {
