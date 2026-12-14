@@ -103,9 +103,16 @@ function confirmActionDouble(title1, msg1, title2, msg2, confirmLabel, onConfirm
 
 function getPinchDistance(touches) {
   if (!touches || touches.length < 2) return 0;
-  const dx = touches[0].pageX - touches[1].pageX;
-  const dy = touches[0].pageY - touches[1].pageY;
-  return Math.sqrt(dx * dx + dy * dy);
+  const t0 = touches[0];
+  const t1 = touches[1];
+  const x0 = t0?.pageX ?? t0?.clientX ?? t0?.locationX ?? 0;
+  const y0 = t0?.pageY ?? t0?.clientY ?? t0?.locationY ?? 0;
+  const x1 = t1?.pageX ?? t1?.clientX ?? t1?.locationX ?? 0;
+  const y1 = t1?.pageY ?? t1?.clientY ?? t1?.locationY ?? 0;
+  const dx = x0 - x1;
+  const dy = y0 - y1;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  return Number.isFinite(dist) ? dist : 0;
 }
 
 export function PotholeDetailModal({
@@ -170,6 +177,8 @@ export function PotholeDetailModal({
   const isPinchingRef = useRef(false);
   const isDraggingRef = useRef(false);
   const lastTapRef = useRef(0);
+  const zoomStageRef = useRef(null);
+  const zoomScaleDisplayRef = useRef(1);
 
   // Estado do formulário de confirmação de verificação comunitária
   const [note, setNote] = useState('');
@@ -738,6 +747,7 @@ export function PotholeDetailModal({
       const nextPan = clampPan(rawPanX, rawPanY, clamped);
       currentScaleRef.current = clamped;
       currentPanRef.current = nextPan;
+      zoomScaleDisplayRef.current = Number(clamped.toFixed(1));
       setZoomScaleDisplay(clamped);
       if (reducedMotion) {
         scaleAnim.setValue(clamped);
@@ -786,6 +796,7 @@ export function PotholeDetailModal({
     currentScaleRef.current = 1;
     currentPanRef.current = { x: 0, y: 0 };
     panStartRef.current = { x: 0, y: 0 };
+    zoomScaleDisplayRef.current = 1;
     setZoomScaleDisplay(1);
     scaleAnim.setValue(1);
     panXAnim.setValue(0);
@@ -817,18 +828,95 @@ export function PotholeDetailModal({
     [clampPan, panXAnim, panYAnim]
   );
 
+  useEffect(() => {
+    if (!isWeb || !zoomViewerMedia) return undefined;
+    const node = zoomStageRef.current;
+    if (!node || typeof node.addEventListener !== 'function') return undefined;
+
+    const handleTouchStart = (e) => {
+      if (e.touches && e.touches.length >= 2) {
+        e.preventDefault();
+        scaleAnim.stopAnimation();
+        panXAnim.stopAnimation();
+        panYAnim.stopAnimation();
+        isPinchingRef.current = true;
+        isDraggingRef.current = false;
+        pinchBaseDistanceRef.current = getPinchDistance(e.touches);
+        pinchBaseScaleRef.current = currentScaleRef.current;
+      }
+    };
+
+    const handleTouchMove = (e) => {
+      if (e.touches && e.touches.length >= 2) {
+        e.preventDefault();
+        const dist = getPinchDistance(e.touches);
+        if (dist <= 0) return;
+        if (!isPinchingRef.current || pinchBaseDistanceRef.current <= 0) {
+          isPinchingRef.current = true;
+          pinchBaseDistanceRef.current = dist;
+          pinchBaseScaleRef.current = currentScaleRef.current;
+          return;
+        }
+        const ratio = dist / pinchBaseDistanceRef.current;
+        const nextScale = Math.min(3.5, Math.max(1, pinchBaseScaleRef.current * ratio));
+        const nextPan = clampPan(currentPanRef.current.x, currentPanRef.current.y, nextScale);
+        currentScaleRef.current = nextScale;
+        currentPanRef.current = nextPan;
+        scaleAnim.setValue(nextScale);
+        panXAnim.setValue(nextPan.x);
+        panYAnim.setValue(nextPan.y);
+        const rounded = Number(nextScale.toFixed(1));
+        if (rounded !== zoomScaleDisplayRef.current) {
+          zoomScaleDisplayRef.current = rounded;
+          setZoomScaleDisplay(rounded);
+        }
+      }
+    };
+
+    const handleTouchEnd = (e) => {
+      if (!e.touches || e.touches.length < 2) {
+        pinchBaseDistanceRef.current = 0;
+        if (!e.touches || e.touches.length === 0) {
+          isPinchingRef.current = false;
+        }
+      }
+    };
+
+    node.addEventListener('touchstart', handleTouchStart, { passive: false });
+    node.addEventListener('touchmove', handleTouchMove, { passive: false });
+    node.addEventListener('touchend', handleTouchEnd, { passive: true });
+    node.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+
+    return () => {
+      node.removeEventListener('touchstart', handleTouchStart);
+      node.removeEventListener('touchmove', handleTouchMove);
+      node.removeEventListener('touchend', handleTouchEnd);
+      node.removeEventListener('touchcancel', handleTouchEnd);
+    };
+  }, [isWeb, zoomViewerMedia, clampPan, scaleAnim, panXAnim, panYAnim]);
+
   const zoomPanResponder = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
+        onStartShouldSetPanResponderCapture: (evt) =>
+          (evt.nativeEvent.touches?.length || 0) >= 2,
         onMoveShouldSetPanResponder: (evt, gs) =>
-          evt.nativeEvent.touches.length >= 2 ||
+          (evt.nativeEvent.touches?.length || 0) >= 2 ||
           (currentScaleRef.current > 1.01 && (Math.abs(gs.dx) > 3 || Math.abs(gs.dy) > 3)),
+        onMoveShouldSetPanResponderCapture: (evt) =>
+          (evt.nativeEvent.touches?.length || 0) >= 2,
+        onPanResponderTerminationRequest: () => false,
+        shouldBlockNativeResponder: () => true,
         onPanResponderGrant: (evt) => {
+          scaleAnim.stopAnimation();
+          panXAnim.stopAnimation();
+          panYAnim.stopAnimation();
           isDraggingRef.current = false;
-          if (evt.nativeEvent.touches.length >= 2) {
+          const touches = evt.nativeEvent.touches || [];
+          if (touches.length >= 2) {
             isPinchingRef.current = true;
-            pinchBaseDistanceRef.current = getPinchDistance(evt.nativeEvent.touches);
+            pinchBaseDistanceRef.current = getPinchDistance(touches);
             pinchBaseScaleRef.current = currentScaleRef.current;
           } else {
             isPinchingRef.current = false;
@@ -836,14 +924,19 @@ export function PotholeDetailModal({
           }
         },
         onPanResponderMove: (evt, gs) => {
-          if (evt.nativeEvent.touches.length >= 2) {
-            if (!isPinchingRef.current || pinchBaseDistanceRef.current === 0) {
+          const touches = evt.nativeEvent.touches || [];
+          if (touches.length >= 2) {
+            const dist = getPinchDistance(touches);
+            if (dist <= 0) return;
+            if (!isPinchingRef.current || pinchBaseDistanceRef.current <= 0) {
+              scaleAnim.stopAnimation();
+              panXAnim.stopAnimation();
+              panYAnim.stopAnimation();
               isPinchingRef.current = true;
-              pinchBaseDistanceRef.current = getPinchDistance(evt.nativeEvent.touches);
+              pinchBaseDistanceRef.current = dist;
               pinchBaseScaleRef.current = currentScaleRef.current;
               return;
             }
-            const dist = getPinchDistance(evt.nativeEvent.touches);
             const ratio = dist / pinchBaseDistanceRef.current;
             const nextScale = Math.min(3.5, Math.max(1, pinchBaseScaleRef.current * ratio));
             const nextPan = clampPan(currentPanRef.current.x, currentPanRef.current.y, nextScale);
@@ -852,7 +945,11 @@ export function PotholeDetailModal({
             scaleAnim.setValue(nextScale);
             panXAnim.setValue(nextPan.x);
             panYAnim.setValue(nextPan.y);
-            setZoomScaleDisplay(Number(nextScale.toFixed(1)));
+            const rounded = Number(nextScale.toFixed(1));
+            if (rounded !== zoomScaleDisplayRef.current) {
+              zoomScaleDisplayRef.current = rounded;
+              setZoomScaleDisplay(rounded);
+            }
             return;
           }
 
@@ -2982,6 +3079,8 @@ export function PotholeDetailModal({
             </View>
 
             <View
+              ref={zoomStageRef}
+              collapsable={false}
               onLayout={handleZoomStageLayout}
               style={[
                 styles.zoomStageCard,

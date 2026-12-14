@@ -5,8 +5,18 @@ let audioCtx = null;
 let masterBus = null;
 let hallSend = null;
 let unlockBound = false;
+let nativeSoundPlayer = null;
 
 const MASTER_VOLUME = 0.78;
+
+export function registerNativeSoundPlayer(playerFn) {
+  nativeSoundPlayer = typeof playerFn === 'function' ? playerFn : null;
+  return () => {
+    if (nativeSoundPlayer === playerFn) {
+      nativeSoundPlayer = null;
+    }
+  };
+}
 
 function getAudioContextConstructor() {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
@@ -206,6 +216,12 @@ export function isAppSoundsEnabled() {
 export function playSoundEffect(effectId) {
   if (!soundsEnabled) return;
   try {
+    if (Platform.OS !== 'web') {
+      if (nativeSoundPlayer) {
+        nativeSoundPlayer(effectId);
+      }
+      return;
+    }
     bindWebAudioUnlock();
     const ctx = ensureAudioGraph();
     if (!ctx) return;

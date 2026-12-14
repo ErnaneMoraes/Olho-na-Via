@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { NativeSoundBridge } from './src/components/NativeSoundBridge';
 import { WHATS_NEW_V1_9_11_KEY } from './src/components/WhatsNewModal';
 import { AppSettingsProvider, useAppSettings } from './src/context/AppSettingsContext';
 import { AuthScreen } from './src/screens/AuthScreen';
@@ -133,6 +134,7 @@ function AppRootContent() {
 
   return (
     <>
+      <NativeSoundBridge />
       <StatusBar style={isDark ? 'light' : 'dark'} />
       {!onboardingDone ? (
         <View style={[styles.loadingRoot, { backgroundColor: colors.background }]}>
