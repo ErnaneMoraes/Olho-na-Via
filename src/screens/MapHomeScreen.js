@@ -1044,6 +1044,8 @@ export function MapHomeScreen({
     setCameraContext({ mode: 'new_report' });
     setReviewReturnPhoto({
       uri: draftMedia.fullUri || draftMedia.thumbUri,
+      width: draftMedia.width || null,
+      height: draftMedia.height || null,
       capturedCoords: draftMedia.capturedCoords || null,
     });
     setCameraModalVisible(true);

@@ -158,9 +158,16 @@ export function PotholeDetailModal({
   const [zoomFullStatus, setZoomFullStatus] = useState('idle');
   const [zoomScaleDisplay, setZoomScaleDisplay] = useState(1);
   const scaleAnim = useRef(new Animated.Value(1)).current;
+  const panXAnim = useRef(new Animated.Value(0)).current;
+  const panYAnim = useRef(new Animated.Value(0)).current;
   const currentScaleRef = useRef(1);
+  const currentPanRef = useRef({ x: 0, y: 0 });
+  const panStartRef = useRef({ x: 0, y: 0 });
+  const stageSizeRef = useRef({ width: 0, height: 0 });
   const pinchBaseDistanceRef = useRef(0);
   const pinchBaseScaleRef = useRef(1);
+  const isPinchingRef = useRef(false);
+  const isDraggingRef = useRef(false);
   const lastTapRef = useRef(0);
 
   // Estado do formulário de confirmação de verificação comunitária
@@ -709,20 +716,57 @@ export function PotholeDetailModal({
     [sheetTranslateY, animateDismiss]
   );
 
-  const applyZoomScale = (nextScale) => {
-    const clamped = Math.min(3.5, Math.max(1, Number(nextScale.toFixed(2))));
-    currentScaleRef.current = clamped;
-    setZoomScaleDisplay(clamped);
-    if (reducedMotion) {
-      scaleAnim.setValue(clamped);
-      return;
+  const clampPan = useCallback((x, y, scale) => {
+    if (scale <= 1.01) {
+      return { x: 0, y: 0 };
     }
-    Animated.spring(scaleAnim, {
-      toValue: clamped,
-      useNativeDriver: USE_NATIVE_DRIVER,
-      bounciness: 4,
-    }).start();
-  };
+    const { width, height } = stageSizeRef.current;
+    const maxOffsetX = Math.max(0, (width * (scale - 1)) / 2);
+    const maxOffsetY = Math.max(0, (height * (scale - 1)) / 2);
+    return {
+      x: Math.max(-maxOffsetX, Math.min(maxOffsetX, x)),
+      y: Math.max(-maxOffsetY, Math.min(maxOffsetY, y)),
+    };
+  }, []);
+
+  const applyZoomScale = useCallback(
+    (nextScale, targetPan = null) => {
+      const clamped = Math.min(3.5, Math.max(1, Number(nextScale.toFixed(2))));
+      const rawPanX = targetPan ? targetPan.x : currentPanRef.current.x;
+      const rawPanY = targetPan ? targetPan.y : currentPanRef.current.y;
+      const nextPan = clampPan(rawPanX, rawPanY, clamped);
+      currentScaleRef.current = clamped;
+      currentPanRef.current = nextPan;
+      setZoomScaleDisplay(clamped);
+      if (reducedMotion) {
+        scaleAnim.setValue(clamped);
+        panXAnim.setValue(nextPan.x);
+        panYAnim.setValue(nextPan.y);
+        return;
+      }
+      Animated.parallel([
+        Animated.spring(scaleAnim, {
+          toValue: clamped,
+          useNativeDriver: USE_NATIVE_DRIVER,
+          bounciness: 4,
+        }),
+        Animated.spring(panXAnim, {
+          toValue: nextPan.x,
+          useNativeDriver: USE_NATIVE_DRIVER,
+          bounciness: 4,
+        }),
+        Animated.spring(panYAnim, {
+          toValue: nextPan.y,
+          useNativeDriver: USE_NATIVE_DRIVER,
+          bounciness: 4,
+        }),
+      ]).start();
+    },
+    [clampPan, panXAnim, panYAnim, reducedMotion, scaleAnim]
+  );
+
+  const applyZoomScaleRef = useRef(applyZoomScale);
+  applyZoomScaleRef.current = applyZoomScale;
 
   const openZoomViewer = (mediaInput) => {
     const thumbUri =
@@ -739,8 +783,12 @@ export function PotholeDetailModal({
       resolvedFull && resolvedThumb && resolvedFull !== resolvedThumb
     );
     currentScaleRef.current = 1;
+    currentPanRef.current = { x: 0, y: 0 };
+    panStartRef.current = { x: 0, y: 0 };
     setZoomScaleDisplay(1);
     scaleAnim.setValue(1);
+    panXAnim.setValue(0);
+    panYAnim.setValue(0);
     setZoomFullStatus(hasDistinctFull ? 'loading' : 'loaded');
     setZoomViewerMedia({
       thumbUri: resolvedThumb,
@@ -750,40 +798,117 @@ export function PotholeDetailModal({
     });
   };
 
-  const handleViewerTap = () => {
-    const now = Date.now();
-    if (now - lastTapRef.current < 280) {
-      applyZoomScale(currentScaleRef.current > 1.2 ? 1 : 2.2);
-    }
-    lastTapRef.current = now;
-  };
+  const handleZoomStageLayout = useCallback(
+    (evt) => {
+      const { width, height } = evt?.nativeEvent?.layout || {};
+      if (width > 0 && height > 0) {
+        stageSizeRef.current = { width, height };
+        const clampedPan = clampPan(
+          currentPanRef.current.x,
+          currentPanRef.current.y,
+          currentScaleRef.current
+        );
+        currentPanRef.current = clampedPan;
+        panXAnim.setValue(clampedPan.x);
+        panYAnim.setValue(clampedPan.y);
+      }
+    },
+    [clampPan, panXAnim, panYAnim]
+  );
 
-  const pinchPanResponder = useMemo(
+  const zoomPanResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: (evt) => evt.nativeEvent.touches.length >= 2,
-        onMoveShouldSetPanResponder: (evt) => evt.nativeEvent.touches.length >= 2,
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: (evt, gs) =>
+          evt.nativeEvent.touches.length >= 2 ||
+          (currentScaleRef.current > 1.01 && (Math.abs(gs.dx) > 3 || Math.abs(gs.dy) > 3)),
         onPanResponderGrant: (evt) => {
+          isDraggingRef.current = false;
           if (evt.nativeEvent.touches.length >= 2) {
+            isPinchingRef.current = true;
             pinchBaseDistanceRef.current = getPinchDistance(evt.nativeEvent.touches);
             pinchBaseScaleRef.current = currentScaleRef.current;
+          } else {
+            isPinchingRef.current = false;
+            panStartRef.current = { ...currentPanRef.current };
           }
         },
-        onPanResponderMove: (evt) => {
-          if (evt.nativeEvent.touches.length >= 2 && pinchBaseDistanceRef.current > 0) {
+        onPanResponderMove: (evt, gs) => {
+          if (evt.nativeEvent.touches.length >= 2) {
+            if (!isPinchingRef.current || pinchBaseDistanceRef.current === 0) {
+              isPinchingRef.current = true;
+              pinchBaseDistanceRef.current = getPinchDistance(evt.nativeEvent.touches);
+              pinchBaseScaleRef.current = currentScaleRef.current;
+              return;
+            }
             const dist = getPinchDistance(evt.nativeEvent.touches);
             const ratio = dist / pinchBaseDistanceRef.current;
             const nextScale = Math.min(3.5, Math.max(1, pinchBaseScaleRef.current * ratio));
+            const nextPan = clampPan(currentPanRef.current.x, currentPanRef.current.y, nextScale);
             currentScaleRef.current = nextScale;
+            currentPanRef.current = nextPan;
             scaleAnim.setValue(nextScale);
+            panXAnim.setValue(nextPan.x);
+            panYAnim.setValue(nextPan.y);
             setZoomScaleDisplay(Number(nextScale.toFixed(1)));
+            return;
+          }
+
+          if (currentScaleRef.current > 1.01 && !isPinchingRef.current) {
+            if (Math.abs(gs.dx) > 3 || Math.abs(gs.dy) > 3) {
+              isDraggingRef.current = true;
+            }
+            const nextPan = clampPan(
+              panStartRef.current.x + gs.dx,
+              panStartRef.current.y + gs.dy,
+              currentScaleRef.current
+            );
+            currentPanRef.current = nextPan;
+            panXAnim.setValue(nextPan.x);
+            panYAnim.setValue(nextPan.y);
           }
         },
-        onPanResponderRelease: () => {
+        onPanResponderRelease: (evt, gs) => {
+          if (
+            !isPinchingRef.current &&
+            !isDraggingRef.current &&
+            Math.abs(gs.dx) < 8 &&
+            Math.abs(gs.dy) < 8
+          ) {
+            const now = Date.now();
+            if (now - lastTapRef.current < 280) {
+              if (currentScaleRef.current > 1.2) {
+                applyZoomScaleRef.current(1, { x: 0, y: 0 });
+              } else {
+                const targetScale = 2.2;
+                const { width, height } = stageSizeRef.current;
+                const ne = evt?.nativeEvent || {};
+                const lx = Number.isFinite(ne.locationX) ? ne.locationX : width / 2;
+                const ly = Number.isFinite(ne.locationY) ? ne.locationY : height / 2;
+                const targetPan =
+                  width > 0 && height > 0
+                    ? {
+                        x: (width / 2 - lx) * (targetScale - 1),
+                        y: (height / 2 - ly) * (targetScale - 1),
+                      }
+                    : { x: 0, y: 0 };
+                applyZoomScaleRef.current(targetScale, targetPan);
+              }
+            }
+            lastTapRef.current = now;
+          }
           pinchBaseDistanceRef.current = 0;
+          isPinchingRef.current = false;
+          isDraggingRef.current = false;
+        },
+        onPanResponderTerminate: () => {
+          pinchBaseDistanceRef.current = 0;
+          isPinchingRef.current = false;
+          isDraggingRef.current = false;
         },
       }),
-    [scaleAnim]
+    [clampPan, panXAnim, panYAnim, scaleAnim]
   );
 
   const handleCancelDraft = async () => {
@@ -2845,17 +2970,36 @@ export function PotholeDetailModal({
             </View>
 
             <View
+              onLayout={handleZoomStageLayout}
               style={[
                 styles.zoomStageCard,
                 {
                   height: Math.min(Math.round(windowHeight * 0.62), 540),
                   borderColor: 'rgba(148, 163, 184, 0.28)',
                 },
+                isWeb
+                  ? {
+                      touchAction: 'none',
+                      userSelect: 'none',
+                      cursor: zoomScaleDisplay > 1 ? 'grab' : 'zoom-in',
+                    }
+                  : null,
               ]}
-              {...pinchPanResponder.panHandlers}
+              {...zoomPanResponder.panHandlers}
             >
-              <Pressable onPress={handleViewerTap} style={styles.zoomTapArea}>
-                <Animated.View style={[styles.zoomImageFrame, { transform: [{ scale: scaleAnim }] }]}>
+              <View style={styles.zoomTapArea} pointerEvents="none">
+                <Animated.View
+                  style={[
+                    styles.zoomImageFrame,
+                    {
+                      transform: [
+                        { translateX: panXAnim },
+                        { translateY: panYAnim },
+                        { scale: scaleAnim },
+                      ],
+                    },
+                  ]}
+                >
                   {zoomViewerMedia.thumbUri ? (
                     <Image
                       source={{ uri: zoomViewerMedia.thumbUri }}
@@ -2880,7 +3024,7 @@ export function PotholeDetailModal({
                     />
                   ) : null}
                 </Animated.View>
-              </Pressable>
+              </View>
 
               {zoomFullStatus === 'loading' ? (
                 <View

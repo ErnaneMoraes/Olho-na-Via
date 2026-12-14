@@ -120,6 +120,11 @@ export function PhotoReviewModal({
   const [processing, setProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [redactionTask, setRedactionTask] = useState(null);
+  const [resolvedDimensions, setResolvedDimensions] = useState(() => {
+    const w = Number(photo?.width);
+    const h = Number(photo?.height);
+    return w > 0 && h > 0 ? { width: w, height: h } : null;
+  });
 
   const frameSizeRef = useRef({ width: 0, height: 0 });
   const touchAreaRef = useRef(null);
@@ -166,16 +171,40 @@ export function PhotoReviewModal({
     setProcessing(false);
     setErrorMsg('');
     setRedactionTask(null);
-  }, [photo?.uri, visible]);
+
+    const w = Number(photo?.width);
+    const h = Number(photo?.height);
+    if (w > 0 && h > 0) {
+      setResolvedDimensions({ width: w, height: h });
+      return undefined;
+    }
+
+    setResolvedDimensions(null);
+    if (!photo?.uri) return undefined;
+
+    let active = true;
+    Image.getSize(
+      photo.uri,
+      (naturalWidth, naturalHeight) => {
+        if (active && naturalWidth > 0 && naturalHeight > 0) {
+          setResolvedDimensions({ width: naturalWidth, height: naturalHeight });
+        }
+      },
+      () => {}
+    );
+    return () => {
+      active = false;
+    };
+  }, [photo?.uri, photo?.width, photo?.height, visible]);
 
   const topSafePadding =
     Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 12) + 8;
 
   const photoAspectRatio = useMemo(() => {
-    const w = Number(photo?.width) || 4;
-    const h = Number(photo?.height) || 3;
+    const w = Number(resolvedDimensions?.width || photo?.width) || 4;
+    const h = Number(resolvedDimensions?.height || photo?.height) || 3;
     return Math.min(1.8, Math.max(0.6, w / h));
-  }, [photo?.width, photo?.height]);
+  }, [resolvedDimensions?.width, resolvedDimensions?.height, photo?.width, photo?.height]);
 
   const toNormalizedRect = (x0, y0, x1, y1) => {
     const { width: fw, height: fh } = frameSizeRef.current;
@@ -242,15 +271,20 @@ export function PhotoReviewModal({
     setProcessing(true);
 
     try {
+      const effectiveWidth = Number(resolvedDimensions?.width || photo?.width) || null;
+      const effectiveHeight = Number(resolvedDimensions?.height || photo?.height) || null;
+
       if (Platform.OS === 'web' || redactionBars.length === 0 || !NativeWebView) {
         const processed = await processPotholePhoto(photo.uri, {
-          width: photo.width,
-          height: photo.height,
+          width: effectiveWidth,
+          height: effectiveHeight,
           redactionBars,
         });
         setProcessing(false);
         onPhotoApproved?.({
           ...processed,
+          width: effectiveWidth,
+          height: effectiveHeight,
           capturedCoords: photo?.capturedCoords || null,
           privacyConfirmed: true,
           redactionsCount: redactionBars.length,
@@ -260,7 +294,7 @@ export function PhotoReviewModal({
 
       const normalized = await ImageManipulator.manipulateAsync(
         photo.uri,
-        photo.width > 1080 ? [{ resize: { width: 1080 } }] : [],
+        effectiveWidth && effectiveWidth > 1080 ? [{ resize: { width: 1080 } }] : [],
         { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG, base64: true }
       );
 
@@ -273,6 +307,8 @@ export function PhotoReviewModal({
         rawUriToClean: photo.uri,
         barsCount: redactionBars.length,
         capturedCoords: photo?.capturedCoords || null,
+        width: normalized.width || effectiveWidth,
+        height: normalized.height || effectiveHeight,
       });
     } catch (err) {
       await recordAppErrorLog('PhotoReviewModal.confirm', err);
@@ -301,6 +337,8 @@ export function PhotoReviewModal({
       setProcessing(false);
       onPhotoApproved?.({
         ...processed,
+        width: taskSnapshot.width || null,
+        height: taskSnapshot.height || null,
         capturedCoords: taskSnapshot.capturedCoords || null,
         privacyConfirmed: true,
         redactionsCount: taskSnapshot.barsCount,
@@ -376,7 +414,21 @@ export function PhotoReviewModal({
             {...panResponder.panHandlers}
           >
             {photo?.uri ? (
-              <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+              <Image
+                source={{ uri: photo.uri }}
+                style={StyleSheet.absoluteFill}
+                resizeMode="cover"
+                onLoad={(e) => {
+                  const src = e?.nativeEvent?.source;
+                  if (src?.width > 0 && src?.height > 0) {
+                    setResolvedDimensions((prev) =>
+                      prev && prev.width === src.width && prev.height === src.height
+                        ? prev
+                        : { width: src.width, height: src.height }
+                    );
+                  }
+                }}
+              />
             ) : null}
 
             {allBarsToRender.map((bar, index) => (
