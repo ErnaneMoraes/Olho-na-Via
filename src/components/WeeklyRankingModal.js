@@ -15,7 +15,7 @@ import {
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { getCurrentWeekRange, potholeRepository } from '../services/potholeRepository';
-import { getUserGamificationProfile, shareAppContent } from '../services/gamificationService';
+import { fetchUserGamificationProfile, shareAppContent } from '../services/gamificationService';
 import { playOpenRankingSound, playTopOneSound } from '../services/soundEffectsService';
 import { hapticSelection } from '../utils/haptics';
 import { StaggeredItem, useModalScaleIn } from '../utils/motion';
@@ -143,7 +143,7 @@ export function WeeklyRankingModal({
     }
     let active = true;
     setSelectedProfileLoading(true);
-    getUserGamificationProfile(selectedUserEntry.userId)
+    fetchUserGamificationProfile(selectedUserEntry.userId)
       .then((prof) => {
         if (active) setSelectedUserProfile(prof || null);
       })
