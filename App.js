@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { NativeShareCardBridge } from './src/components/NativeShareCardBridge';
 import { NativeSoundBridge } from './src/components/NativeSoundBridge';
 import { WHATS_NEW_V1_9_11_KEY, WHATS_NEW_VERSION } from './src/components/WhatsNewModal';
 import { AppSettingsProvider, useAppSettings } from './src/context/AppSettingsContext';
@@ -183,6 +184,7 @@ function AppRootContent() {
   return (
     <>
       <NativeSoundBridge />
+      <NativeShareCardBridge />
       <StatusBar style={isDark ? 'light' : 'dark'} />
       {!session ? (
         <AuthScreen

@@ -261,6 +261,52 @@ export async function generateEpicGoldPngBlobWeb(cardData) {
 }
 
 /**
+ * Gera HTML autossuficiente para renderizar o mesmo Canvas 2D dentro de um WebView nativo.
+ */
+export function buildEpicGoldCardHtml(cardData) {
+  const safeJson = JSON.stringify(cardData || {}).replace(/</g, '\\u003c');
+  return `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:0;background:transparent;">
+  <canvas id="c" width="1080" height="1080"></canvas>
+  <script>
+    (function () {
+      try {
+        ${drawRoundedRect.toString()}
+        ${fitText.toString()}
+        ${drawEpicGoldCardOnContext.toString()}
+        var canvas = document.getElementById('c');
+        var ctx = canvas.getContext('2d');
+        var data = ${safeJson};
+        drawEpicGoldCardOnContext(ctx, data);
+        var dataUrl = canvas.toDataURL('image/png', 1.0);
+        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+          window.ReactNativeWebView.postMessage(dataUrl);
+        }
+      } catch (e) {
+        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+          window.ReactNativeWebView.postMessage('ERROR:' + (e && e.message ? e.message : 'render'));
+        }
+      }
+    })();
+  </script>
+</body>
+</html>`;
+}
+
+let nativeRendererImpl = null;
+
+export function registerNativeShareCardRenderer(fn) {
+  nativeRendererImpl = typeof fn === 'function' ? fn : null;
+}
+
+export async function renderEpicGoldPngBase64Native(cardData) {
+  if (!nativeRendererImpl) return null;
+  return nativeRendererImpl(cardData);
+}
+
+/**
  * Helper de serialização segura caso seja necessário renderizar em WebView nativo.
  */
 export function buildEpicGoldSafePayload(cardData) {

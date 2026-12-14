@@ -1,8 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import { Platform, Share } from 'react-native';
 import { isSupabaseConfigured, supabase } from './supabaseClient';
 import { getCurrentWeekRange, potholeRepository } from './potholeRepository';
-import { generateEpicGoldPngBlobWeb } from '../utils/shareCardGenerator';
+import {
+  generateEpicGoldPngBlobWeb,
+  renderEpicGoldPngBase64Native,
+} from '../utils/shareCardGenerator';
 
 export const PROBLEM_TYPE_OPTIONS = [
   { id: 'pothole', label: 'Buraco', icon: 'road-circle-exclamation' },
@@ -579,6 +584,33 @@ export async function shareAppContent({
       return { shared: true, method: 'clipboard' };
     }
     return { shared: false, method: 'unsupported' };
+  }
+
+  if (Platform.OS !== 'web' && cardData) {
+    try {
+      const base64Png = await renderEpicGoldPngBase64Native(cardData);
+      if (base64Png && FileSystem.cacheDirectory) {
+        const safeFileName = String(fileName || 'olho-na-via-podio.png').replace(
+          /[^a-zA-Z0-9._-]/g,
+          '_'
+        );
+        const fileUri = `${FileSystem.cacheDirectory}${safeFileName}`;
+        await FileSystem.writeAsStringAsync(fileUri, base64Png, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        const sharingAvailable = await Sharing.isAvailableAsync();
+        if (sharingAvailable) {
+          await Sharing.shareAsync(fileUri, {
+            mimeType: 'image/png',
+            dialogTitle: title,
+            UTI: 'public.png',
+          });
+          return { shared: true, method: 'native-image-share' };
+        }
+      }
+    } catch {
+      // Fallback para compartilhamento em texto abaixo
+    }
   }
 
   await Share.share({ title, message: fullMessage });
