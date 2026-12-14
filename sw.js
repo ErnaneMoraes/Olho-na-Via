@@ -1,4 +1,4 @@
-const CACHE_NAME = "olho-na-via-v1.9.19-1797280558733";
+const CACHE_NAME = "olho-na-via-v1.9.19-1797292564561";
 const BASE_URL = "/Olho-na-Via";
 const CORE_ASSETS = [
   `${BASE_URL}/`,
