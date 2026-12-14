@@ -167,8 +167,8 @@ export function SettingsModal({
     setDefaultAnonymous,
     anonymousInRanking,
     setAnonymousInRanking,
-    cameraShutterSound,
-    setCameraShutterSound,
+    appSoundsEnabled,
+    setAppSoundsEnabled,
     adminModeEnabled,
     setAdminModeEnabled,
     mapRadiusKm,
@@ -1093,10 +1093,10 @@ export function SettingsModal({
               </View>
             </AccordionSection>
 
-            {/* 2. Câmera e Captura */}
+            {/* 2. Sons do Aplicativo */}
             <AccordionSection
-              title="Câmera e Captura"
-              icon="camera"
+              title="Sons do Aplicativo"
+              icon="volume-high"
               isOpen={openSection === 'camera'}
               onToggle={() => toggleSection('camera')}
             >
@@ -1104,15 +1104,15 @@ export function SettingsModal({
                 <View style={styles.switchRow}>
                   <View style={styles.switchInfo}>
                     <Text style={[styles.switchTitle, { color: colors.text }]}>
-                      Som da câmera ao fotografar
+                      Ativar sons do aplicativo
                     </Text>
                     <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                      Reproduzir som do obturador ao registrar foto
+                      Reproduzir efeitos sonoros nas ações, ranking, notificações e câmera
                     </Text>
                   </View>
                   <Switch
-                    value={cameraShutterSound}
-                    onValueChange={setCameraShutterSound}
+                    value={appSoundsEnabled}
+                    onValueChange={setAppSoundsEnabled}
                     trackColor={{ false: colors.border, true: colors.primary }}
                     thumbColor="#FFFFFF"
                   />

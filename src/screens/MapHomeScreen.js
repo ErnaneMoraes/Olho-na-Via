@@ -51,6 +51,12 @@ import {
 import { deletePotholePhotos } from '../services/potholeMediaService';
 import { calculateDistanceKm, potholeRepository } from '../services/potholeRepository';
 import { generateSeedPotholes } from '../services/potholeSeedService';
+import {
+  playLevelUpSound,
+  playNotificationSound,
+  playOpenRankingSound,
+  playReportCreatedSound,
+} from '../services/soundEffectsService';
 import { isSupabaseConfigured } from '../services/supabaseClient';
 import { canCapturePotholePhotos } from '../utils/devicePlatform';
 import { hapticSelection, hapticSuccess } from '../utils/haptics';
@@ -204,9 +210,12 @@ export function MapHomeScreen({
   const trophyBadgeScale = useRef(new Animated.Value(1)).current;
   const prevBellCountRef = useRef(0);
   const prevTrophyCountRef = useRef(0);
+  const notificationsHydratedRef = useRef(false);
+  const prevWeeklyRankRef = useRef(undefined);
 
   const refreshNotifications = useCallback(async () => {
     if (!session?.userId || session?.isDemo) {
+      notificationsHydratedRef.current = false;
       setReportNotifications([]);
       setRankingNotifications([]);
       setPendingReviewNotifications([]);
@@ -217,11 +226,23 @@ export function MapHomeScreen({
       fetchUnreadRankingNotifications(session.userId),
       fetchPendingRepairReviews(session.userId),
     ]);
-    setReportNotifications(
-      Array.isArray(historyList) ? historyList.filter((item) => item?.type !== 'ranking') : []
-    );
-    setRankingNotifications(Array.isArray(rankingList) ? rankingList : []);
-    setPendingReviewNotifications(Array.isArray(pendingList) ? pendingList : []);
+    const nextReportList = Array.isArray(historyList)
+      ? historyList.filter((item) => item?.type !== 'ranking')
+      : [];
+    const nextRankingList = Array.isArray(rankingList) ? rankingList : [];
+    const nextPendingList = Array.isArray(pendingList) ? pendingList : [];
+
+    if (!notificationsHydratedRef.current) {
+      prevBellCountRef.current = nextReportList.filter(
+        (item) => !item.is_read && item.type !== 'ranking'
+      ).length;
+      prevTrophyCountRef.current = nextRankingList.length;
+      notificationsHydratedRef.current = true;
+    }
+
+    setReportNotifications(nextReportList);
+    setRankingNotifications(nextRankingList);
+    setPendingReviewNotifications(nextPendingList);
   }, [session?.userId, session?.isDemo]);
 
   const unreadReportNotificationsCount = useMemo(
@@ -258,6 +279,9 @@ export function MapHomeScreen({
   useEffect(() => {
     if (unreadReportNotificationsCount > prevBellCountRef.current) {
       pulseBadge(bellBadgeScale);
+      if (notificationsHydratedRef.current) {
+        playNotificationSound();
+      }
     }
     prevBellCountRef.current = unreadReportNotificationsCount;
   }, [unreadReportNotificationsCount, pulseBadge, bellBadgeScale]);
@@ -265,13 +289,44 @@ export function MapHomeScreen({
   useEffect(() => {
     if (unreadRankingNotificationsCount > prevTrophyCountRef.current) {
       pulseBadge(trophyBadgeScale);
+      if (notificationsHydratedRef.current) {
+        const hasRankClimb = rankingNotifications.some((item) =>
+          /subiu|pódio|líder|lider|1º|ultrapassou você/i.test(
+            `${item?.title || ''} ${item?.message || ''}`
+          ) && !/ultrapassou você/i.test(`${item?.title || ''} ${item?.message || ''}`)
+        );
+        if (hasRankClimb) {
+          playLevelUpSound();
+        } else {
+          playNotificationSound();
+        }
+      }
     }
     prevTrophyCountRef.current = unreadRankingNotificationsCount;
-  }, [unreadRankingNotificationsCount, pulseBadge, trophyBadgeScale]);
+  }, [unreadRankingNotificationsCount, rankingNotifications, pulseBadge, trophyBadgeScale]);
+
+  useEffect(() => {
+    prevWeeklyRankRef.current = undefined;
+  }, [session?.userId]);
+
+  useEffect(() => {
+    if (prevWeeklyRankRef.current === undefined) {
+      if (userWeeklyRank !== null) {
+        prevWeeklyRankRef.current = userWeeklyRank;
+      }
+      return;
+    }
+    const prev = prevWeeklyRankRef.current;
+    if (userWeeklyRank && (!prev || userWeeklyRank.rank < prev.rank)) {
+      playLevelUpSound();
+    }
+    prevWeeklyRankRef.current = userWeeklyRank;
+  }, [userWeeklyRank]);
 
   useEffect(() => {
     if (!postSubmitModalVisible) return;
     hapticSuccess();
+    playReportCreatedSound();
     if (reducedMotion) {
       postSubmitCheckScale.setValue(1);
       return;
@@ -624,6 +679,7 @@ export function MapHomeScreen({
     setWhatsNewVisible(false);
     AsyncStorage.setItem(WHATS_NEW_V1_9_11_KEY, 'true').catch(() => {});
     setActiveRankingAlerts(rankingNotifications);
+    playOpenRankingSound();
     setTimeout(() => {
       setRankingVisible(true);
     }, Platform.OS === 'web' ? 40 : 180);
@@ -672,6 +728,7 @@ export function MapHomeScreen({
 
   const handleOpenWeeklyRanking = useCallback(() => {
     setActiveRankingAlerts(rankingNotifications);
+    playOpenRankingSound();
     setRankingVisible(true);
   }, [rankingNotifications]);
 

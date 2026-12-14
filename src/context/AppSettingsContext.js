@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { setAppSoundsEnabled as syncSoundEffectsEnabled } from '../services/soundEffectsService';
 import { MATERIAL_YOU_DARK_THEME, MATERIAL_YOU_THEME, THEME_IDS } from '../theme/themes';
 
 const SETTINGS_STORAGE_KEY = '@olhonavia:settings';
@@ -34,7 +35,8 @@ function normalizeMapRadiusKm(value) {
 const DEFAULT_SETTINGS = {
   defaultAnonymous: false,
   anonymousInRanking: false,
-  cameraShutterSound: false,
+  appSoundsEnabled: true,
+  cameraShutterSound: true,
   darkMode: false,
   adminModeEnabled: true,
   mapRadiusKm: 5,
@@ -45,7 +47,7 @@ const AppSettingsContext = createContext(null);
 export function AppSettingsProvider({ children }) {
   const [defaultAnonymous, setDefaultAnonymousState] = useState(false);
   const [anonymousInRanking, setAnonymousInRankingState] = useState(false);
-  const [cameraShutterSound, setCameraShutterSoundState] = useState(false);
+  const [appSoundsEnabled, setAppSoundsEnabledState] = useState(true);
   const [darkMode, setDarkModeState] = useState(false);
   const [adminModeEnabled, setAdminModeEnabledState] = useState(true);
   const [mapRadiusKm, setMapRadiusKmState] = useState(5);
@@ -64,7 +66,8 @@ export function AppSettingsProvider({ children }) {
           const parsed = JSON.parse(rawSettings);
           const nextDefaultAnonymous = Boolean(parsed.defaultAnonymous);
           const nextAnonymousInRanking = Boolean(parsed.anonymousInRanking);
-          const nextShutterSound = Boolean(parsed.cameraShutterSound);
+          const nextAppSoundsEnabled =
+            parsed.appSoundsEnabled === undefined ? true : Boolean(parsed.appSoundsEnabled);
           const nextDarkMode = Boolean(parsed.darkMode);
           const nextAdminMode =
             parsed.adminModeEnabled === undefined ? true : Boolean(parsed.adminModeEnabled);
@@ -73,14 +76,15 @@ export function AppSettingsProvider({ children }) {
           settingsRef.current = {
             defaultAnonymous: nextDefaultAnonymous,
             anonymousInRanking: nextAnonymousInRanking,
-            cameraShutterSound: nextShutterSound,
+            appSoundsEnabled: nextAppSoundsEnabled,
+            cameraShutterSound: nextAppSoundsEnabled,
             darkMode: nextDarkMode,
             adminModeEnabled: nextAdminMode,
             mapRadiusKm: nextMapRadiusKm,
           };
           setDefaultAnonymousState(nextDefaultAnonymous);
           setAnonymousInRankingState(nextAnonymousInRanking);
-          setCameraShutterSoundState(nextShutterSound);
+          setAppSoundsEnabledState(nextAppSoundsEnabled);
           setDarkModeState(nextDarkMode);
           setAdminModeEnabledState(nextAdminMode);
           setMapRadiusKmState(nextMapRadiusKm);
@@ -106,10 +110,16 @@ export function AppSettingsProvider({ children }) {
     };
     merged.mapRadiusKm =
       merged.mapRadiusKm === undefined ? 5 : normalizeMapRadiusKm(merged.mapRadiusKm);
+    const nextSounds =
+      merged.appSoundsEnabled === undefined
+        ? Boolean(merged.cameraShutterSound)
+        : Boolean(merged.appSoundsEnabled);
+    merged.appSoundsEnabled = nextSounds;
+    merged.cameraShutterSound = nextSounds;
     settingsRef.current = merged;
     setDefaultAnonymousState(Boolean(merged.defaultAnonymous));
     setAnonymousInRankingState(Boolean(merged.anonymousInRanking));
-    setCameraShutterSoundState(Boolean(merged.cameraShutterSound));
+    setAppSoundsEnabledState(nextSounds);
     setDarkModeState(Boolean(merged.darkMode));
     setAdminModeEnabledState(
       merged.adminModeEnabled === undefined ? true : Boolean(merged.adminModeEnabled)
@@ -132,10 +142,19 @@ export function AppSettingsProvider({ children }) {
     [persistSettings]
   );
 
-  const setCameraShutterSound = useCallback(
-    (value) => persistSettings({ cameraShutterSound: Boolean(value) }),
+  const setAppSoundsEnabled = useCallback(
+    (value) => {
+      const next = Boolean(value);
+      return persistSettings({ appSoundsEnabled: next, cameraShutterSound: next });
+    },
     [persistSettings]
   );
+
+  const setCameraShutterSound = setAppSoundsEnabled;
+
+  useEffect(() => {
+    syncSoundEffectsEnabled(appSoundsEnabled);
+  }, [appSoundsEnabled]);
 
   const setDarkMode = useCallback(
     (value) => persistSettings({ darkMode: Boolean(value) }),
@@ -198,7 +217,8 @@ export function AppSettingsProvider({ children }) {
       settings: {
         defaultAnonymous,
         anonymousInRanking,
-        cameraShutterSound,
+        appSoundsEnabled,
+        cameraShutterSound: appSoundsEnabled,
         darkMode,
         adminModeEnabled,
         mapRadiusKm,
@@ -209,7 +229,9 @@ export function AppSettingsProvider({ children }) {
       setAnonymousInRanking,
       postAnonymously: defaultAnonymous,
       setPostAnonymously: setDefaultAnonymous,
-      cameraShutterSound,
+      appSoundsEnabled,
+      setAppSoundsEnabled,
+      cameraShutterSound: appSoundsEnabled,
       setCameraShutterSound,
       adminModeEnabled,
       setAdminModeEnabled,
@@ -230,7 +252,8 @@ export function AppSettingsProvider({ children }) {
       setDefaultAnonymous,
       anonymousInRanking,
       setAnonymousInRanking,
-      cameraShutterSound,
+      appSoundsEnabled,
+      setAppSoundsEnabled,
       setCameraShutterSound,
       adminModeEnabled,
       setAdminModeEnabled,

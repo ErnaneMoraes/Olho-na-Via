@@ -90,7 +90,12 @@ function ensureMobileViewportMeta(indexHtmlPath) {
   const viewportTag =
     '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />';
   const webAppCapableTag = '<meta name="mobile-web-app-capable" content="yes" />';
-  const themeColorTag = '<meta name="theme-color" content="#1A73E8" />';
+  const colorSchemeTag = '<meta name="color-scheme" content="light dark" />';
+  const themeColorTags = [
+    colorSchemeTag,
+    '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF" />',
+    '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417" />',
+  ].join('\n    ');
 
   if (/<meta[^>]*name=["']viewport["'][^>]*>/i.test(html)) {
     html = html.replace(/<meta[^>]*name=["']viewport["'][^>]*>/i, viewportTag);
@@ -104,11 +109,9 @@ function ensureMobileViewportMeta(indexHtmlPath) {
     html = html.replace(/<\/title>/i, `</title>\n    ${webAppCapableTag}`);
   }
 
-  if (/<meta[^>]*name=["']theme-color["'][^>]*>/i.test(html)) {
-    html = html.replace(/<meta[^>]*name=["']theme-color["'][^>]*>/i, themeColorTag);
-  } else {
-    html = html.replace(/<\/title>/i, `</title>\n    ${themeColorTag}`);
-  }
+  html = html.replace(/\s*<meta[^>]*name=["']color-scheme["'][^>]*>/gi, '');
+  html = html.replace(/\s*<meta[^>]*name=["']theme-color["'][^>]*>/gi, '');
+  html = html.replace(/<\/title>/i, `</title>\n    ${themeColorTags}`);
 
   if (!html.includes('viewport-fit=cover')) {
     throw new Error('Falha ao garantir meta tag viewport mobile em dist/index.html.');
@@ -151,8 +154,7 @@ function setupPwaArtifacts(baseUrl, indexHtmlPath) {
     display: 'standalone',
     orientation: 'portrait',
     lang: 'pt-BR',
-    background_color: '#F7F9FC',
-    theme_color: '#1A73E8',
+    background_color: '#FFFFFF',
     icons: [
       {
         src: `${baseUrl}/icons/icon-192.png`,

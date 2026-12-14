@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hapticSelection, hapticSuccess } from '../utils/haptics';
+import { playReportResolvedSound } from '../services/soundEffectsService';
 import { USE_NATIVE_DRIVER, useReducedMotion } from '../utils/motion';
 import { UndoSnackbar } from './UndoSnackbar';
 import { SharedStyles } from '../../components/StyleSheet/Styles';
@@ -946,6 +947,9 @@ export function PotholeDetailModal({
       setVerificationUploadProgress(100);
       setVerificationSaveStatus('success');
       hapticSuccess();
+      if (pendingVerificationDraft.nextStatus === 'fixed') {
+        playReportResolvedSound();
+      }
       if (!reducedMotion) {
         await new Promise((resolve) => setTimeout(resolve, 350));
       }
@@ -1073,6 +1077,10 @@ export function PotholeDetailModal({
       const successText = approved
         ? 'Correção aprovada! O relato agora está confirmado como resolvido.'
         : 'Revisão recusada! O relato segue em aberto no mapa para outros motoristas.';
+      if (approved) {
+        hapticSuccess();
+        playReportResolvedSound();
+      }
       setAuthorReviewFeedback(successText);
     } catch (err) {
       setAuthorReviewError(
@@ -1131,6 +1139,10 @@ export function PotholeDetailModal({
       onAuthorReviewCompleted?.();
       await loadPendingReviews();
 
+      if (approved) {
+        hapticSuccess();
+        playReportResolvedSound();
+      }
       setAuthorReviewFeedback(
         approved
           ? 'Status atualizado pelo administrador: relato marcado como resolvido.'

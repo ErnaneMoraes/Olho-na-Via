@@ -30,11 +30,6 @@ function AppRootContent() {
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const bgHex = isDark ? '#121417' : '#F7F9FC';
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute('content', bgHex);
-    }
     if (document.body) {
       document.body.style.backgroundColor = isDark ? '#121417' : '#F1F3F4';
     }
@@ -197,7 +192,24 @@ export default function App() {
       'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'
     );
     ensureMeta('mobile-web-app-capable', 'yes');
-    ensureMeta('theme-color', '#F7F9FC');
+    ensureMeta('color-scheme', 'light dark');
+
+    const ensureSystemThemeColor = (mediaQuery, content) => {
+      let tag = document.querySelector(`meta[name="theme-color"][media="${mediaQuery}"]`);
+      if (!tag) {
+        tag = document.createElement('meta');
+        tag.setAttribute('name', 'theme-color');
+        tag.setAttribute('media', mediaQuery);
+        document.head.appendChild(tag);
+      }
+      tag.setAttribute('content', content);
+    };
+
+    document
+      .querySelectorAll('meta[name="theme-color"]:not([media])')
+      .forEach((el) => el.parentNode?.removeChild(el));
+    ensureSystemThemeColor('(prefers-color-scheme: light)', '#FFFFFF');
+    ensureSystemThemeColor('(prefers-color-scheme: dark)', '#121417');
 
     const styleId = 'olhonavia-fa6-fonts';
     if (document.getElementById(styleId)) return;
