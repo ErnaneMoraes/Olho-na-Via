@@ -43,6 +43,7 @@ export function WeeklyRankingModal({
   const [selectedUserEntry, setSelectedUserEntry] = useState(null);
   const [selectedUserProfile, setSelectedUserProfile] = useState(null);
   const [selectedProfileLoading, setSelectedProfileLoading] = useState(false);
+  const [selectedBadgeId, setSelectedBadgeId] = useState(null);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [shareFeedback, setShareFeedback] = useState('');
   const hasMarkedAlertsRef = useRef(false);
@@ -136,6 +137,7 @@ export function WeeklyRankingModal({
   };
 
   useEffect(() => {
+    setSelectedBadgeId(null);
     if (!visible || !selectedUserEntry?.userId || session?.isDemo) {
       setSelectedUserProfile(null);
       setSelectedProfileLoading(false);
@@ -493,10 +495,10 @@ export function WeeklyRankingModal({
                   </View>
                 </View>
 
-                <View style={styles.rulesItemsList}>
+                <View style={styles.detailCompactGrid}>
                   <View
                     style={[
-                      styles.detailMetricRow,
+                      styles.detailCompactCard,
                       {
                         backgroundColor: colors.surfaceMuted,
                         borderColor: colors.border,
@@ -504,23 +506,23 @@ export function WeeklyRankingModal({
                       },
                     ]}
                   >
-                    <View style={[styles.detailMetricIcon, { backgroundColor: colors.dangerSoft }]}>
-                      <FontAwesome6 name="map-pin" size={14} color={colors.danger} />
-                    </View>
-                    <View style={styles.detailMetricInfo}>
-                      <Text style={[styles.detailMetricLabel, { color: colors.text }]}>
-                        Registros publicados:{' '}
-                        <Text style={{ fontWeight: '800', fontVariant: typography.fontVariant }}>
-                          {selectedReportsCount}
-                        </Text>
-                      </Text>
-                      <Text style={[styles.detailMetricSub, { color: colors.textSecondary }]}>
-                        +3 pontos por ocorrência registrada na via
-                      </Text>
+                    <View style={[styles.detailCompactIcon, { backgroundColor: colors.dangerSoft }]}>
+                      <FontAwesome6 name="map-pin" size={12} color={colors.danger} />
                     </View>
                     <Text
                       style={[
-                        styles.detailMetricPoints,
+                        styles.detailCompactValue,
+                        { color: colors.text, fontVariant: typography.fontVariant },
+                      ]}
+                    >
+                      {selectedReportsCount}
+                    </Text>
+                    <Text numberOfLines={1} style={[styles.detailCompactLabel, { color: colors.textSecondary }]}>
+                      Relatos
+                    </Text>
+                    <Text
+                      style={[
+                        styles.detailCompactPts,
                         { color: colors.danger, fontVariant: typography.fontVariant },
                       ]}
                     >
@@ -530,7 +532,7 @@ export function WeeklyRankingModal({
 
                   <View
                     style={[
-                      styles.detailMetricRow,
+                      styles.detailCompactCard,
                       {
                         backgroundColor: colors.surfaceMuted,
                         borderColor: colors.border,
@@ -538,23 +540,23 @@ export function WeeklyRankingModal({
                       },
                     ]}
                   >
-                    <View style={[styles.detailMetricIcon, { backgroundColor: colors.successSoft }]}>
-                      <FontAwesome6 name="circle-check" size={14} color={colors.success} />
-                    </View>
-                    <View style={styles.detailMetricInfo}>
-                      <Text style={[styles.detailMetricLabel, { color: colors.text }]}>
-                        Verificações de status:{' '}
-                        <Text style={{ fontWeight: '800', fontVariant: typography.fontVariant }}>
-                          {selectedVerificationsCount}
-                        </Text>
-                      </Text>
-                      <Text style={[styles.detailMetricSub, { color: colors.textSecondary }]}>
-                        +2 pontos por atualização de situação
-                      </Text>
+                    <View style={[styles.detailCompactIcon, { backgroundColor: colors.successSoft }]}>
+                      <FontAwesome6 name="circle-check" size={12} color={colors.success} />
                     </View>
                     <Text
                       style={[
-                        styles.detailMetricPoints,
+                        styles.detailCompactValue,
+                        { color: colors.text, fontVariant: typography.fontVariant },
+                      ]}
+                    >
+                      {selectedVerificationsCount}
+                    </Text>
+                    <Text numberOfLines={1} style={[styles.detailCompactLabel, { color: colors.textSecondary }]}>
+                      Verificações
+                    </Text>
+                    <Text
+                      style={[
+                        styles.detailCompactPts,
                         { color: colors.success, fontVariant: typography.fontVariant },
                       ]}
                     >
@@ -564,7 +566,7 @@ export function WeeklyRankingModal({
 
                   <View
                     style={[
-                      styles.detailMetricRow,
+                      styles.detailCompactCard,
                       {
                         backgroundColor: colors.surfaceMuted,
                         borderColor: colors.border,
@@ -572,23 +574,23 @@ export function WeeklyRankingModal({
                       },
                     ]}
                   >
-                    <View style={[styles.detailMetricIcon, { backgroundColor: colors.accentSoft }]}>
-                      <FontAwesome6 name="comment-dots" size={14} color={colors.primary} />
-                    </View>
-                    <View style={styles.detailMetricInfo}>
-                      <Text style={[styles.detailMetricLabel, { color: colors.text }]}>
-                        Comentários em relatos:{' '}
-                        <Text style={{ fontWeight: '800', fontVariant: typography.fontVariant }}>
-                          {selectedCommentsCount}
-                        </Text>
-                      </Text>
-                      <Text style={[styles.detailMetricSub, { color: colors.textSecondary }]}>
-                        +1 ponto por comentário em relato de outro usuário
-                      </Text>
+                    <View style={[styles.detailCompactIcon, { backgroundColor: colors.accentSoft }]}>
+                      <FontAwesome6 name="comment-dots" size={12} color={colors.primary} />
                     </View>
                     <Text
                       style={[
-                        styles.detailMetricPoints,
+                        styles.detailCompactValue,
+                        { color: colors.text, fontVariant: typography.fontVariant },
+                      ]}
+                    >
+                      {selectedCommentsCount}
+                    </Text>
+                    <Text numberOfLines={1} style={[styles.detailCompactLabel, { color: colors.textSecondary }]}>
+                      Comentários
+                    </Text>
+                    <Text
+                      style={[
+                        styles.detailCompactPts,
                         { color: colors.primary, fontVariant: typography.fontVariant },
                       ]}
                     >
@@ -599,9 +601,6 @@ export function WeeklyRankingModal({
 
                 {/* Nível e Medalhas do colaborador */}
                 <View style={styles.detailGamificationSection}>
-                  <Text style={[styles.detailSectionTitle, { color: colors.text }]}>
-                    Nível e Medalhas
-                  </Text>
                   {selectedProfileLoading ? (
                     <View
                       style={[
@@ -622,7 +621,7 @@ export function WeeklyRankingModal({
                     <>
                       <View
                         style={[
-                          styles.detailMetricRow,
+                          styles.detailLevelCompactRow,
                           {
                             backgroundColor: colors.accentSoft,
                             borderColor: colors.primary,
@@ -638,12 +637,22 @@ export function WeeklyRankingModal({
                           />
                         </View>
                         <View style={styles.detailMetricInfo}>
-                          <Text style={[styles.detailMetricLabel, { color: colors.text, fontWeight: '800' }]}>
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.detailMetricLabel, { color: colors.text, fontWeight: '800' }]}
+                          >
                             Nível {selectedUserProfile.levelInfo?.level} •{' '}
                             {selectedUserProfile.levelInfo?.name}
                           </Text>
-                          <Text style={[styles.detailMetricSub, { color: colors.textSecondary }]}>
-                            {selectedUserProfile.stats?.lifetimePoints || 0} pontos acumulados
+                        </View>
+                        <View style={[styles.detailLevelPtsPill, { backgroundColor: colors.card }]}>
+                          <Text
+                            style={[
+                              styles.detailLevelPtsText,
+                              { color: colors.primary, fontVariant: typography.fontVariant },
+                            ]}
+                          >
+                            {selectedUserProfile.stats?.lifetimePoints || 0} pts
                           </Text>
                         </View>
                       </View>
@@ -652,6 +661,8 @@ export function WeeklyRankingModal({
                         const unlocked = (selectedUserProfile.badges || []).filter(
                           (b) => b.unlocked
                         );
+                        const activeBadge =
+                          unlocked.find((b) => b.id === selectedBadgeId) || null;
                         if (unlocked.length === 0) {
                           return (
                             <Text style={[styles.detailMetricSub, { color: colors.textSecondary }]}>
@@ -667,50 +678,67 @@ export function WeeklyRankingModal({
                                 { color: colors.textSecondary },
                               ]}
                             >
-                              Medalhas conquistadas ({unlocked.length}/
-                              {selectedUserProfile.badges.length})
+                              Medalhas ({unlocked.length}/{selectedUserProfile.badges.length}) •
+                              toque no ícone para ver o nome
                             </Text>
-                            {unlocked.map((badge) => (
+                            <View style={styles.detailBadgeIconsWrap}>
+                              {unlocked.map((badge) => {
+                                const isSelected = selectedBadgeId === badge.id;
+                                return (
+                                  <TouchableOpacity
+                                    key={badge.id}
+                                    activeOpacity={0.78}
+                                    onPress={() => {
+                                      hapticSelection();
+                                      setSelectedBadgeId((prev) =>
+                                        prev === badge.id ? null : badge.id
+                                      );
+                                    }}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Medalha ${badge.title}`}
+                                    style={[
+                                      styles.detailBadgeIconBtn,
+                                      isWeb ? styles.webPointer : null,
+                                      {
+                                        backgroundColor: isSelected
+                                          ? goldPalette.accent
+                                          : goldPalette.medalBg,
+                                        borderColor: isSelected
+                                          ? goldPalette.accent
+                                          : goldPalette.border,
+                                      },
+                                    ]}
+                                  >
+                                    <FontAwesome6
+                                      name={badge.icon || 'medal'}
+                                      size={17}
+                                      color={isSelected ? '#FFFFFF' : goldPalette.accent}
+                                    />
+                                  </TouchableOpacity>
+                                );
+                              })}
+                            </View>
+                            {activeBadge ? (
                               <View
-                                key={badge.id}
                                 style={[
-                                  styles.detailMetricRow,
+                                  styles.detailSelectedBadgePill,
                                   {
-                                    backgroundColor: colors.surfaceMuted,
-                                    borderColor: colors.border,
+                                    backgroundColor: goldPalette.bg,
+                                    borderColor: goldPalette.border,
                                     borderRadius: radiusInput,
                                   },
                                 ]}
                               >
-                                <View
-                                  style={[
-                                    styles.detailMetricIcon,
-                                    { backgroundColor: goldPalette.medalBg },
-                                  ]}
-                                >
-                                  <FontAwesome6
-                                    name={badge.icon || 'medal'}
-                                    size={13}
-                                    color={goldPalette.accent}
-                                  />
-                                </View>
-                                <View style={styles.detailMetricInfo}>
-                                  <Text
-                                    style={[
-                                      styles.detailMetricLabel,
-                                      { color: colors.text, fontWeight: '700' },
-                                    ]}
-                                  >
-                                    {badge.title}
+                                <Text style={[styles.detailSelectedBadgeTitle, { color: goldPalette.accent }]}>
+                                  {activeBadge.title}
+                                </Text>
+                                {activeBadge.desc ? (
+                                  <Text style={[styles.detailMetricSub, { color: colors.text }]}>
+                                    {activeBadge.desc}
                                   </Text>
-                                  <Text
-                                    style={[styles.detailMetricSub, { color: colors.textSecondary }]}
-                                  >
-                                    {badge.desc}
-                                  </Text>
-                                </View>
+                                ) : null}
                               </View>
-                            ))}
+                            ) : null}
                           </View>
                         );
                       })()}
@@ -1737,6 +1765,78 @@ const styles = StyleSheet.create({
   rulesFootnote: {
     fontSize: 12.5,
     lineHeight: 18,
+  },
+  detailCompactGrid: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  detailCompactCard: {
+    flex: 1,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+    gap: 3,
+  },
+  detailCompactIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  detailCompactValue: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  detailCompactLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  detailCompactPts: {
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  detailLevelCompactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  detailLevelPtsPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  detailLevelPtsText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  detailBadgeIconsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  detailBadgeIconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailSelectedBadgePill: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 2,
+  },
+  detailSelectedBadgeTitle: {
+    fontSize: 13,
+    fontWeight: '800',
   },
   detailGamificationSection: {
     gap: 8,
