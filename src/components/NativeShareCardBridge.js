@@ -89,16 +89,16 @@ export function NativeShareCardBridge() {
 const styles = StyleSheet.create({
   hiddenWrap: {
     position: 'absolute',
-    width: 1,
-    height: 1,
-    opacity: 0,
-    left: -100,
-    top: -100,
+    width: 2,
+    height: 2,
+    opacity: 0.01,
+    left: 0,
+    top: 0,
     overflow: 'hidden',
   },
   webview: {
-    width: 1,
-    height: 1,
+    width: 2,
+    height: 2,
     backgroundColor: 'transparent',
   },
 });
