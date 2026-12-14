@@ -2190,6 +2190,7 @@ export function MapHomeScreen({
       <WeeklyRecapModal
         visible={weeklyRecapVisible}
         recap={weeklyRecapData}
+        session={session}
         onClose={() => {
           setWeeklyRecapVisible(false);
           if (weeklyRecapData?.seenKey) {

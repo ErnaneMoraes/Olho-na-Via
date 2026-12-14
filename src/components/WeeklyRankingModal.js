@@ -19,6 +19,7 @@ import { fetchUserGamificationProfile, shareAppContent } from '../services/gamif
 import { playOpenRankingSound, playTopOneSound } from '../services/soundEffectsService';
 import { hapticSelection } from '../utils/haptics';
 import { StaggeredItem, useModalScaleIn } from '../utils/motion';
+import { mapUnlockedBadgesToEmojis } from '../utils/shareCardGenerator';
 
 export function WeeklyRankingModal({
   visible,
@@ -871,6 +872,22 @@ export function WeeklyRankingModal({
                         ? `👑 Estou em #1 no Ranking Semanal do Olho na Via (${rankingData.rangeLabel}) com ${myEntry.totalPoints} pontos!`
                         : `🏆 Estou em #${myEntry.rank} no Ranking Semanal do Olho na Via (${rankingData.rangeLabel}) com ${myEntry.totalPoints} pontos!`;
                     try {
+                      let levelLabel = '';
+                      let medalIcons = [];
+                      if (myEntry.userId) {
+                        try {
+                          const prof =
+                            selectedUserProfile && selectedUserEntry?.userId === myEntry.userId
+                              ? selectedUserProfile
+                              : await fetchUserGamificationProfile(myEntry.userId);
+                          if (prof?.levelInfo) {
+                            levelLabel = `🛡️ Nível ${prof.levelInfo.level} • ${prof.levelInfo.name}`;
+                          }
+                          medalIcons = mapUnlockedBadgesToEmojis(prof?.badges);
+                        } catch {
+                          // Segue sem barra de patente se falhar pontualmente
+                        }
+                      }
                       const res = await shareAppContent({
                         title: 'Ranking Semanal — Olho na Via',
                         message: text,
@@ -878,7 +895,7 @@ export function WeeklyRankingModal({
                         cardData: {
                           crownSymbol: myEntry.rank === 1 ? '👑' : '🏆',
                           badgeText: `Top #${myEntry.rank} da Semana`,
-                          titleName: myEntry.displayName || session?.nickname || 'Cidadão',
+                          titleName: getDisplayName(myEntry),
                           subtitle: `Ranking Semanal • ${rankingData.rangeLabel}`,
                           metrics: [
                             { value: String(myEntry.totalPoints || 0), label: 'Pontos' },
@@ -888,6 +905,8 @@ export function WeeklyRankingModal({
                               label: 'Verificações',
                             },
                           ],
+                          levelLabel,
+                          medalIcons,
                           footerLine: 'Olho na Via • Colabore você também!',
                         },
                       });

@@ -19,6 +19,7 @@ import {
 } from '../services/gamificationService';
 import { hapticSelection } from '../utils/haptics';
 import { useModalScaleIn } from '../utils/motion';
+import { mapUnlockedBadgesToEmojis } from '../utils/shareCardGenerator';
 
 export function CitizenProfileModal({
   visible,
@@ -72,14 +73,16 @@ export function CitizenProfileModal({
         fileName: 'olho-na-via-conquistas.png',
         cardData: {
           crownSymbol: '🏅',
-          badgeText: `${levelInfo.name} • Nível ${levelInfo.level}`,
+          badgeText: 'Minhas Conquistas',
           titleName: session?.nickname || 'Cidadão',
-          subtitle: 'Minhas Conquistas no Olho na Via',
+          subtitle: `${stats.fixedReports || 0} vias resolvidas • ${stats.totalReports || 0} relatos`,
           metrics: [
             { value: String(stats.lifetimePoints || 0), label: 'Pontos' },
             { value: `${profile.unlockedCount}/${badges.length}`, label: 'Medalhas' },
             { value: `${stats.streakDays || 0}d`, label: 'Ofensiva' },
           ],
+          levelLabel: `🛡️ Nível ${levelInfo.level} • ${levelInfo.name}`,
+          medalIcons: mapUnlockedBadgesToEmojis(badges),
           footerLine: 'Olho na Via • Colabore você também!',
         },
       });

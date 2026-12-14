@@ -11,11 +11,15 @@ import {
 } from 'react-native';
 import { PrimaryButton, SecondaryButton } from '../../components/common/Buttons';
 import { useAppSettings } from '../context/AppSettingsContext';
-import { shareAppContent } from '../services/gamificationService';
+import {
+  fetchUserGamificationProfile,
+  shareAppContent,
+} from '../services/gamificationService';
 import { hapticSelection } from '../utils/haptics';
 import { useModalScaleIn } from '../utils/motion';
+import { mapUnlockedBadgesToEmojis } from '../utils/shareCardGenerator';
 
-export function WeeklyRecapModal({ visible, recap, onClose }) {
+export function WeeklyRecapModal({ visible, recap, session, onClose }) {
   const isWeb = Platform.OS === 'web';
   const { animatedCardStyle } = useModalScaleIn(visible);
   const { colors, radiusCard, radiusInput, borderWidth, cardShadow, typography } =
@@ -31,6 +35,19 @@ export function WeeklyRecapModal({ visible, recap, onClose }) {
       `📊 Minha Retrospectiva no Olho na Via (${recap.rangeLabel})!\n` +
       `Fiquei em ${rankStr} com ${recap.totalPoints} pontos (${recap.reportsCount} relatos, ${recap.verificationsCount} verificações, ${recap.commentsCount} comentários).`;
     try {
+      let levelLabel = '';
+      let medalIcons = [];
+      if (session?.userId && !session?.isDemo) {
+        try {
+          const prof = await fetchUserGamificationProfile(session.userId);
+          if (prof?.levelInfo) {
+            levelLabel = `🛡️ Nível ${prof.levelInfo.level} • ${prof.levelInfo.name}`;
+          }
+          medalIcons = mapUnlockedBadgesToEmojis(prof?.badges);
+        } catch {
+          // Segue sem barra de patente se falhar pontualmente
+        }
+      }
       const res = await shareAppContent({
         title: 'Retrospectiva Semanal — Olho na Via',
         message: text,
@@ -38,13 +55,15 @@ export function WeeklyRecapModal({ visible, recap, onClose }) {
         cardData: {
           crownSymbol: recap.rank === 1 ? '👑' : '🏆',
           badgeText: recap.rank ? `Top #${recap.rank} da Semana` : 'Retrospectiva Semanal',
-          titleName: recap.displayName || 'Minha Semana',
+          titleName: recap.displayName || session?.nickname || 'Minha Semana',
           subtitle: `Retrospectiva • ${recap.rangeLabel}`,
           metrics: [
             { value: String(recap.totalPoints || 0), label: 'Pontos' },
             { value: String(recap.reportsCount || 0), label: 'Relatos' },
             { value: String(recap.verificationsCount || 0), label: 'Verificações' },
           ],
+          levelLabel,
+          medalIcons,
           footerLine: 'Olho na Via • Colabore você também!',
         },
       });
