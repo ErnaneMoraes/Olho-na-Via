@@ -27,7 +27,11 @@ import { NotificationsModal } from '../components/NotificationsModal';
 import { PotholeCameraModal } from '../components/PotholeCameraModal';
 import { PotholeDetailModal } from '../components/PotholeDetailModal';
 import { WeeklyRankingModal } from '../components/WeeklyRankingModal';
-import { WHATS_NEW_V1_9_11_KEY, WhatsNewModal } from '../components/WhatsNewModal';
+import {
+  WHATS_NEW_V1_9_11_KEY,
+  WHATS_NEW_VERSION,
+  WhatsNewModal,
+} from '../components/WhatsNewModal';
 import { ForcePasswordChangeModal } from '../components/ForcePasswordChangeModal';
 import { RecentReportsModal } from '../components/RecentReportsModal';
 import { CitizenProfileModal } from '../components/CitizenProfileModal';
@@ -137,6 +141,7 @@ export function MapHomeScreen({
   onSetAnonymousInRanking,
   onNicknameUpdated,
   onForcePasswordChangeResolved,
+  onWhatsNewSeen,
   onLogout,
   onRequestCreateAccount,
 }) {
@@ -724,7 +729,7 @@ export function MapHomeScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Exibe modal único "Novidades v1.9.11" somente após entrar no mapa e nunca sobre Onboarding ou troca de senha
+  // Exibe modal único "Novidades" somente após entrar no mapa e nunca sobre Onboarding ou troca de senha
   useEffect(() => {
     if (
       gpsStatus !== 'granted' ||
@@ -734,14 +739,20 @@ export function MapHomeScreen({
       return;
     }
     hasCheckedWhatsNewRef.current = true;
+    if (!session?.isDemo && session?.whatsNewSeenVersion === WHATS_NEW_VERSION) {
+      return;
+    }
     let active = true;
 
     AsyncStorage.getItem(WHATS_NEW_V1_9_11_KEY)
       .then((seen) => {
-        if (!active || seen === 'true') return;
+        if (!active) return;
+        if (session?.isDemo && seen === 'true') return;
         whatsNewTimerRef.current = setTimeout(() => {
           if (active) {
             setWhatsNewVisible(true);
+            AsyncStorage.setItem(WHATS_NEW_V1_9_11_KEY, 'true').catch(() => {});
+            onWhatsNewSeen?.(WHATS_NEW_VERSION);
           }
         }, 450);
       })
@@ -750,21 +761,29 @@ export function MapHomeScreen({
     return () => {
       active = false;
     };
-  }, [gpsStatus, forcePasswordChangeRequired]);
+  }, [
+    gpsStatus,
+    forcePasswordChangeRequired,
+    session?.isDemo,
+    session?.whatsNewSeenVersion,
+    onWhatsNewSeen,
+  ]);
 
   const handleDismissWhatsNew = useCallback(() => {
     setWhatsNewVisible(false);
     AsyncStorage.setItem(WHATS_NEW_V1_9_11_KEY, 'true').catch(() => {});
-  }, []);
+    onWhatsNewSeen?.(WHATS_NEW_VERSION);
+  }, [onWhatsNewSeen]);
 
   const handleViewRankingFromWhatsNew = useCallback(() => {
     setWhatsNewVisible(false);
     AsyncStorage.setItem(WHATS_NEW_V1_9_11_KEY, 'true').catch(() => {});
+    onWhatsNewSeen?.(WHATS_NEW_VERSION);
     setActiveRankingAlerts(rankingNotifications);
     setTimeout(() => {
       setRankingVisible(true);
     }, Platform.OS === 'web' ? 40 : 180);
-  }, [rankingNotifications]);
+  }, [rankingNotifications, onWhatsNewSeen]);
 
   const handleOpenWhatsNewFromSettings = useCallback(() => {
     setSettingsVisible(false);

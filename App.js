@@ -7,7 +7,7 @@ import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-nativ
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { NativeSoundBridge } from './src/components/NativeSoundBridge';
-import { WHATS_NEW_V1_9_11_KEY } from './src/components/WhatsNewModal';
+import { WHATS_NEW_V1_9_11_KEY, WHATS_NEW_VERSION } from './src/components/WhatsNewModal';
 import { AppSettingsProvider, useAppSettings } from './src/context/AppSettingsContext';
 import { AuthScreen } from './src/screens/AuthScreen';
 import { MapHomeScreen } from './src/screens/MapHomeScreen';
@@ -26,7 +26,7 @@ function AppRootContent() {
   } = useAppSettings();
   const [session, setSession] = useState(null);
   const [authInitialMode, setAuthInitialMode] = useState('login');
-  const [onboardingDone, setOnboardingDone] = useState(false);
+  const [demoOnboardingDone, setDemoOnboardingDone] = useState(false);
   const [bootReady, setBootReady] = useState(false);
 
   useEffect(() => {
@@ -46,7 +46,7 @@ function AppRootContent() {
         ]);
         if (active) {
           setSession(currentSession);
-          setOnboardingDone(onboardingFlag === 'true');
+          setDemoOnboardingDone(onboardingFlag === 'true');
         }
       } finally {
         if (active) setBootReady(true);
@@ -116,6 +116,54 @@ function AppRootContent() {
     setSession((prev) => (prev ? { ...prev, nickname: clean } : prev));
   }, []);
 
+  const handleCompleteOnboarding = useCallback(async () => {
+    AsyncStorage.setItem(ONBOARDING_STORAGE_KEY, 'true').catch(() => {});
+    AsyncStorage.setItem(WHATS_NEW_V1_9_11_KEY, 'true').catch(() => {});
+    if (session?.isDemo) {
+      setDemoOnboardingDone(true);
+      return;
+    }
+    const updated = await authService.updateUserScreenPreferences({
+      onboardingCompleted: true,
+      whatsNewSeenVersion: WHATS_NEW_VERSION,
+    });
+    if (updated) {
+      setSession(updated);
+    } else {
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              onboardingCompleted: true,
+              whatsNewSeenVersion: WHATS_NEW_VERSION,
+            }
+          : prev
+      );
+    }
+  }, [session?.isDemo]);
+
+  const handleWhatsNewSeen = useCallback(
+    async (version = WHATS_NEW_VERSION) => {
+      AsyncStorage.setItem(WHATS_NEW_V1_9_11_KEY, 'true').catch(() => {});
+      if (!session || session.isDemo) return;
+      const updated = await authService.updateUserScreenPreferences({
+        whatsNewSeenVersion: version,
+      });
+      if (updated) {
+        setSession(updated);
+      } else {
+        setSession((prev) => (prev ? { ...prev, whatsNewSeenVersion: version } : prev));
+      }
+    },
+    [session]
+  );
+
+  const isOnboardingCompleted = session
+    ? session.isDemo
+      ? demoOnboardingDone
+      : Boolean(session.onboardingCompleted)
+    : true;
+
   const handleForcePasswordChangeResolved = useCallback(() => {
     setSession((prev) => (prev ? { ...prev, forcePasswordChange: false } : prev));
   }, []);
@@ -136,17 +184,19 @@ function AppRootContent() {
     <>
       <NativeSoundBridge />
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      {!onboardingDone ? (
+      {!session ? (
+        <AuthScreen
+          initialMode={authInitialMode}
+          onAuthenticated={(nextSession) => {
+            setAuthInitialMode('login');
+            setSession(nextSession);
+          }}
+        />
+      ) : !isOnboardingCompleted ? (
         <View style={[styles.loadingRoot, { backgroundColor: colors.background }]}>
-          <OnboardingScreen
-            visible
-            onComplete={() => {
-              AsyncStorage.setItem(WHATS_NEW_V1_9_11_KEY, 'true').catch(() => {});
-              setOnboardingDone(true);
-            }}
-          />
+          <OnboardingScreen visible onComplete={handleCompleteOnboarding} />
         </View>
-      ) : session ? (
+      ) : (
         <MapHomeScreen
           session={session}
           onToggleAnonymousMode={handleToggleAnonymousMode}
@@ -154,16 +204,9 @@ function AppRootContent() {
           onSetAnonymousInRanking={handleSetAnonymousInRanking}
           onNicknameUpdated={handleUpdateNickname}
           onForcePasswordChangeResolved={handleForcePasswordChangeResolved}
+          onWhatsNewSeen={handleWhatsNewSeen}
           onLogout={handleLogout}
           onRequestCreateAccount={handleRequestCreateAccount}
-        />
-      ) : (
-        <AuthScreen
-          initialMode={authInitialMode}
-          onAuthenticated={(nextSession) => {
-            setAuthInitialMode('login');
-            setSession(nextSession);
-          }}
         />
       )}
     </>

@@ -16,7 +16,8 @@ import { APP_VERSION } from '../constants/appVersion';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useModalScaleIn } from '../utils/motion';
 
-export const WHATS_NEW_LATEST_KEY = '@olho_na_via_whats_new_v1_9_19';
+export const WHATS_NEW_VERSION = APP_VERSION;
+export const WHATS_NEW_LATEST_KEY = `@olho_na_via_whats_new_v${String(APP_VERSION).replace(/\./g, '_')}`;
 export const WHATS_NEW_V1_9_11_KEY = WHATS_NEW_LATEST_KEY;
 
 const RELEASE_HIGHLIGHTS = [

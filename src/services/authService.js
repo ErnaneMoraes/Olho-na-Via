@@ -96,7 +96,7 @@ async function fetchSupabaseProfilePreferences(userId) {
   if (!userId || !supabase) return null;
   const res = await supabase
     .from('profiles')
-    .select('nickname, anonymous_in_ranking')
+    .select('nickname, anonymous_in_ranking, onboarding_completed, whats_new_seen_version')
     .eq('id', userId)
     .maybeSingle();
 
@@ -104,19 +104,51 @@ async function fetchSupabaseProfilePreferences(userId) {
     return res.data || null;
   }
 
+  const errMsg = String(res.error.message || '');
   if (
     res.error.code === '42703' ||
-    String(res.error.message || '').includes('anonymous_in_ranking')
+    errMsg.includes('anonymous_in_ranking') ||
+    errMsg.includes('onboarding_completed') ||
+    errMsg.includes('whats_new_seen_version')
   ) {
     const fallback = await supabase
+      .from('profiles')
+      .select('nickname, anonymous_in_ranking')
+      .eq('id', userId)
+      .maybeSingle();
+    if (!fallback.error) {
+      return fallback.data || null;
+    }
+    const minFallback = await supabase
       .from('profiles')
       .select('nickname')
       .eq('id', userId)
       .maybeSingle();
-    return fallback.data ? { ...fallback.data, anonymous_in_ranking: false } : null;
+    return minFallback.data ? { ...minFallback.data, anonymous_in_ranking: false } : null;
   }
 
   return null;
+}
+
+async function updateSupabaseProfileFlags(userId, { onboardingCompleted, whatsNewSeenVersion } = {}) {
+  if (!userId || !supabase) return;
+  const payload = {};
+  if (typeof onboardingCompleted === 'boolean') {
+    payload.onboarding_completed = onboardingCompleted;
+  }
+  if (typeof whatsNewSeenVersion === 'string') {
+    payload.whats_new_seen_version = whatsNewSeenVersion;
+  }
+  if (Object.keys(payload).length === 0) return;
+
+  try {
+    const { error } = await supabase.from('profiles').update(payload).eq('id', userId);
+    if (error && error.code !== '42703') {
+      await recordDiagnosticEvent('AUTH', 'Aviso ao sincronizar preferências de tela no perfil');
+    }
+  } catch {
+    // Falha silenciosa em modo offline; AsyncStorage mantém estado local
+  }
 }
 
 /**
@@ -449,6 +481,8 @@ export const SupabaseAuthAdapter = {
       userId: activeUser?.id || `usr_${Date.now()}`,
       nickname: cleanNickname,
       anonymousInRanking: false,
+      onboardingCompleted: false,
+      whatsNewSeenVersion: null,
       isDemo: false,
       isAdmin: Boolean(isAdmin),
       provider: 'supabase',
@@ -483,6 +517,8 @@ export const SupabaseAuthAdapter = {
 
     let resolvedNickname = data.user.user_metadata?.nickname || 'Cidadão';
     let resolvedAnonymousInRanking = false;
+    let resolvedOnboardingCompleted = false;
+    let resolvedWhatsNewSeenVersion = null;
     try {
       const profile = await fetchSupabaseProfilePreferences(data.user.id);
       if (profile?.nickname) {
@@ -495,6 +531,12 @@ export const SupabaseAuthAdapter = {
       if (typeof profile?.anonymous_in_ranking === 'boolean') {
         resolvedAnonymousInRanking = profile.anonymous_in_ranking;
       }
+      if (typeof profile?.onboarding_completed === 'boolean') {
+        resolvedOnboardingCompleted = profile.onboarding_completed;
+      }
+      if (typeof profile?.whats_new_seen_version === 'string') {
+        resolvedWhatsNewSeenVersion = profile.whats_new_seen_version;
+      }
     } catch {
       // Usa apelido dos metadados se a leitura de perfil falhar pontualmente
     }
@@ -504,6 +546,8 @@ export const SupabaseAuthAdapter = {
       userId: data.user.id,
       nickname: resolvedNickname,
       anonymousInRanking: resolvedAnonymousInRanking,
+      onboardingCompleted: resolvedOnboardingCompleted,
+      whatsNewSeenVersion: resolvedWhatsNewSeenVersion,
       isDemo: false,
       isAdmin: Boolean(isAdmin),
       forcePasswordChange: Boolean(data.user.user_metadata?.force_password_change),
@@ -565,6 +609,8 @@ export const SupabaseAuthAdapter = {
       let resolvedNickname =
         cached?.nickname || activeUser.user_metadata?.nickname || 'Cidadão';
       let resolvedAnonymousInRanking = Boolean(cached?.anonymousInRanking);
+      let resolvedOnboardingCompleted = Boolean(cached?.onboardingCompleted);
+      let resolvedWhatsNewSeenVersion = cached?.whatsNewSeenVersion || null;
       try {
         const profile = await fetchSupabaseProfilePreferences(activeUser.id);
         if (profile?.nickname) {
@@ -572,6 +618,12 @@ export const SupabaseAuthAdapter = {
         }
         if (typeof profile?.anonymous_in_ranking === 'boolean') {
           resolvedAnonymousInRanking = profile.anonymous_in_ranking;
+        }
+        if (typeof profile?.onboarding_completed === 'boolean') {
+          resolvedOnboardingCompleted = profile.onboarding_completed;
+        }
+        if (typeof profile?.whats_new_seen_version === 'string') {
+          resolvedWhatsNewSeenVersion = profile.whats_new_seen_version;
         }
       } catch {
         // Mantém fallback em cache
@@ -583,6 +635,8 @@ export const SupabaseAuthAdapter = {
         userId: activeUser.id,
         nickname: resolvedNickname,
         anonymousInRanking: resolvedAnonymousInRanking,
+        onboardingCompleted: resolvedOnboardingCompleted,
+        whatsNewSeenVersion: resolvedWhatsNewSeenVersion,
         isDemo: false,
         isAdmin: Boolean(isAdmin),
         forcePasswordChange: Boolean(activeUser.user_metadata?.force_password_change),
@@ -598,6 +652,24 @@ export const SupabaseAuthAdapter = {
 
   async updateSession(patch) {
     return LocalAsyncStorageAuthAdapter.updateSession(patch);
+  },
+
+  async updateUserScreenPreferences({ onboardingCompleted, whatsNewSeenVersion } = {}) {
+    const patch = {};
+    if (typeof onboardingCompleted === 'boolean') {
+      patch.onboardingCompleted = onboardingCompleted;
+    }
+    if (typeof whatsNewSeenVersion === 'string') {
+      patch.whatsNewSeenVersion = whatsNewSeenVersion;
+    }
+    const updated = await LocalAsyncStorageAuthAdapter.updateSession(patch);
+    if (updated?.userId && !updated?.isDemo) {
+      await updateSupabaseProfileFlags(updated.userId, {
+        onboardingCompleted,
+        whatsNewSeenVersion,
+      });
+    }
+    return updated;
   },
 
   async logout() {
@@ -676,6 +748,17 @@ export function createAuthService(adapter) {
     loginDemo: () => adapter.loginDemo(),
     getCurrentSession: () => adapter.getCurrentSession(),
     updateSession: (patch) => adapter.updateSession(patch),
+    updateUserScreenPreferences: (prefs) =>
+      typeof adapter.updateUserScreenPreferences === 'function'
+        ? adapter.updateUserScreenPreferences(prefs)
+        : adapter.updateSession({
+            ...(typeof prefs?.onboardingCompleted === 'boolean'
+              ? { onboardingCompleted: prefs.onboardingCompleted }
+              : {}),
+            ...(typeof prefs?.whatsNewSeenVersion === 'string'
+              ? { whatsNewSeenVersion: prefs.whatsNewSeenVersion }
+              : {}),
+          }),
     logout: () => adapter.logout(),
     updateOwnPassword: (newPassword) => adapter.updateOwnPassword(newPassword),
     completeForcedPasswordChange: (newPassword) =>

@@ -9,6 +9,8 @@ create table if not exists public.profiles (
   nickname text not null check (char_length(trim(nickname)) >= 2),
   is_blocked boolean not null default false,
   anonymous_in_ranking boolean not null default false,
+  onboarding_completed boolean not null default false,
+  whats_new_seen_version text,
   created_at timestamptz not null default now()
 );
 
@@ -17,6 +19,12 @@ alter table public.profiles
 
 alter table public.profiles
   add column if not exists anonymous_in_ranking boolean not null default false;
+
+alter table public.profiles
+  add column if not exists onboarding_completed boolean not null default false;
+
+alter table public.profiles
+  add column if not exists whats_new_seen_version text;
 
 alter table public.profiles enable row level security;
 
