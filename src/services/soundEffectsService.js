@@ -4,6 +4,7 @@ let soundsEnabled = true;
 let audioCtx = null;
 let masterBus = null;
 let hallSend = null;
+let noiseBuffer = null;
 let unlockBound = false;
 let nativeSoundPlayer = null;
 
@@ -29,6 +30,13 @@ function ensureAudioGraph() {
 
   if (!audioCtx) {
     audioCtx = new Ctx();
+
+    const sr = audioCtx.sampleRate;
+    noiseBuffer = audioCtx.createBuffer(1, Math.floor(sr * 0.25), sr);
+    const ch = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < ch.length; i += 1) {
+      ch[i] = Math.random() * 2 - 1;
+    }
 
     const comp = audioCtx.createDynamicsCompressor();
     comp.threshold.value = -15;
@@ -202,6 +210,44 @@ function playSoftThump(freq, start, gain = 0.25) {
   osc.stop(t + 0.25);
 }
 
+function playShutterClick(start, freq, endFreq, noiseCenter, gain) {
+  const ctx = ensureAudioGraph();
+  if (!ctx || !masterBus) return;
+  const t = ctx.currentTime + start;
+  const v = gain * MASTER_VOLUME;
+
+  if (noiseBuffer) {
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(noiseCenter, t);
+    bp.Q.value = 1.6;
+    const nEnv = ctx.createGain();
+    nEnv.gain.setValueAtTime(0.0001, t);
+    nEnv.gain.linearRampToValueAtTime(Math.max(0.0001, v * 0.9), t + 0.002);
+    nEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.016);
+    src.connect(bp);
+    bp.connect(nEnv);
+    nEnv.connect(masterBus);
+    src.start(t);
+    src.stop(t + 0.025);
+  }
+
+  const osc = ctx.createOscillator();
+  const env = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(endFreq, t + 0.022);
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.linearRampToValueAtTime(Math.max(0.0001, v), t + 0.002);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
+  osc.connect(env);
+  env.connect(masterBus);
+  osc.start(t);
+  osc.stop(t + 0.03);
+}
+
 export function setAppSoundsEnabled(enabled) {
   soundsEnabled = Boolean(enabled);
   if (soundsEnabled) {
@@ -213,8 +259,8 @@ export function isAppSoundsEnabled() {
   return soundsEnabled;
 }
 
-export function playSoundEffect(effectId) {
-  if (!soundsEnabled) return;
+export function playSoundEffect(effectId, { bypassGlobalMute = false } = {}) {
+  if (!soundsEnabled && !bypassGlobalMute) return;
   try {
     if (Platform.OS !== 'web') {
       if (nativeSoundPlayer) {
@@ -292,6 +338,12 @@ export function playSoundEffect(effectId) {
         });
         break;
 
+      case 'camera_shutter':
+        // Lâmina Mecânica: duplo micro-clique discreto e padronizado
+        playShutterClick(0.0, 280, 130, 2500, 0.14);
+        playShutterClick(0.042, 360, 150, 3100, 0.15);
+        break;
+
       default:
         break;
     }
@@ -306,3 +358,4 @@ export const playLevelUpSound = () => playSoundEffect('level_up');
 export const playTopOneSound = () => playSoundEffect('top_one');
 export const playNotificationSound = () => playSoundEffect('notification');
 export const playOpenRankingSound = () => playSoundEffect('open_ranking');
+export const playCameraShutterSound = (options) => playSoundEffect('camera_shutter', options);

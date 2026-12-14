@@ -12,6 +12,7 @@ const SOUND_BRIDGE_HTML = `<!DOCTYPE html>
   var audioCtx = null;
   var masterBus = null;
   var hallSend = null;
+  var noiseBuffer = null;
   var MASTER_VOLUME = 0.85;
 
   function ensureAudioGraph() {
@@ -19,6 +20,12 @@ const SOUND_BRIDGE_HTML = `<!DOCTYPE html>
     if (!Ctx) return null;
     if (!audioCtx) {
       audioCtx = new Ctx();
+      var sr = audioCtx.sampleRate;
+      noiseBuffer = audioCtx.createBuffer(1, Math.floor(sr * 0.25), sr);
+      var ch = noiseBuffer.getChannelData(0);
+      for (var i = 0; i < ch.length; i += 1) {
+        ch[i] = Math.random() * 2 - 1;
+      }
       var comp = audioCtx.createDynamicsCompressor();
       comp.threshold.value = -15;
       comp.knee.value = 20;
@@ -143,6 +150,42 @@ const SOUND_BRIDGE_HTML = `<!DOCTYPE html>
     osc.stop(t + 0.25);
   }
 
+  function playShutterClick(start, freq, endFreq, noiseCenter, gain) {
+    var ctx = ensureAudioGraph();
+    if (!ctx || !masterBus) return;
+    var t = ctx.currentTime + start;
+    var v = (gain || 0.14) * MASTER_VOLUME;
+    if (noiseBuffer) {
+      var src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      var bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(noiseCenter, t);
+      bp.Q.value = 1.6;
+      var nEnv = ctx.createGain();
+      nEnv.gain.setValueAtTime(0.0001, t);
+      nEnv.gain.linearRampToValueAtTime(Math.max(0.0001, v * 0.9), t + 0.002);
+      nEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.016);
+      src.connect(bp);
+      bp.connect(nEnv);
+      nEnv.connect(masterBus);
+      src.start(t);
+      src.stop(t + 0.025);
+    }
+    var osc = ctx.createOscillator();
+    var env = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, t + 0.022);
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(Math.max(0.0001, v), t + 0.002);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
+    osc.connect(env);
+    env.connect(masterBus);
+    osc.start(t);
+    osc.stop(t + 0.03);
+  }
+
   window.__playOlhoSound = function (effectId) {
     try {
       var ctx = ensureAudioGraph();
@@ -199,6 +242,9 @@ const SOUND_BRIDGE_HTML = `<!DOCTYPE html>
         [1174.66, 1479.98, 1760.0, 2349.32, 2959.96].forEach(function (f, i) {
           playHarpCrystal(f, 0.43 + i * 0.05, 0.62, 0.14);
         });
+      } else if (effectId === 'camera_shutter') {
+        playShutterClick(0.0, 280, 130, 2500, 0.14);
+        playShutterClick(0.042, 360, 150, 3100, 0.15);
       }
     } catch (e) {}
   };
