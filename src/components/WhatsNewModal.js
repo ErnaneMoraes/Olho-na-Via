@@ -97,7 +97,7 @@ export function WhatsNewModal({
               { backgroundColor: goldBg, borderColor: goldBorder },
             ]}
           >
-            <FontAwesome6 name="sparkles" size={26} color={goldAccent} />
+            <FontAwesome6 name="star" size={26} color={goldAccent} />
           </View>
 
           <View
