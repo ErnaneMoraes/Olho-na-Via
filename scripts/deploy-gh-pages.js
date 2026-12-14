@@ -90,7 +90,7 @@ function ensureMobileViewportMeta(indexHtmlPath) {
   const viewportTag =
     '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />';
   const webAppCapableTag = '<meta name="mobile-web-app-capable" content="yes" />';
-  const themeColorTag = '<meta name="theme-color" content="#F7F9FC" />';
+  const themeColorTag = '<meta name="theme-color" content="#1A73E8" />';
 
   if (/<meta[^>]*name=["']viewport["'][^>]*>/i.test(html)) {
     html = html.replace(/<meta[^>]*name=["']viewport["'][^>]*>/i, viewportTag);
@@ -116,6 +116,184 @@ function ensureMobileViewportMeta(indexHtmlPath) {
 
   fs.writeFileSync(indexHtmlPath, html, 'utf8');
   console.log('[Olho na Via] Meta tags viewport mobile (1:1) aplicadas em dist/index.html.');
+}
+
+function readAppVersion() {
+  try {
+    const appJson = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'app.json'), 'utf8'));
+    return appJson?.expo?.version || '1.0.0';
+  } catch {
+    return '1.0.0';
+  }
+}
+
+function setupPwaArtifacts(baseUrl, indexHtmlPath) {
+  const pwaAssetsDir = path.join(ROOT_DIR, 'assets', 'pwa');
+  const distIconsDir = path.join(DIST_DIR, 'icons');
+  fs.mkdirSync(distIconsDir, { recursive: true });
+
+  const iconFiles = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+  for (const fileName of iconFiles) {
+    const srcIcon = path.join(pwaAssetsDir, fileName);
+    if (!fs.existsSync(srcIcon)) {
+      throw new Error(`Ícone PWA ausente em assets/pwa/${fileName}.`);
+    }
+    fs.copyFileSync(srcIcon, path.join(distIconsDir, fileName));
+  }
+
+  const manifest = {
+    id: `${baseUrl}/`,
+    name: 'Olho na Via',
+    short_name: 'Olho na Via',
+    description: 'Mapeamento colaborativo de problemas na via pública',
+    start_url: `${baseUrl}/`,
+    scope: `${baseUrl}/`,
+    display: 'standalone',
+    orientation: 'portrait',
+    lang: 'pt-BR',
+    background_color: '#F7F9FC',
+    theme_color: '#1A73E8',
+    icons: [
+      {
+        src: `${baseUrl}/icons/icon-192.png`,
+        sizes: '192x192',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: `${baseUrl}/icons/icon-512.png`,
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: `${baseUrl}/icons/icon-maskable-512.png`,
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
+    ],
+  };
+
+  fs.writeFileSync(
+    path.join(DIST_DIR, 'manifest.webmanifest'),
+    JSON.stringify(manifest, null, 2),
+    'utf8'
+  );
+
+  const appVersion = readAppVersion();
+  const cacheName = `olho-na-via-v${appVersion}-${Date.now()}`;
+  const swContent = `const CACHE_NAME = ${JSON.stringify(cacheName)};
+const BASE_URL = ${JSON.stringify(baseUrl)};
+const CORE_ASSETS = [
+  \`\${BASE_URL}/\`,
+  \`\${BASE_URL}/index.html\`,
+  \`\${BASE_URL}/manifest.webmanifest\`,
+  \`\${BASE_URL}/icons/icon-192.png\`,
+  \`\${BASE_URL}/icons/icon-512.png\`,
+  \`\${BASE_URL}/icons/icon-maskable-512.png\`,
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(CORE_ASSETS))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
+      )
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (!url.pathname.startsWith(\`\${BASE_URL}/\`)) return;
+
+  if (request.mode === 'navigate' || url.pathname === \`\${BASE_URL}/index.html\`) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(\`\${BASE_URL}/index.html\`))
+    );
+    return;
+  }
+
+  const isStaticAsset =
+    url.pathname.startsWith(\`\${BASE_URL}/_expo/\`) ||
+    url.pathname.startsWith(\`\${BASE_URL}/fonts/\`) ||
+    url.pathname.startsWith(\`\${BASE_URL}/icons/\`) ||
+    url.pathname === \`\${BASE_URL}/manifest.webmanifest\`;
+
+  if (isStaticAsset) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        const networkFetch = fetch(request)
+          .then((response) => {
+            if (response && response.ok) {
+              const copy = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+            }
+            return response;
+          })
+          .catch(() => cached);
+
+        return cached || networkFetch;
+      })
+    );
+  }
+});
+`;
+
+  fs.writeFileSync(path.join(DIST_DIR, 'sw.js'), swContent, 'utf8');
+
+  let html = fs.readFileSync(indexHtmlPath, 'utf8');
+  const pwaHeadTags = [
+    `<link rel="manifest" href="${baseUrl}/manifest.webmanifest" />`,
+    '<meta name="apple-mobile-web-app-capable" content="yes" />',
+    '<meta name="apple-mobile-web-app-status-bar-style" content="default" />',
+    '<meta name="apple-mobile-web-app-title" content="Olho na Via" />',
+    `<link rel="apple-touch-icon" href="${baseUrl}/icons/icon-192.png" />`,
+  ].join('\n    ');
+
+  if (!/rel=["']manifest["']/i.test(html)) {
+    html = html.replace(/<\/head>/i, `    ${pwaHeadTags}\n  </head>`);
+  }
+
+  const swRegisterScript = `<script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker
+            .register('${baseUrl}/sw.js', { scope: '${baseUrl}/' })
+            .catch(function () {});
+        });
+      }
+    </script>`;
+
+  if (!html.includes(`${baseUrl}/sw.js`)) {
+    html = html.replace(/<\/body>/i, `    ${swRegisterScript}\n  </body>`);
+  }
+
+  fs.writeFileSync(indexHtmlPath, html, 'utf8');
+  console.log('[Olho na Via] Manifesto PWA, ícones e Service Worker configurados em dist/.');
 }
 
 function loadEnvFile(filePath) {
@@ -267,6 +445,7 @@ async function main() {
   }
 
   ensureMobileViewportMeta(indexHtmlPath);
+  setupPwaArtifacts(baseUrl, indexHtmlPath);
 
   fs.writeFileSync(path.join(DIST_DIR, '.nojekyll'), '');
   fs.copyFileSync(indexHtmlPath, path.join(DIST_DIR, '404.html'));
