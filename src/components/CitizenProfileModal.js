@@ -66,8 +66,27 @@ export function CitizenProfileModal({
       `🔥 Ofensiva diária: ${stats.streakDays} ${stats.streakDays === 1 ? 'dia' : 'dias'}\n` +
       `🏅 Medalhas: ${profile.unlockedCount}/${badges.length} | ✅ Vias resolvidas: ${stats.fixedReports}`;
     try {
-      const res = await shareAppContent({ title: 'Meu Progresso — Olho na Via', message: msg });
-      if (res?.method === 'clipboard') {
+      const res = await shareAppContent({
+        title: 'Meu Progresso — Olho na Via',
+        message: msg,
+        fileName: 'olho-na-via-conquistas.png',
+        cardData: {
+          crownSymbol: '🏅',
+          badgeText: `${levelInfo.name} • Nível ${levelInfo.level}`,
+          titleName: session?.nickname || 'Cidadão',
+          subtitle: 'Minhas Conquistas no Olho na Via',
+          metrics: [
+            { value: String(stats.lifetimePoints || 0), label: 'Pontos' },
+            { value: `${profile.unlockedCount}/${badges.length}`, label: 'Medalhas' },
+            { value: `${stats.streakDays || 0}d`, label: 'Ofensiva' },
+          ],
+          footerLine: 'Olho na Via • Colabore você também!',
+        },
+      });
+      if (res?.method === 'image-download') {
+        setShareMsg('Imagem das conquistas salva! Pronta para compartilhar.');
+        setTimeout(() => setShareMsg(''), 3000);
+      } else if (res?.method === 'clipboard') {
         setShareMsg('Resumo copiado para compartilhar!');
         setTimeout(() => setShareMsg(''), 2500);
       }

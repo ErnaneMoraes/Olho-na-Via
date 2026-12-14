@@ -31,8 +31,27 @@ export function WeeklyRecapModal({ visible, recap, onClose }) {
       `📊 Minha Retrospectiva no Olho na Via (${recap.rangeLabel})!\n` +
       `Fiquei em ${rankStr} com ${recap.totalPoints} pontos (${recap.reportsCount} relatos, ${recap.verificationsCount} verificações, ${recap.commentsCount} comentários).`;
     try {
-      const res = await shareAppContent({ title: 'Retrospectiva Semanal — Olho na Via', message: text });
-      if (res?.method === 'clipboard') {
+      const res = await shareAppContent({
+        title: 'Retrospectiva Semanal — Olho na Via',
+        message: text,
+        fileName: 'olho-na-via-retrospectiva.png',
+        cardData: {
+          crownSymbol: recap.rank === 1 ? '👑' : '🏆',
+          badgeText: recap.rank ? `Top #${recap.rank} da Semana` : 'Retrospectiva Semanal',
+          titleName: recap.displayName || 'Minha Semana',
+          subtitle: `Retrospectiva • ${recap.rangeLabel}`,
+          metrics: [
+            { value: String(recap.totalPoints || 0), label: 'Pontos' },
+            { value: String(recap.reportsCount || 0), label: 'Relatos' },
+            { value: String(recap.verificationsCount || 0), label: 'Verificações' },
+          ],
+          footerLine: 'Olho na Via • Colabore você também!',
+        },
+      });
+      if (res?.method === 'image-download') {
+        setShareMsg('Imagem do pódio salva! Pronta para compartilhar.');
+        setTimeout(() => setShareMsg(''), 3000);
+      } else if (res?.method === 'clipboard') {
         setShareMsg('Retrospectiva copiada para compartilhar!');
         setTimeout(() => setShareMsg(''), 2500);
       }

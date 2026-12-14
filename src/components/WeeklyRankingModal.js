@@ -635,8 +635,27 @@ export function WeeklyRankingModal({
                       const res = await shareAppContent({
                         title: 'Ranking Semanal — Olho na Via',
                         message: text,
+                        fileName: `olho-na-via-ranking-top${myEntry.rank}.png`,
+                        cardData: {
+                          crownSymbol: myEntry.rank === 1 ? '👑' : '🏆',
+                          badgeText: `Top #${myEntry.rank} da Semana`,
+                          titleName: myEntry.displayName || session?.nickname || 'Cidadão',
+                          subtitle: `Ranking Semanal • ${rankingData.rangeLabel}`,
+                          metrics: [
+                            { value: String(myEntry.totalPoints || 0), label: 'Pontos' },
+                            { value: String(myEntry.reportsCount || 0), label: 'Relatos' },
+                            {
+                              value: String(myEntry.verificationsCount || 0),
+                              label: 'Verificações',
+                            },
+                          ],
+                          footerLine: 'Olho na Via • Colabore você também!',
+                        },
                       });
-                      if (res?.method === 'clipboard') {
+                      if (res?.method === 'image-download') {
+                        setShareFeedback('Imagem do pódio salva! Pronta para compartilhar.');
+                        setTimeout(() => setShareFeedback(''), 3000);
+                      } else if (res?.method === 'clipboard') {
                         setShareFeedback('Posição copiada para compartilhar!');
                         setTimeout(() => setShareFeedback(''), 2500);
                       }

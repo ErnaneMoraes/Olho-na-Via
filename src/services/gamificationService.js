@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform, Share } from 'react-native';
 import { isSupabaseConfigured, supabase } from './supabaseClient';
 import { getCurrentWeekRange, potholeRepository } from './potholeRepository';
+import { generateEpicGoldPngBlobWeb } from '../utils/shareCardGenerator';
 
 export const PROBLEM_TYPE_OPTIONS = [
   { id: 'pothole', label: 'Buraco', icon: 'road-circle-exclamation' },
@@ -512,14 +513,64 @@ export async function markWeeklyRecapSeen(seenKey) {
   }
 }
 
-export async function shareAppContent({ title = 'Olho na Via', message }) {
+export async function shareAppContent({
+  title = 'Olho na Via',
+  message,
+  cardData = null,
+  fileName = 'olho-na-via-podio.png',
+}) {
   const fullMessage = `${message}\n\nAcompanhe e colabore também: https://ernanemoraes.github.io/Olho-na-Via/`;
   if (Platform.OS === 'web') {
+    if (cardData) {
+      try {
+        const blob = await generateEpicGoldPngBlobWeb(cardData);
+        if (blob && typeof File !== 'undefined') {
+          const file = new File([blob], fileName, { type: 'image/png' });
+          const canShareFiles =
+            typeof navigator !== 'undefined' &&
+            typeof navigator.share === 'function' &&
+            (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }));
+
+          if (canShareFiles) {
+            try {
+              await navigator.share({ files: [file], title, text: fullMessage });
+              return { shared: true, method: 'web-image-share' };
+            } catch (shareErr) {
+              if (shareErr?.name === 'AbortError') {
+                return { shared: false, method: 'cancelled' };
+              }
+              // Segue para download da imagem abaixo
+            }
+          }
+
+          if (typeof document !== 'undefined' && typeof URL !== 'undefined') {
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = fileName;
+            document.body.appendChild(anchor);
+            anchor.click();
+            document.body.removeChild(anchor);
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+            if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+              navigator.clipboard.writeText(fullMessage).catch(() => {});
+            }
+            return { shared: true, method: 'image-download' };
+          }
+        }
+      } catch {
+        // Fallback para compartilhamento em texto abaixo
+      }
+    }
+
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({ title, text: fullMessage });
         return { shared: true, method: 'web-share' };
-      } catch {
+      } catch (shareErr) {
+        if (shareErr?.name === 'AbortError') {
+          return { shared: false, method: 'cancelled' };
+        }
         // Fallback para clipboard abaixo
       }
     }
