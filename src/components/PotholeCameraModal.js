@@ -179,9 +179,7 @@ export function PotholeCameraModal({
     radiusInput,
     borderWidth,
     cardShadow,
-    settings,
     appSoundsEnabled,
-    setAppSoundsEnabled,
   } = useAppSettings();
 
   const cameraRef = useRef(null);
@@ -191,6 +189,7 @@ export function PotholeCameraModal({
   const [isCameraReady, setIsCameraReady] = useState(false);
   const [noticeAccepted, setNoticeAccepted] = useState(false);
   const [flashEnabled, setFlashEnabled] = useState(false);
+  const [cameraSoundOn, setCameraSoundOn] = useState(Boolean(appSoundsEnabled));
   const [isCapturingPhoto, setIsCapturingPhoto] = useState(false);
   const [checkingSafety, setCheckingSafety] = useState(false);
   const [capturedPhoto, setCapturedPhoto] = useState(null);
@@ -405,11 +404,14 @@ export function PotholeCameraModal({
       setIsCameraReady(false);
       setNoticeAccepted(false);
       setFlashEnabled(false);
+      setCameraSoundOn(Boolean(appSoundsEnabled));
       setIsCapturingPhoto(false);
       setCheckingSafety(false);
       setErrorMsg('');
       return;
     }
+
+    setCameraSoundOn(Boolean(appSoundsEnabled));
 
     if (initialReviewPhoto?.uri) {
       setCapturedPhoto(initialReviewPhoto);
@@ -471,13 +473,7 @@ export function PotholeCameraModal({
       const [photo, freshCoords] = await Promise.all([
         cameraRef.current.takePictureAsync({
           quality: 0.85,
-          ...(isWeb
-            ? {}
-            : {
-                shutterSound: Boolean(
-                  appSoundsEnabled ?? settings?.appSoundsEnabled ?? settings?.cameraShutterSound
-                ),
-              }),
+          ...(isWeb ? {} : { shutterSound: Boolean(cameraSoundOn) }),
         }),
         captureFreshShutterCoords(fallbackCoords),
       ]);
@@ -855,16 +851,16 @@ export function PotholeCameraModal({
             {!isWeb && facing === 'back' ? (
               <View style={styles.hudRightActions}>
                 <Pressable
-                  onPress={() => setAppSoundsEnabled?.(!appSoundsEnabled)}
+                  onPress={() => setCameraSoundOn((v) => !v)}
                   disabled={isCapturingPhoto || checkingSafety}
                   accessibilityLabel={
-                    appSoundsEnabled ? 'Desativar som da câmera' : 'Ativar som da câmera'
+                    cameraSoundOn ? 'Desativar som da câmera' : 'Ativar som da câmera'
                   }
                   style={[
                     styles.hudIconBtn,
                     {
-                      backgroundColor: appSoundsEnabled ? colors.accentSoft : colors.card,
-                      borderColor: appSoundsEnabled ? colors.primary : colors.border,
+                      backgroundColor: cameraSoundOn ? colors.accentSoft : colors.card,
+                      borderColor: cameraSoundOn ? colors.primary : colors.border,
                       borderWidth,
                       borderRadius: 22,
                       opacity: isCapturingPhoto || checkingSafety ? 0.5 : 1,
@@ -872,9 +868,9 @@ export function PotholeCameraModal({
                   ]}
                 >
                   <FontAwesome6
-                    name={appSoundsEnabled ? 'volume-high' : 'volume-xmark'}
+                    name={cameraSoundOn ? 'volume-high' : 'volume-xmark'}
                     size={16}
-                    color={appSoundsEnabled ? colors.primary : colors.textSecondary}
+                    color={cameraSoundOn ? colors.primary : colors.textSecondary}
                   />
                 </Pressable>
 
