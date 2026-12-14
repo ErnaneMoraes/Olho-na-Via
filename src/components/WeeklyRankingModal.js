@@ -44,6 +44,8 @@ export function WeeklyRankingModal({
   const [selectedUserProfile, setSelectedUserProfile] = useState(null);
   const [selectedProfileLoading, setSelectedProfileLoading] = useState(false);
   const [selectedBadgeId, setSelectedBadgeId] = useState(null);
+  const [displayedBadge, setDisplayedBadge] = useState(null);
+  const badgePopoverAnim = useRef(new Animated.Value(0)).current;
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [shareFeedback, setShareFeedback] = useState('');
   const hasMarkedAlertsRef = useRef(false);
@@ -137,15 +139,45 @@ export function WeeklyRankingModal({
   };
 
   useEffect(() => {
-    if (!selectedBadgeId) return undefined;
-    const timer = setTimeout(() => {
-      setSelectedBadgeId(null);
-    }, 5000);
-    return () => clearTimeout(timer);
-  }, [selectedBadgeId]);
+    const badges = selectedUserProfile?.badges || [];
+    const targetBadge = selectedBadgeId
+      ? badges.find((b) => b.id === selectedBadgeId) || null
+      : null;
+
+    if (targetBadge) {
+      setDisplayedBadge(targetBadge);
+      badgePopoverAnim.stopAnimation();
+      Animated.timing(badgePopoverAnim, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }).start();
+
+      const timer = setTimeout(() => {
+        setSelectedBadgeId(null);
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+
+    if (displayedBadge) {
+      badgePopoverAnim.stopAnimation();
+      Animated.timing(badgePopoverAnim, {
+        toValue: 0,
+        duration: 220,
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) {
+          setDisplayedBadge(null);
+        }
+      });
+    }
+    return undefined;
+  }, [selectedBadgeId, selectedUserProfile?.badges, badgePopoverAnim]);
 
   useEffect(() => {
     setSelectedBadgeId(null);
+    setDisplayedBadge(null);
+    badgePopoverAnim.setValue(0);
     if (!visible || !selectedUserEntry?.userId || session?.isDemo) {
       setSelectedUserProfile(null);
       setSelectedProfileLoading(false);
@@ -669,8 +701,8 @@ export function WeeklyRankingModal({
                         const unlocked = (selectedUserProfile.badges || []).filter(
                           (b) => b.unlocked
                         );
-                        const activeBadge =
-                          unlocked.find((b) => b.id === selectedBadgeId) || null;
+                        const activeBadgeDescription =
+                          displayedBadge?.description || displayedBadge?.desc || '';
                         if (unlocked.length === 0) {
                           return (
                             <Text
@@ -685,8 +717,8 @@ export function WeeklyRankingModal({
                         }
                         return (
                           <View style={styles.detailBadgesList}>
-                            {activeBadge ? (
-                              <View
+                            {displayedBadge ? (
+                              <Animated.View
                                 pointerEvents="none"
                                 style={[
                                   styles.detailWideBadgePopover,
@@ -694,18 +726,27 @@ export function WeeklyRankingModal({
                                     backgroundColor: isDark ? '#1E293B' : '#0F172A',
                                     borderColor: goldPalette.border,
                                     borderRadius: radiusInput,
+                                    opacity: badgePopoverAnim,
+                                    transform: [
+                                      {
+                                        translateY: badgePopoverAnim.interpolate({
+                                          inputRange: [0, 1],
+                                          outputRange: [6, 0],
+                                        }),
+                                      },
+                                    ],
                                   },
                                 ]}
                               >
                                 <Text style={styles.detailWideBadgePopoverTitle}>
-                                  {activeBadge.title}
+                                  {displayedBadge.title}
                                 </Text>
-                                {activeBadge.desc ? (
+                                {activeBadgeDescription ? (
                                   <Text style={styles.detailWideBadgePopoverDesc}>
-                                    {activeBadge.desc}
+                                    {activeBadgeDescription}
                                   </Text>
                                 ) : null}
-                              </View>
+                              </Animated.View>
                             ) : null}
                             <Text
                               style={[
