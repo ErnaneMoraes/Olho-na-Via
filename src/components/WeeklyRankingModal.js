@@ -44,6 +44,7 @@ export function WeeklyRankingModal({
   const [selectedUserEntry, setSelectedUserEntry] = useState(null);
   const [selectedUserProfile, setSelectedUserProfile] = useState(null);
   const [selectedProfileLoading, setSelectedProfileLoading] = useState(false);
+  const [myGamificationProfile, setMyGamificationProfile] = useState(null);
   const [selectedBadgeId, setSelectedBadgeId] = useState(null);
   const [displayedBadge, setDisplayedBadge] = useState(null);
   const badgePopoverAnim = useRef(new Animated.Value(0)).current;
@@ -138,6 +139,22 @@ export function WeeklyRankingModal({
     }
     return entry.nickname;
   };
+
+  useEffect(() => {
+    if (!visible || !currentUserId || session?.isDemo) {
+      setMyGamificationProfile(null);
+      return;
+    }
+    let active = true;
+    fetchUserGamificationProfile(currentUserId)
+      .then((prof) => {
+        if (active) setMyGamificationProfile(prof || null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [visible, currentUserId, session?.isDemo]);
 
   useEffect(() => {
     const badges = selectedUserProfile?.badges || [];
@@ -872,22 +889,15 @@ export function WeeklyRankingModal({
                         ? `👑 Estou em #1 no Ranking Semanal do Olho na Via (${rankingData.rangeLabel}) com ${myEntry.totalPoints} pontos!`
                         : `🏆 Estou em #${myEntry.rank} no Ranking Semanal do Olho na Via (${rankingData.rangeLabel}) com ${myEntry.totalPoints} pontos!`;
                     try {
-                      let levelLabel = '';
-                      let medalIcons = [];
-                      if (myEntry.userId) {
-                        try {
-                          const prof =
-                            selectedUserProfile && selectedUserEntry?.userId === myEntry.userId
-                              ? selectedUserProfile
-                              : await fetchUserGamificationProfile(myEntry.userId);
-                          if (prof?.levelInfo) {
-                            levelLabel = `🛡️ Nível ${prof.levelInfo.level} • ${prof.levelInfo.name}`;
-                          }
-                          medalIcons = mapUnlockedBadgesToEmojis(prof?.badges);
-                        } catch {
-                          // Segue sem barra de patente se falhar pontualmente
-                        }
-                      }
+                      const prof =
+                        myGamificationProfile ||
+                        (selectedUserProfile && selectedUserEntry?.userId === myEntry.userId
+                          ? selectedUserProfile
+                          : null);
+                      const levelLabel = prof?.levelInfo
+                        ? `🛡️ Nível ${prof.levelInfo.level} • ${prof.levelInfo.name}`
+                        : '';
+                      const medalIcons = mapUnlockedBadgesToEmojis(prof?.badges);
                       const res = await shareAppContent({
                         title: 'Ranking Semanal — Olho na Via',
                         message: text,

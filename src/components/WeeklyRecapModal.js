@@ -1,5 +1,5 @@
 import { FontAwesome6 } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Animated,
   Modal,
@@ -25,6 +25,23 @@ export function WeeklyRecapModal({ visible, recap, session, onClose }) {
   const { colors, radiusCard, radiusInput, borderWidth, cardShadow, typography } =
     useAppSettings();
   const [shareMsg, setShareMsg] = useState('');
+  const [gamificationProfile, setGamificationProfile] = useState(null);
+
+  useEffect(() => {
+    if (!visible || !session?.userId || session?.isDemo) {
+      setGamificationProfile(null);
+      return;
+    }
+    let active = true;
+    fetchUserGamificationProfile(session.userId)
+      .then((prof) => {
+        if (active) setGamificationProfile(prof || null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [visible, session?.userId, session?.isDemo]);
 
   if (!recap) return null;
 
@@ -35,19 +52,10 @@ export function WeeklyRecapModal({ visible, recap, session, onClose }) {
       `📊 Minha Retrospectiva no Olho na Via (${recap.rangeLabel})!\n` +
       `Fiquei em ${rankStr} com ${recap.totalPoints} pontos (${recap.reportsCount} relatos, ${recap.verificationsCount} verificações, ${recap.commentsCount} comentários).`;
     try {
-      let levelLabel = '';
-      let medalIcons = [];
-      if (session?.userId && !session?.isDemo) {
-        try {
-          const prof = await fetchUserGamificationProfile(session.userId);
-          if (prof?.levelInfo) {
-            levelLabel = `🛡️ Nível ${prof.levelInfo.level} • ${prof.levelInfo.name}`;
-          }
-          medalIcons = mapUnlockedBadgesToEmojis(prof?.badges);
-        } catch {
-          // Segue sem barra de patente se falhar pontualmente
-        }
-      }
+      const levelLabel = gamificationProfile?.levelInfo
+        ? `🛡️ Nível ${gamificationProfile.levelInfo.level} • ${gamificationProfile.levelInfo.name}`
+        : '';
+      const medalIcons = mapUnlockedBadgesToEmojis(gamificationProfile?.badges);
       const res = await shareAppContent({
         title: 'Retrospectiva Semanal — Olho na Via',
         message: text,
