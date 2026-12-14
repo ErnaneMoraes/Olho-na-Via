@@ -1,8 +1,19 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.17';
-export const APP_BUILD_TAG = '2026.12.13-desktop-qr-code-admin-apk-layout-and-ranking-privacy';
+export const APP_VERSION = '1.9.18';
+export const APP_BUILD_TAG = '2026.12.13-epic-sound-feedbacks-pinch-zoom-and-pwa-nav-theme';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.18',
+    date: '13/12/2026',
+    title: 'Feedbacks Sonoros Épicos, Zoom por Pinça e Barra PWA no Padrão do Celular',
+    highlights: [
+      'Adicionados feedbacks sonoros no estilo Épico (metais quentes, tímpano suave e harpa) para criar relato, avisar correção, subir de posição no ranking, receber notificações e exibir o Ranking Semanal após o carregamento — funcionando na Web/PWA, Expo Go e APK Android.',
+      'Unificada a configuração de áudio em "Sons do Aplicativo" (controlando efeitos sonoros das ações, ranking, notificações e câmera em um único interruptor).',
+      'Corrigido o gesto de zoom com pinça (dois dedos) no visualizador de fotos tanto no Android quanto na Web Mobile.',
+      'Corrigida a barra inferior do PWA instalado no Android para seguir o tema claro/escuro do celular em vez de ficar azul fixa.',
+    ],
+  },
   {
     version: '1.9.17',
     date: '13/12/2026',
