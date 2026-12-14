@@ -661,11 +661,14 @@ export function WeeklyRankingModal({
                         const unlocked = (selectedUserProfile.badges || []).filter(
                           (b) => b.unlocked
                         );
-                        const activeBadge =
-                          unlocked.find((b) => b.id === selectedBadgeId) || null;
                         if (unlocked.length === 0) {
                           return (
-                            <Text style={[styles.detailMetricSub, { color: colors.textSecondary }]}>
+                            <Text
+                              style={[
+                                styles.detailMetricSub,
+                                { color: colors.textSecondary, textAlign: 'center' },
+                              ]}
+                            >
                               Nenhuma medalha conquistada ainda.
                             </Text>
                           );
@@ -675,7 +678,7 @@ export function WeeklyRankingModal({
                             <Text
                               style={[
                                 styles.detailBadgesCaption,
-                                { color: colors.textSecondary },
+                                { color: colors.textSecondary, textAlign: 'center' },
                               ]}
                             >
                               Medalhas ({unlocked.length}/{selectedUserProfile.badges.length}) •
@@ -685,60 +688,76 @@ export function WeeklyRankingModal({
                               {unlocked.map((badge) => {
                                 const isSelected = selectedBadgeId === badge.id;
                                 return (
-                                  <TouchableOpacity
+                                  <View
                                     key={badge.id}
-                                    activeOpacity={0.78}
-                                    onPress={() => {
-                                      hapticSelection();
-                                      setSelectedBadgeId((prev) =>
-                                        prev === badge.id ? null : badge.id
-                                      );
-                                    }}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={`Medalha ${badge.title}`}
                                     style={[
-                                      styles.detailBadgeIconBtn,
-                                      isWeb ? styles.webPointer : null,
-                                      {
-                                        backgroundColor: isSelected
-                                          ? goldPalette.accent
-                                          : goldPalette.medalBg,
-                                        borderColor: isSelected
-                                          ? goldPalette.accent
-                                          : goldPalette.border,
-                                      },
+                                      styles.detailBadgeItemWrap,
+                                      { zIndex: isSelected ? 30 : 1 },
                                     ]}
                                   >
-                                    <FontAwesome6
-                                      name={badge.icon || 'medal'}
-                                      size={17}
-                                      color={isSelected ? '#FFFFFF' : goldPalette.accent}
-                                    />
-                                  </TouchableOpacity>
+                                    {isSelected ? (
+                                      <View
+                                        pointerEvents="none"
+                                        style={[
+                                          styles.detailBadgePopover,
+                                          {
+                                            backgroundColor: isDark ? '#F8FAFC' : '#0F172A',
+                                            borderColor: goldPalette.border,
+                                          },
+                                        ]}
+                                      >
+                                        <Text
+                                          numberOfLines={1}
+                                          style={[
+                                            styles.detailBadgePopoverText,
+                                            { color: isDark ? '#0F172A' : '#FEF3C7' },
+                                          ]}
+                                        >
+                                          {badge.title}
+                                        </Text>
+                                        <View
+                                          style={[
+                                            styles.detailBadgePopoverArrow,
+                                            {
+                                              borderTopColor: isDark ? '#F8FAFC' : '#0F172A',
+                                            },
+                                          ]}
+                                        />
+                                      </View>
+                                    ) : null}
+                                    <TouchableOpacity
+                                      activeOpacity={0.78}
+                                      onPress={() => {
+                                        hapticSelection();
+                                        setSelectedBadgeId((prev) =>
+                                          prev === badge.id ? null : badge.id
+                                        );
+                                      }}
+                                      accessibilityRole="button"
+                                      accessibilityLabel={`Medalha ${badge.title}`}
+                                      style={[
+                                        styles.detailBadgeIconBtn,
+                                        isWeb ? styles.webPointer : null,
+                                        {
+                                          backgroundColor: isSelected
+                                            ? goldPalette.accent
+                                            : goldPalette.medalBg,
+                                          borderColor: isSelected
+                                            ? goldPalette.accent
+                                            : goldPalette.border,
+                                        },
+                                      ]}
+                                    >
+                                      <FontAwesome6
+                                        name={badge.icon || 'medal'}
+                                        size={17}
+                                        color={isSelected ? '#FFFFFF' : goldPalette.accent}
+                                      />
+                                    </TouchableOpacity>
+                                  </View>
                                 );
                               })}
                             </View>
-                            {activeBadge ? (
-                              <View
-                                style={[
-                                  styles.detailSelectedBadgePill,
-                                  {
-                                    backgroundColor: goldPalette.bg,
-                                    borderColor: goldPalette.border,
-                                    borderRadius: radiusInput,
-                                  },
-                                ]}
-                              >
-                                <Text style={[styles.detailSelectedBadgeTitle, { color: goldPalette.accent }]}>
-                                  {activeBadge.title}
-                                </Text>
-                                {activeBadge.desc ? (
-                                  <Text style={[styles.detailMetricSub, { color: colors.text }]}>
-                                    {activeBadge.desc}
-                                  </Text>
-                                ) : null}
-                              </View>
-                            ) : null}
                           </View>
                         );
                       })()}
@@ -753,9 +772,20 @@ export function WeeklyRankingModal({
                   {
                     backgroundColor: colors.card,
                     borderTopColor: colors.dividerColor,
+                    gap: 8,
                   },
                 ]}
               >
+                {isSelectedMe && typeof onOpenCitizenProfile === 'function' ? (
+                  <SecondaryButton
+                    label="Ver minhas conquistas"
+                    icon="award"
+                    onPress={() => {
+                      setSelectedUserEntry(null);
+                      onOpenCitizenProfile();
+                    }}
+                  />
+                ) : null}
                 <PrimaryButton
                   label="Voltar ao ranking"
                   icon="arrow-left"
@@ -1818,7 +1848,46 @@ const styles = StyleSheet.create({
   detailBadgeIconsWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: 10,
+    overflow: 'visible',
+  },
+  detailBadgeItemWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    overflow: 'visible',
+  },
+  detailBadgePopover: {
+    position: 'absolute',
+    bottom: 52,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    minWidth: 110,
+    maxWidth: 210,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  detailBadgePopoverText: {
+    fontSize: 12,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  detailBadgePopoverArrow: {
+    position: 'absolute',
+    bottom: -6,
+    width: 0,
+    height: 0,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderTopWidth: 6,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
   },
   detailBadgeIconBtn: {
     width: 44,
