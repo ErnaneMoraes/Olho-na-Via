@@ -10,9 +10,11 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -55,7 +57,16 @@ import {
   markRankingNotificationsRead,
 } from '../services/notificationService';
 import { deletePotholePhotos } from '../services/potholeMediaService';
-import { calculateDistanceKm, potholeRepository } from '../services/potholeRepository';
+import {
+  reverseGeocodeCoordinate,
+  searchBrazilianCities,
+} from '../services/geocodingService';
+import {
+  calculateDistanceKm,
+  getResolvedLifecycleStage,
+  isRealCityName,
+  potholeRepository,
+} from '../services/potholeRepository';
 import { generateSeedPotholes } from '../services/potholeSeedService';
 import {
   playLevelUpSound,
@@ -181,6 +192,47 @@ export function MapHomeScreen({
   const [potholes, setPotholes] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'open' | 'fixed'
   const [radiusKm, setRadiusKm] = useState(initialNormalizedRadius);
+  const [detectedCity, setDetectedCity] = useState(null);
+  const [selectedCity, setSelectedCity] = useState('all');
+  const [isAutoCity, setIsAutoCity] = useState(true);
+  const [availableCities, setAvailableCities] = useState([]);
+  const [cityMenuOpen, setCityMenuOpen] = useState(false);
+  const [citySearchQuery, setCitySearchQuery] = useState('');
+  const [citySearchResults, setCitySearchResults] = useState([]);
+  const [searchingCities, setSearchingCities] = useState(false);
+  const selectedCityRef = useRef('all');
+  const isAutoCityRef = useRef(true);
+  const hasDetectedGpsCityRef = useRef(false);
+
+  useEffect(() => {
+    if (!cityMenuOpen) return undefined;
+    const trimmed = citySearchQuery.trim();
+    if (trimmed.length < 2) {
+      setCitySearchResults([]);
+      setSearchingCities(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setSearchingCities(true);
+    const timer = setTimeout(async () => {
+      try {
+        const results = await searchBrazilianCities(trimmed);
+        if (!cancelled) {
+          setCitySearchResults(Array.isArray(results) ? results : []);
+        }
+      } catch (_err) {
+        if (!cancelled) setCitySearchResults([]);
+      } finally {
+        if (!cancelled) setSearchingCities(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [cityMenuOpen, citySearchQuery]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isCenteringGps, setIsCenteringGps] = useState(false);
 
@@ -482,7 +534,11 @@ export function MapHomeScreen({
       : defaultAnonymous;
 
   const refreshUserWeeklyRank = useCallback(
-    async ({ anchorCoords = null, targetRadiusKm = undefined } = {}) => {
+    async ({
+      anchorCoords = null,
+      targetRadiusKm = undefined,
+      targetCity = undefined,
+    } = {}) => {
       if (!session?.userId || session?.isDemo || isAnonymousActive) {
         setUserWeeklyRank(null);
         return;
@@ -492,10 +548,13 @@ export function MapHomeScreen({
           targetRadiusKm === undefined
             ? radiusKmRef.current
             : normalizeRadiusValue(targetRadiusKm);
+        const activeCity =
+          targetCity === undefined ? selectedCityRef.current : targetCity;
         const center = anchorCoords || userCoordsRef.current || DEFAULT_REGION;
         const result = await potholeRepository.fetchWeeklyRanking({
           userLocation: center,
           radiusKm: activeRadius,
+          city: activeCity,
           isDemoSession: false,
         });
         const entries = Array.isArray(result?.entries) ? result.entries : [];
@@ -549,7 +608,13 @@ export function MapHomeScreen({
     Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 12) + 8;
 
   const syncPotholesForRadius = useCallback(
-    async ({ anchorCoords = null, targetRadiusKm = undefined, showSpinner = false } = {}) => {
+    async ({
+      anchorCoords = null,
+      targetRadiusKm = undefined,
+      targetCity = undefined,
+      showSpinner = false,
+      centerOnResults = false,
+    } = {}) => {
       if (showSpinner) setIsRefreshing(true);
       try {
         const isSupabaseReady = isSupabaseConfigured();
@@ -558,10 +623,13 @@ export function MapHomeScreen({
           targetRadiusKm === undefined
             ? radiusKmRef.current
             : normalizeRadiusValue(targetRadiusKm);
+        const activeCity =
+          targetCity === undefined ? selectedCityRef.current : targetCity;
 
         const reports = await potholeRepository.listReports({
           center,
           radiusKm: activeRadius,
+          city: activeCity,
           isDemoSession: isDemoRef.current,
         });
 
@@ -571,17 +639,31 @@ export function MapHomeScreen({
           const mergedSeeds = await potholeRepository.applySeedOverrides(rawSeeds);
           const allLocal = [...reports, ...mergedSeeds];
           combined =
-            typeof activeRadius === 'number' && activeRadius > 0
-              ? allLocal.filter(
-                  (item) =>
-                    calculateDistanceKm(
-                      center.latitude,
-                      center.longitude,
-                      Number(item?.latitude),
-                      Number(item?.longitude)
-                    ) <= activeRadius
-                )
-              : allLocal;
+            activeCity === 'all'
+              ? allLocal
+              : typeof activeRadius === 'number' && activeRadius > 0
+                ? allLocal.filter(
+                    (item) =>
+                      calculateDistanceKm(
+                        center.latitude,
+                        center.longitude,
+                        Number(item?.latitude),
+                        Number(item?.longitude)
+                      ) <= activeRadius
+                  )
+                : allLocal;
+        }
+        if (centerOnResults && combined.length > 0) {
+          const firstWithCoords = combined.find(
+            (r) => Number.isFinite(Number(r?.latitude)) && Number.isFinite(Number(r?.longitude))
+          );
+          if (firstWithCoords) {
+            leafletMapRef.current?.centerOn(
+              Number(firstWithCoords.latitude),
+              Number(firstWithCoords.longitude),
+              13
+            );
+          }
         }
 
         setPotholes(combined);
@@ -589,11 +671,138 @@ export function MapHomeScreen({
           if (!prev) return null;
           return combined.find((item) => item.id === prev.id) || prev;
         });
+        return combined;
       } finally {
         if (showSpinner) setIsRefreshing(false);
       }
     },
     []
+  );
+
+  const refreshAvailableCities = useCallback(async () => {
+    try {
+      const list = await potholeRepository.listAvailableCities();
+      if (Array.isArray(list)) {
+        setAvailableCities(list);
+      }
+    } catch {
+      // Mantém lista atual
+    }
+  }, []);
+
+  const detectAndApplyGpsCity = useCallback(
+    async (coords) => {
+      if (hasDetectedGpsCityRef.current) return;
+      if (!coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) {
+        return;
+      }
+      hasDetectedGpsCityRef.current = true;
+      try {
+        const geo = await reverseGeocodeCoordinate(coords.latitude, coords.longitude);
+        const city = geo?.city;
+        if (isRealCityName(city)) {
+          setDetectedCity(city);
+          if (isAutoCityRef.current) {
+            selectedCityRef.current = city;
+            setSelectedCity(city);
+            await syncPotholesForRadius({
+              anchorCoords: coords,
+              targetCity: city,
+            });
+            refreshUserWeeklyRank({
+              anchorCoords: coords,
+              targetCity: city,
+            });
+          }
+        }
+      } catch {
+        // Mantém fallback 'all' se geocoding falhar
+      }
+    },
+    [syncPotholesForRadius, refreshUserWeeklyRank]
+  );
+
+  const handleSelectCity = useCallback(
+    async (nextCity, { autoGps = false, coords: explicitCoords = null } = {}) => {
+      hapticSelection();
+      setCityMenuOpen(false);
+      setCitySearchQuery('');
+      setCitySearchResults([]);
+      if (autoGps && detectedCity) {
+        isAutoCityRef.current = true;
+        setIsAutoCity(true);
+        selectedCityRef.current = detectedCity;
+        setSelectedCity(detectedCity);
+        const coords = userCoordsRef.current || DEFAULT_REGION;
+        leafletMapRef.current?.centerOn(coords.latitude, coords.longitude, 15);
+        await syncPotholesForRadius({
+          showSpinner: true,
+          anchorCoords: coords,
+          targetCity: detectedCity,
+        });
+        refreshUserWeeklyRank({ anchorCoords: coords, targetCity: detectedCity });
+        return;
+      }
+
+      const resolved = nextCity || 'all';
+      isAutoCityRef.current = false;
+      setIsAutoCity(false);
+      selectedCityRef.current = resolved;
+      setSelectedCity(resolved);
+
+      const hasExplicitCoords =
+        explicitCoords &&
+        Number.isFinite(Number(explicitCoords.latitude)) &&
+        Number.isFinite(Number(explicitCoords.longitude));
+
+      if (hasExplicitCoords) {
+        const targetCoords = {
+          latitude: Number(explicitCoords.latitude),
+          longitude: Number(explicitCoords.longitude),
+        };
+        leafletMapRef.current?.centerOn(targetCoords.latitude, targetCoords.longitude, 13);
+        await syncPotholesForRadius({
+          showSpinner: true,
+          anchorCoords: targetCoords,
+          targetCity: resolved,
+          centerOnResults: false,
+        });
+        refreshUserWeeklyRank({ anchorCoords: targetCoords, targetCity: resolved });
+        return;
+      }
+
+      const coords = userCoordsRef.current || DEFAULT_REGION;
+      const loaded = await syncPotholesForRadius({
+        showSpinner: true,
+        anchorCoords: coords,
+        targetCity: resolved,
+        centerOnResults: resolved !== 'all',
+      });
+      if (resolved !== 'all') {
+        const hasCoordInLoaded =
+          Array.isArray(loaded) &&
+          loaded.some(
+            (r) => Number.isFinite(Number(r?.latitude)) && Number.isFinite(Number(r?.longitude))
+          );
+        if (!hasCoordInLoaded) {
+          const geoMatches = await searchBrazilianCities(resolved);
+          const firstMatch = Array.isArray(geoMatches) ? geoMatches[0] : null;
+          if (
+            firstMatch &&
+            Number.isFinite(Number(firstMatch.latitude)) &&
+            Number.isFinite(Number(firstMatch.longitude))
+          ) {
+            leafletMapRef.current?.centerOn(
+              Number(firstMatch.latitude),
+              Number(firstMatch.longitude),
+              13
+            );
+          }
+        }
+      }
+      refreshUserWeeklyRank({ anchorCoords: coords, targetCity: resolved });
+    },
+    [detectedCity, syncPotholesForRadius, refreshUserWeeklyRank]
   );
 
   const acquireLocationOnce = useCallback(async () => {
@@ -630,10 +839,14 @@ export function MapHomeScreen({
       userCoordsRef.current = resolvedWebCoords;
       setUserCoords(resolvedWebCoords);
       updateGpsStatus('granted');
+      refreshAvailableCities();
       await syncPotholesForRadius({
         anchorCoords: resolvedWebCoords,
         targetRadiusKm: radiusKmRef.current,
       });
+      if (webCoords) {
+        detectAndApplyGpsCity(webCoords);
+      }
       await recordDiagnosticEvent(
         'GPS',
         webCoords
@@ -693,6 +906,8 @@ export function MapHomeScreen({
             anchorCoords: freshCoords,
             targetRadiusKm: radiusKmRef.current,
           });
+          refreshAvailableCities();
+          detectAndApplyGpsCity(freshCoords);
           await recordDiagnosticEvent('GPS', 'Localização GPS confirmada com sucesso');
           return;
         }
@@ -903,23 +1118,40 @@ export function MapHomeScreen({
   }, [isCenteringGps]);
 
   const filterCounts = useMemo(() => {
+    const nowMs = Date.now();
+    let all = 0;
     let open = 0;
     let fixed = 0;
     for (const item of potholes) {
-      if (item.status === 'fixed') fixed += 1;
-      else open += 1;
+      const stage = getResolvedLifecycleStage(item, nowMs);
+      if (stage === 'open') {
+        open += 1;
+        all += 1;
+      } else if (stage === 'main_and_resolved') {
+        fixed += 1;
+        all += 1;
+      } else if (stage === 'resolved_only') {
+        fixed += 1;
+      }
     }
-    return { all: potholes.length, open, fixed };
+    return { all, open, fixed };
   }, [potholes]);
 
   const filteredPotholes = useMemo(() => {
+    const nowMs = Date.now();
     if (statusFilter === 'open') {
-      return potholes.filter((item) => item.status !== 'fixed');
+      return potholes.filter((item) => getResolvedLifecycleStage(item, nowMs) === 'open');
     }
     if (statusFilter === 'fixed') {
-      return potholes.filter((item) => item.status === 'fixed');
+      return potholes.filter((item) => {
+        const stage = getResolvedLifecycleStage(item, nowMs);
+        return stage === 'main_and_resolved' || stage === 'resolved_only';
+      });
     }
-    return potholes;
+    return potholes.filter((item) => {
+      const stage = getResolvedLifecycleStage(item, nowMs);
+      return stage === 'open' || stage === 'main_and_resolved';
+    });
   }, [potholes, statusFilter]);
 
   const handleRegionChange = useCallback((payload) => {
@@ -931,14 +1163,26 @@ export function MapHomeScreen({
   const handleManualRefresh = useCallback(() => {
     if (isRefreshing) return;
     const coords = userCoordsRef.current || DEFAULT_REGION;
+    refreshAvailableCities();
     syncPotholesForRadius({
       showSpinner: true,
       anchorCoords: coords,
       targetRadiusKm: radiusKmRef.current,
+      targetCity: selectedCityRef.current,
     });
     refreshNotifications();
-    refreshUserWeeklyRank({ anchorCoords: coords, targetRadiusKm: radiusKmRef.current });
-  }, [isRefreshing, syncPotholesForRadius, refreshNotifications, refreshUserWeeklyRank]);
+    refreshUserWeeklyRank({
+      anchorCoords: coords,
+      targetRadiusKm: radiusKmRef.current,
+      targetCity: selectedCityRef.current,
+    });
+  }, [
+    isRefreshing,
+    refreshAvailableCities,
+    syncPotholesForRadius,
+    refreshNotifications,
+    refreshUserWeeklyRank,
+  ]);
 
   const handleSelectRadius = useCallback(
     (nextKm) => {
@@ -1655,6 +1899,314 @@ export function MapHomeScreen({
     </View>
   );
 
+  const renderCitySelectorContent = () => {
+    const isAllCities = selectedCity === 'all';
+    const isUsingGpsCity = Boolean(isAutoCity && detectedCity && selectedCity === detectedCity);
+    const activeLabel = isAllCities ? 'Todas as cidades' : selectedCity;
+
+    const mergedOptions = [];
+    const seenNorm = new Set();
+    if (detectedCity && isRealCityName(detectedCity)) {
+      const norm = detectedCity.trim().toLowerCase();
+      seenNorm.add(norm);
+      const match = availableCities.find((c) => c.city.trim().toLowerCase() === norm);
+      mergedOptions.push({ city: detectedCity, count: match?.count ?? null, isGps: true });
+    }
+    for (const entry of availableCities) {
+      const norm = String(entry.city || '').trim().toLowerCase();
+      if (!norm || seenNorm.has(norm)) continue;
+      seenNorm.add(norm);
+      mergedOptions.push({ city: entry.city, count: entry.count, isGps: false });
+    }
+
+    const trimmedQuery = citySearchQuery.trim();
+    const isSearchMode = trimmedQuery.length >= 2;
+    const normalizedQuery = trimmedQuery.toLowerCase();
+
+    const displayOptions = [];
+    if (isSearchMode) {
+      const seenDisplay = new Set();
+      for (const opt of mergedOptions) {
+        if (String(opt.city || '').toLowerCase().includes(normalizedQuery)) {
+          const key = String(opt.city || '').trim().toLowerCase();
+          seenDisplay.add(key);
+          displayOptions.push(opt);
+        }
+      }
+      for (const geo of citySearchResults) {
+        const key = String(geo.city || '').trim().toLowerCase();
+        if (!key || seenDisplay.has(key)) continue;
+        seenDisplay.add(key);
+        const match = availableCities.find((c) => c.city.trim().toLowerCase() === key);
+        displayOptions.push({
+          city: geo.city,
+          state: geo.state || null,
+          count: match?.count ?? null,
+          isGps: false,
+          coords: { latitude: geo.latitude, longitude: geo.longitude },
+        });
+      }
+    } else {
+      displayOptions.push(...mergedOptions);
+    }
+
+    return (
+      <View
+        style={[
+          !isDesktopWeb ? SharedStyles.contentContainer : styles.desktopCardFullWidth,
+          styles.citySelectorBlock,
+        ]}
+      >
+        <View style={styles.citySelectorRow}>
+          <Pressable
+            onPress={() => {
+              hapticSelection();
+              setCityMenuOpen((prev) => {
+                const next = !prev;
+                if (!next) {
+                  setCitySearchQuery('');
+                  setCitySearchResults([]);
+                }
+                return next;
+              });
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Selecionar cidade. Atual: ${activeLabel}`}
+            style={({ pressed, hovered }) => [
+              styles.cityPill,
+              Platform.OS === 'web' ? styles.webPointer : null,
+              cardShadow,
+              {
+                backgroundColor: colors.card,
+                borderColor: cityMenuOpen ? colors.primary : colors.border,
+                borderWidth,
+                borderRadius: radiusButton,
+                opacity: pressed ? 0.86 : hovered ? 0.94 : 1,
+              },
+            ]}
+          >
+            <View style={styles.cityPillLeft}>
+              <FontAwesome6
+                name={isAllCities ? 'globe' : isUsingGpsCity ? 'location-crosshairs' : 'city'}
+                size={13}
+                color={colors.primary}
+              />
+              <Text numberOfLines={1} style={[styles.cityPillText, { color: colors.text }]}>
+                {activeLabel}
+              </Text>
+              {isUsingGpsCity ? (
+                <Text style={[styles.cityGpsTag, { color: colors.textMuted }]}>(GPS)</Text>
+              ) : null}
+            </View>
+            <View style={styles.cityPillRight}>
+              <Text style={[styles.cityPillChangeLabel, { color: colors.primary }]}>Trocar</Text>
+              <FontAwesome6
+                name={cityMenuOpen ? 'chevron-up' : 'chevron-down'}
+                size={11}
+                color={colors.primary}
+              />
+            </View>
+          </Pressable>
+
+          {!isAutoCity && detectedCity ? (
+            <Pressable
+              onPress={() => handleSelectCity(detectedCity, { autoGps: true })}
+              accessibilityRole="button"
+              accessibilityLabel={`Voltar para minha cidade (${detectedCity})`}
+              style={({ pressed }) => [
+                styles.cityResetGpsBtn,
+                Platform.OS === 'web' ? styles.webPointer : null,
+                cardShadow,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                  borderWidth,
+                  borderRadius: radiusButton,
+                  opacity: pressed ? 0.82 : 1,
+                },
+              ]}
+            >
+              <FontAwesome6 name="location-crosshairs" size={12} color={colors.primary} />
+              <Text style={[styles.cityResetGpsText, { color: colors.primary }]}>GPS</Text>
+            </Pressable>
+          ) : null}
+        </View>
+
+        {cityMenuOpen ? (
+          <View
+            style={[
+              styles.cityDropdownCard,
+              cardShadow,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                borderWidth,
+                borderRadius: radiusCard,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.citySearchRow,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.border,
+                  borderWidth,
+                  borderRadius: radiusButton,
+                },
+              ]}
+            >
+              <FontAwesome6 name="magnifying-glass" size={12} color={colors.textMuted} />
+              <TextInput
+                value={citySearchQuery}
+                onChangeText={setCitySearchQuery}
+                placeholder="Buscar cidade..."
+                placeholderTextColor={colors.textMuted}
+                autoCorrect={false}
+                returnKeyType="search"
+                style={[styles.citySearchInput, { color: colors.text }]}
+              />
+              {searchingCities ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : citySearchQuery.length > 0 ? (
+                <Pressable
+                  onPress={() => {
+                    setCitySearchQuery('');
+                    setCitySearchResults([]);
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Limpar busca de cidade"
+                >
+                  <FontAwesome6 name="xmark" size={13} color={colors.textMuted} />
+                </Pressable>
+              ) : null}
+            </View>
+
+            <ScrollView
+              style={styles.cityDropdownScroll}
+              keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled
+            >
+              {displayOptions.map((opt) => {
+                const isSelected =
+                  !isAllCities &&
+                  String(opt.city).trim().toLowerCase() ===
+                    String(selectedCity).trim().toLowerCase();
+                return (
+                  <Pressable
+                    key={`${opt.city}-${opt.state || ''}`}
+                    onPress={() =>
+                      handleSelectCity(opt.city, {
+                        autoGps: Boolean(opt.isGps),
+                        coords: opt.coords || null,
+                      })
+                    }
+                    style={({ pressed, hovered }) => [
+                      styles.cityDropdownItem,
+                      Platform.OS === 'web' ? styles.webPointer : null,
+                      {
+                        backgroundColor: isSelected
+                          ? colors.accentSoft
+                          : Platform.OS === 'web' && hovered
+                            ? colors.surfaceMuted
+                            : 'transparent',
+                        opacity: pressed ? 0.82 : 1,
+                      },
+                    ]}
+                  >
+                    <View style={styles.cityDropdownItemLeft}>
+                      <FontAwesome6
+                        name={opt.isGps ? 'location-crosshairs' : 'city'}
+                        size={12}
+                        color={isSelected ? colors.primary : colors.textSecondary}
+                      />
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.cityDropdownItemText,
+                          {
+                            color: isSelected ? colors.primary : colors.text,
+                            fontWeight: isSelected ? '700' : '600',
+                          },
+                        ]}
+                      >
+                        {opt.city}
+                        {opt.state ? ` — ${opt.state}` : ''}
+                        {opt.isGps ? ' (GPS)' : ''}
+                      </Text>
+                    </View>
+                    <View style={styles.cityDropdownItemRight}>
+                      {typeof opt.count === 'number' ? (
+                        <Text
+                          style={[
+                            styles.cityDropdownCount,
+                            { color: colors.textMuted, fontVariant: typography.fontVariant },
+                          ]}
+                        >
+                          {opt.count}
+                        </Text>
+                      ) : null}
+                      {isSelected ? (
+                        <FontAwesome6 name="check" size={12} color={colors.primary} />
+                      ) : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+
+              {isSearchMode && !searchingCities && displayOptions.length === 0 ? (
+                <Text style={[styles.citySearchEmptyText, { color: colors.textMuted }]}>
+                  Nenhuma cidade encontrada para "{trimmedQuery}".
+                </Text>
+              ) : null}
+
+              <Pressable
+                onPress={() => handleSelectCity('all', { autoGps: false })}
+                style={({ pressed, hovered }) => [
+                  styles.cityDropdownItem,
+                  Platform.OS === 'web' ? styles.webPointer : null,
+                  {
+                    borderTopWidth: StyleSheet.hairlineWidth,
+                    borderTopColor: colors.dividerColor,
+                    backgroundColor: isAllCities
+                      ? colors.accentSoft
+                      : Platform.OS === 'web' && hovered
+                        ? colors.surfaceMuted
+                        : 'transparent',
+                    opacity: pressed ? 0.82 : 1,
+                  },
+                ]}
+              >
+                <View style={styles.cityDropdownItemLeft}>
+                  <FontAwesome6
+                    name="globe"
+                    size={12}
+                    color={isAllCities ? colors.primary : colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.cityDropdownItemText,
+                      {
+                        color: isAllCities ? colors.primary : colors.text,
+                        fontWeight: isAllCities ? '700' : '600',
+                      },
+                    ]}
+                  >
+                    Todas as cidades
+                  </Text>
+                </View>
+                {isAllCities ? (
+                  <FontAwesome6 name="check" size={12} color={colors.primary} />
+                ) : null}
+              </Pressable>
+            </ScrollView>
+          </View>
+        ) : null}
+      </View>
+    );
+  };
+
   const renderFilterRowContent = () => {
     const filterOptions = [
       { id: 'all', label: `Todos (${filterCounts.all})`, icon: 'layer-group' },
@@ -1761,6 +2313,7 @@ export function MapHomeScreen({
           },
         ]}
       >
+        {renderCitySelectorContent()}
         {renderFilterRowContent()}
       </View>
     );
@@ -1780,6 +2333,7 @@ export function MapHomeScreen({
       <View pointerEvents="box-none" style={styles.desktopTopBarLayer}>
         {renderTopBarCard()}
       </View>
+      {renderCitySelectorContent()}
       {renderFilterRowContent()}
     </View>
   );
@@ -1829,6 +2383,7 @@ export function MapHomeScreen({
           session={session}
           isAnonymousMode={isAnonymousActive}
           radiusKm={radiusKm}
+          selectedCity={selectedCity}
           userLocation={userCoords || DEFAULT_REGION}
           rankingAlerts={activeRankingAlerts}
           onMarkAlertsRead={handleMarkRankingAlertsRead}
@@ -1929,6 +2484,7 @@ export function MapHomeScreen({
           session={session}
           isAnonymousMode={isAnonymousActive}
           radiusKm={radiusKm}
+          selectedCity={selectedCity}
           userLocation={userCoords || DEFAULT_REGION}
           rankingAlerts={activeRankingAlerts}
           onMarkAlertsRead={handleMarkRankingAlertsRead}
@@ -2168,6 +2724,7 @@ export function MapHomeScreen({
         session={session}
         isAnonymousMode={isAnonymousActive}
         radiusKm={radiusKm}
+        selectedCity={selectedCity}
         userLocation={userCoords || DEFAULT_REGION}
         rankingAlerts={activeRankingAlerts}
         onMarkAlertsRead={handleMarkRankingAlertsRead}
@@ -2765,6 +3322,124 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     flexShrink: 1,
+  },
+  citySelectorBlock: {
+    position: 'relative',
+    zIndex: 25,
+    gap: 6,
+    marginBottom: 8,
+  },
+  citySelectorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    width: '100%',
+  },
+  cityPill: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 40,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  cityPillLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flex: 1,
+    minWidth: 0,
+  },
+  cityPillRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexShrink: 0,
+  },
+  cityPillChangeLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  cityPillText: {
+    fontSize: 13,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  cityGpsTag: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    flexShrink: 0,
+  },
+  cityResetGpsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 40,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 6,
+    flexShrink: 0,
+  },
+  cityResetGpsText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  cityDropdownCard: {
+    padding: 8,
+    gap: 6,
+  },
+  citySearchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    minHeight: 38,
+    gap: 8,
+  },
+  citySearchInput: {
+    flex: 1,
+    fontSize: 13,
+    paddingVertical: 6,
+  },
+  cityDropdownScroll: {
+    maxHeight: 240,
+  },
+  citySearchEmptyText: {
+    fontSize: 12.5,
+    textAlign: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+  },
+  cityDropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 10,
+    gap: 8,
+  },
+  cityDropdownItemLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
+  },
+  cityDropdownItemText: {
+    fontSize: 13,
+    flexShrink: 1,
+  },
+  cityDropdownItemRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
+  },
+  cityDropdownCount: {
+    fontSize: 12,
+    fontWeight: '600',
   },
 });
 

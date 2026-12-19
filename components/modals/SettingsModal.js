@@ -136,13 +136,6 @@ function AccordionSection({
   );
 }
 
-const MAP_RADIUS_OPTIONS = [
-  { value: 5, label: '5 km' },
-  { value: 7, label: '7 km' },
-  { value: 10, label: '10 km' },
-  { value: null, label: 'Tudo' },
-];
-
 export function SettingsModal({
   visible,
   session,
@@ -566,75 +559,6 @@ export function SettingsModal({
                 </View>
               </AccordionSection>
             ) : null}
-
-            {/* Seção retrátil: Raio de exibição no mapa */}
-            <AccordionSection
-              title="Raio de exibição no mapa"
-              subtitle={`Atual: ${
-                resolvedRadiusKm === null || resolvedRadiusKm === 'all'
-                  ? 'Tudo'
-                  : `${resolvedRadiusKm} km`
-              }`}
-              icon="bullseye"
-              isOpen={openSection === 'radius'}
-              onToggle={() => toggleSection('radius')}
-            >
-              <View style={styles.subsectionList}>
-                <View style={styles.radiusSegmentsRow}>
-                  {MAP_RADIUS_OPTIONS.map((option) => {
-                    const normalizedCurrent =
-                      resolvedRadiusKm === null || resolvedRadiusKm === 'all'
-                        ? null
-                        : Number(resolvedRadiusKm);
-                    const isSelected = normalizedCurrent === option.value;
-                    return (
-                      <Pressable
-                        key={option.value === null ? 'all' : String(option.value)}
-                        onPress={() => {
-                          hapticSelection();
-                          if (typeof onSelectRadius === 'function') {
-                            onSelectRadius(option.value);
-                          } else {
-                            setMapRadiusKm(option.value);
-                          }
-                        }}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: isSelected }}
-                        accessibilityLabel={`Raio ${option.label}`}
-                        android_ripple={{ color: colors.accentSoft }}
-                        style={({ pressed, hovered }) => [
-                          styles.radiusSegmentBtn,
-                          Platform.OS === 'web' ? { cursor: 'pointer' } : null,
-                          {
-                            backgroundColor: isSelected ? colors.primary : colors.surfaceMuted,
-                            borderColor: isSelected ? colors.primary : colors.border,
-                            borderRadius: radiusButton,
-                            opacity: pressed ? 0.85 : hovered ? 0.94 : 1,
-                          },
-                        ]}
-                      >
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            styles.radiusSegmentText,
-                            {
-                              color: isSelected ? colors.primaryText : colors.text,
-                              fontVariant: typography.fontVariant,
-                            },
-                          ]}
-                        >
-                          {option.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                <Text style={[styles.radiusHelperText, { color: colors.textSecondary }]}>
-                  Define a distância máxima dos relatos exibidos ao redor da sua localização
-                </Text>
-              </View>
-            </AccordionSection>
 
             {/* Conquistas */}
             {!session?.isDemo && typeof onOpenCitizenProfile === 'function' ? (

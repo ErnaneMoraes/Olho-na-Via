@@ -1,8 +1,38 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.24';
-export const APP_BUILD_TAG = '2026.12.18-desktop-logs-pinned-inspector';
+export const APP_VERSION = '1.9.27';
+export const APP_BUILD_TAG = '2026.12.19-resolved-7d-14d-lifecycle';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.27',
+    date: '19/12/2026',
+    title: 'Ciclo de Vida de 7 + 7 Dias para Relatos Resolvidos',
+    highlights: [
+      'Relatos marcados como resolvidos permanecem no mapa principal (Todos) por 7 dias para confirmação comunitária e continuam na aba Resolvidos por mais 7 dias (total de 14 dias).',
+      'Após 14 dias sem contestação, o relato é arquivado do mapa mantendo todo o histórico, Ranking Semanal e visualização no Painel Administrativo.',
+      'Adicionada coluna resolved_at com preenchimento automático para relatos já resolvidos.',
+    ],
+  },
+  {
+    version: '1.9.26',
+    date: '18/12/2026',
+    title: 'Busca de Cidades no Mapa e Correção de Zoom no Painel Admin',
+    highlights: [
+      'Seletor de cidade agora permite pesquisar qualquer cidade brasileira por nome e centraliza o mapa automaticamente na cidade escolhida.',
+      'Barra de seleção de cidade alinhada de ponta a ponta com a barra superior e os filtros de status.',
+      'Corrigida a ampliação de fotos ao abrir um relato pelo Painel Administrativo, exibindo em tela cheia acima da barra de navegação.',
+    ],
+  },
+  {
+    version: '1.9.25',
+    date: '18/12/2026',
+    title: 'Filtro por Cidade na Tela Principal e Ranking Sincronizado',
+    highlights: [
+      'Novo seletor de cidade exclusivamente na tela principal: detecta automaticamente sua cidade pelo GPS e permite alternar manualmente para outra cidade ou "Todas as cidades".',
+      'Contadores do mapa e Ranking Semanal (incluindo o selo do topo) agora puxam automaticamente a cidade selecionada na tela principal.',
+      'Adicionada coluna city em potholes com preenchimento automático para relatos existentes.',
+    ],
+  },
   {
     version: '1.9.24',
     date: '18/12/2026',

@@ -26,6 +26,7 @@ export function WeeklyRankingModal({
   session,
   isAnonymousMode = false,
   radiusKm = 5,
+  selectedCity = 'all',
   userLocation = null,
   rankingAlerts = [],
   onMarkAlertsRead,
@@ -73,6 +74,7 @@ export function WeeklyRankingModal({
       const result = await potholeRepository.fetchWeeklyRanking({
         userLocation: locationArg,
         radiusKm,
+        city: selectedCity,
         isDemoSession: Boolean(session?.isDemo),
       });
       const nextEntries = Array.isArray(result?.entries) ? result.entries : [];
@@ -96,7 +98,7 @@ export function WeeklyRankingModal({
     } finally {
       setLoading(false);
     }
-  }, [session?.isDemo, radiusKm, userLat, userLng, onRankingLoaded]);
+  }, [session?.isDemo, radiusKm, selectedCity, userLat, userLng, onRankingLoaded]);
 
   useEffect(() => {
     if (visible) {
@@ -257,7 +259,9 @@ export function WeeklyRankingModal({
         ? [topThree[1], topThree[0]]
         : [topThree[1], topThree[0], topThree[2]];
 
-  const scopeSubtitle = rankingData.rangeLabel;
+  const activeCityLabel =
+    selectedCity && selectedCity !== 'all' ? selectedCity : 'Todas as cidades';
+  const scopeSubtitle = `${rankingData.rangeLabel} • ${activeCityLabel}`;
   const visibleAlerts = !bannerDismissed && Array.isArray(rankingAlerts) ? rankingAlerts.slice(0, 2) : [];
 
   const handleBackdropOrBack = () => {
@@ -417,7 +421,8 @@ export function WeeklyRankingModal({
                 </View>
 
                 <Text style={[styles.rulesFootnote, { color: colors.textSecondary }]}>
-                  A pontuação é reiniciada toda segunda-feira à 00h.
+                  A pontuação é reiniciada toda segunda-feira à 00h e considera as atividades da
+                  cidade selecionada na tela principal.
                 </Text>
               </ScrollView>
 

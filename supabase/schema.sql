@@ -57,11 +57,15 @@ create table if not exists public.potholes (
   full_url text not null,
   confirmations integer not null default 1,
   view_count integer not null default 0,
+  resolved_at timestamptz null,
   created_at timestamptz not null default now()
 );
 
 alter table public.potholes
   add column if not exists view_count integer not null default 0;
+
+alter table public.potholes
+  add column if not exists resolved_at timestamptz null;
 
 alter table public.potholes
   drop constraint if exists potholes_lgpd_anonymous_check;
@@ -950,3 +954,11 @@ begin
   );
 end;
 $$;
+
+
+-- Coluna city em potholes e índice para filtro por município
+alter table public.potholes
+  add column if not exists city text null;
+
+create index if not exists idx_potholes_city
+  on public.potholes (city);

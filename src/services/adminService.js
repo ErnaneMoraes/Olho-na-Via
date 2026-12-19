@@ -486,16 +486,27 @@ export async function fetchAdminUserIdentitiesMap() {
 
 export async function fetchAdminPotholes(limit = 100) {
   await requireAdminSession();
-  const [{ data, error }, identitiesMap] = await Promise.all([
+  const baseCols =
+    'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, created_at';
+  const extCols = `${baseCols}, resolved_at`;
+
+  const [potholesRes, identitiesMap] = await Promise.all([
     supabase
       .from('potholes')
-      .select(
-        'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, created_at'
-      )
+      .select(extCols)
       .order('created_at', { ascending: false })
       .limit(limit),
     fetchAdminUserIdentitiesMap(),
   ]);
+
+  let { data, error } = potholesRes;
+  if (error && (error.code === '42703' || String(error.message || '').includes('resolved_at'))) {
+    ({ data, error } = await supabase
+      .from('potholes')
+      .select(baseCols)
+      .order('created_at', { ascending: false })
+      .limit(limit));
+  }
 
   if (error) throw createAdminError(`Erro ao carregar registros: ${error.message}`);
   const rows = Array.isArray(data) ? data : [];

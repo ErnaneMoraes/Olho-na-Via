@@ -44,6 +44,7 @@ import { AdminPromoteUpdateModal } from './AdminPromoteUpdateModal';
 import { AdminLogsView, AdminOverviewView } from './admin/AdminSubViews';
 import { submitAdminStatusModeration } from '../services/notificationService';
 import { formatDateTimePtBr } from '../services/potholeSeedService';
+import { getResolvedLifecycleStage } from '../services/potholeRepository';
 
 function notifyAdminError(title, message) {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
@@ -709,14 +710,19 @@ export function AdminPanelModal({
     const pendingCount = Number(item?.pending_review_count) || 0;
     const isReview = !isFixed && pendingCount > 0;
     if (isFixed) {
+      const stage = getResolvedLifecycleStage({
+        status: 'fixed',
+        resolvedAtIso: item?.resolved_at || item?.created_at || null,
+      });
+      const isArchived = stage === 'archived';
       return {
         key: 'fixed',
-        shortLabel: 'Resolvido',
-        fullLabel: 'Problema Resolvido',
+        shortLabel: isArchived ? 'Arquivado' : 'Resolvido',
+        fullLabel: isArchived ? 'Resolvido (Arquivado do mapa)' : 'Problema Resolvido',
         bg: colors.successSoft,
         color: colors.success,
         border: colors.success,
-        icon: 'circle-check',
+        icon: isArchived ? 'box-archive' : 'circle-check',
       };
     }
     if (isReview) {
@@ -2324,6 +2330,89 @@ export function AdminPanelModal({
     return renderUsersTab();
   };
 
+  const zoomOverlayNode = zoomMedia ? (
+    <View
+      style={[
+        styles.zoomOverlay,
+        {
+          backgroundColor: colors.overlay,
+          paddingTop: Math.max(insets.top, 20) + 8,
+          paddingBottom: Math.max(16, insets.bottom + 12),
+        },
+      ]}
+    >
+      <View style={styles.zoomHeader}>
+        <View
+          style={[
+            styles.zoomPill,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderWidth,
+              borderRadius: radiusButton,
+            },
+          ]}
+        >
+          <FontAwesome6 name="magnifying-glass" size={12} color={colors.primary} />
+          <Text style={[styles.zoomPillText, { color: colors.text }]}>Foto Original</Text>
+        </View>
+
+        <Pressable
+          onPress={closeZoomViewer}
+          accessibilityLabel="Fechar foto ampliada"
+          style={[
+            styles.zoomCloseBtn,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderWidth,
+              borderRadius: radiusButton,
+            },
+            isWeb ? styles.webPointer : null,
+          ]}
+        >
+          <FontAwesome6 name="xmark" size={18} color={colors.text} />
+        </Pressable>
+      </View>
+
+      <View style={styles.zoomStage}>
+        <View style={styles.zoomImageFrame}>
+          {zoomMedia.thumbUri ? (
+            <Image
+              source={{ uri: zoomMedia.thumbUri }}
+              style={StyleSheet.absoluteFill}
+              resizeMode="contain"
+            />
+          ) : null}
+
+          {zoomMedia.hasDistinctFull && zoomMedia.fullUri && zoomFullStatus !== 'error' ? (
+            <Image
+              key={zoomMedia.fullUri}
+              source={{ uri: zoomMedia.fullUri }}
+              style={[
+                StyleSheet.absoluteFill,
+                { opacity: zoomFullStatus === 'loaded' ? 1 : 0 },
+              ]}
+              resizeMode="contain"
+              onLoad={() => setZoomFullStatus('loaded')}
+              onError={() => setZoomFullStatus('error')}
+            />
+          ) : null}
+        </View>
+
+        {zoomFullStatus === 'loading' ? (
+          <View
+            pointerEvents="none"
+            style={[styles.zoomLoadingPill, { backgroundColor: colors.overlay }]}
+          >
+            <ActivityIndicator size="small" color="#FFFFFF" />
+            <Text style={styles.zoomHintText}>Carregando foto original...</Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  ) : null;
+
   const content = (
     <View
       style={[
@@ -2439,88 +2528,7 @@ export function AdminPanelModal({
         />
       ) : null}
 
-      {zoomMedia ? (
-        <View
-          style={[
-            styles.zoomOverlay,
-            {
-              backgroundColor: colors.overlay,
-              paddingTop: Math.max(insets.top, 20) + 8,
-              paddingBottom: Math.max(16, insets.bottom + 12),
-            },
-          ]}
-        >
-          <View style={styles.zoomHeader}>
-            <View
-              style={[
-                styles.zoomPill,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                  borderWidth,
-                  borderRadius: radiusButton,
-                },
-              ]}
-            >
-              <FontAwesome6 name="magnifying-glass" size={12} color={colors.primary} />
-              <Text style={[styles.zoomPillText, { color: colors.text }]}>Foto Original</Text>
-            </View>
-
-            <Pressable
-              onPress={closeZoomViewer}
-              accessibilityLabel="Fechar foto ampliada"
-              style={[
-                styles.zoomCloseBtn,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                  borderWidth,
-                  borderRadius: radiusButton,
-                },
-                isWeb ? styles.webPointer : null,
-              ]}
-            >
-              <FontAwesome6 name="xmark" size={18} color={colors.text} />
-            </Pressable>
-          </View>
-
-          <View style={styles.zoomStage}>
-            <View style={styles.zoomImageFrame}>
-              {zoomMedia.thumbUri ? (
-                <Image
-                  source={{ uri: zoomMedia.thumbUri }}
-                  style={StyleSheet.absoluteFill}
-                  resizeMode="contain"
-                />
-              ) : null}
-
-              {zoomMedia.hasDistinctFull && zoomMedia.fullUri && zoomFullStatus !== 'error' ? (
-                <Image
-                  key={zoomMedia.fullUri}
-                  source={{ uri: zoomMedia.fullUri }}
-                  style={[
-                    StyleSheet.absoluteFill,
-                    { opacity: zoomFullStatus === 'loaded' ? 1 : 0 },
-                  ]}
-                  resizeMode="contain"
-                  onLoad={() => setZoomFullStatus('loaded')}
-                  onError={() => setZoomFullStatus('error')}
-                />
-              ) : null}
-            </View>
-
-            {zoomFullStatus === 'loading' ? (
-              <View
-                pointerEvents="none"
-                style={[styles.zoomLoadingPill, { backgroundColor: colors.overlay }]}
-              >
-                <ActivityIndicator size="small" color="#FFFFFF" />
-                <Text style={styles.zoomHintText}>Carregando foto original...</Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-      ) : null}
+      {inline ? zoomOverlayNode : null}
     </View>
   );
 
@@ -2548,6 +2556,7 @@ export function AdminPanelModal({
         ]}
       >
         {content}
+        {zoomOverlayNode}
       </View>
     </Modal>
   );
@@ -3040,6 +3049,7 @@ const styles = StyleSheet.create({
   zoomOverlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 60,
+    elevation: 30,
     paddingHorizontal: 16,
     justifyContent: 'space-between',
   },
