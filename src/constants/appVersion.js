@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.24';
-export const APP_BUILD_TAG = '2026.12.18-desktop-logs-pinned-inspector';
+export const APP_VERSION = '1.9.25';
+export const APP_BUILD_TAG = '2026.12.18-city-filter-and-ranking-sync';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.25',
+    date: '18/12/2026',
+    title: 'Filtro por Cidade na Tela Principal e Ranking Sincronizado',
+    highlights: [
+      'Novo seletor de cidade exclusivamente na tela principal: detecta automaticamente sua cidade pelo GPS e permite alternar manualmente para outra cidade ou "Todas as cidades".',
+      'Contadores do mapa e Ranking Semanal (incluindo o selo do topo) agora puxam automaticamente a cidade selecionada na tela principal.',
+      'Adicionada coluna city em potholes com preenchimento automático para relatos existentes.',
+    ],
+  },
   {
     version: '1.9.24',
     date: '18/12/2026',

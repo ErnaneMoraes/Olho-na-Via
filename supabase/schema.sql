@@ -950,3 +950,11 @@ begin
   );
 end;
 $$;
+
+
+-- Coluna city em potholes e índice para filtro por município
+alter table public.potholes
+  add column if not exists city text null;
+
+create index if not exists idx_potholes_city
+  on public.potholes (city);

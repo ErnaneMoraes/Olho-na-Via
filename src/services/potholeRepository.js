@@ -330,19 +330,68 @@ export function getCurrentWeekRange(now = new Date()) {
   };
 }
 
-function buildRadiusScopeChecker(userLocation = null, radiusKm = null) {
-  const isUnboundedAll = radiusKm === null || radiusKm === 'all';
+const CITY_PLACEHOLDERS = new Set([
+  'sua cidade',
+  'cidade não informada',
+  'região detectada por gps',
+  'via localizada no mapa',
+  'via localizada por gps',
+  'localização detectada por gps',
+]);
+
+export function normalizeCityName(cityName) {
+  return String(cityName || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export function isRealCityName(cityName) {
+  const clean = String(cityName || '').trim();
+  if (!clean) return false;
+  return !CITY_PLACEHOLDERS.has(clean.toLowerCase());
+}
+
+export function extractCityFromAddress(streetAddress, explicitCity = null) {
+  if (isRealCityName(explicitCity)) return String(explicitCity).trim();
+  const addr = String(streetAddress || '').trim();
+  if (!addr.includes(' — ')) return null;
+  const parts = addr
+    .split(' — ')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const candidate = parts[parts.length - 1] || '';
+  return isRealCityName(candidate) ? candidate : null;
+}
+
+function buildRadiusScopeChecker(userLocation = null, radiusKm = null, city = undefined) {
+  const isCityAll = city === 'all';
+  const hasExplicitCity = typeof city === 'string' && city.trim().length > 0 && !isCityAll;
+  const normalizedTargetCity = hasExplicitCity ? normalizeCityName(city) : '';
+
+  const isUnboundedAll = isCityAll || radiusKm === null || radiusKm === 'all';
   const numericRadius = isUnboundedAll ? NaN : Number(radiusKm);
   const hasValidLocation =
     userLocation &&
     Number.isFinite(Number(userLocation.latitude)) &&
     Number.isFinite(Number(userLocation.longitude));
   const useRadiusFilter =
-    !isUnboundedAll && hasValidLocation && Number.isFinite(numericRadius) && numericRadius > 0;
+    !hasExplicitCity &&
+    !isUnboundedAll &&
+    hasValidLocation &&
+    Number.isFinite(numericRadius) &&
+    numericRadius > 0;
 
   return {
+    resolvedCity: isCityAll ? 'all' : hasExplicitCity ? city.trim() : null,
     resolvedRadiusKm: isUnboundedAll ? null : Number.isFinite(numericRadius) ? numericRadius : null,
-    isWithinSelectedRadius: (lat, lng) => {
+    isWithinSelectedRadius: (lat, lng, rowCity = null, streetAddress = null) => {
+      if (isCityAll) return true;
+      if (hasExplicitCity) {
+        const resolved = extractCityFromAddress(streetAddress, rowCity);
+        return Boolean(resolved && normalizeCityName(resolved) === normalizedTargetCity);
+      }
       if (!useRadiusFilter) return true;
       return (
         calculateDistanceKm(
@@ -741,6 +790,7 @@ async function mapCloudPotholeRow(
     longitude: Number(row.longitude),
     streetAddress: row.street_address || 'Via localizada por GPS',
     streetHint: row.street_address || 'Via localizada por GPS',
+    city: extractCityFromAddress(row.street_address, row.city),
     comment: row.comment || '',
     status: isFixed ? 'fixed' : 'open',
     statusLabel: isFixed ? 'Resolvido' : 'Em Aberto',
@@ -773,7 +823,7 @@ async function mapCloudPotholeRow(
  * Adaptador local em AsyncStorage (usado em Modo Demonstração e fallback offline).
  */
 export const LocalAsyncStoragePotholeAdapter = {
-  async listReports({ center = null, radiusKm = null } = {}) {
+  async listReports({ center = null, radiusKm = null, city = undefined } = {}) {
     try {
       const [raw, commentsMap] = await Promise.all([
         AsyncStorage.getItem(REPORTS_STORAGE_KEY),
@@ -788,10 +838,22 @@ export const LocalAsyncStoragePotholeAdapter = {
           : Number(item?.commentsCount) || 0;
         return {
           ...item,
+          city: extractCityFromAddress(item?.streetAddress, item?.city),
           commentsCount: localCount,
           hasComments: localCount > 0,
         };
       });
+      if (city === 'all') {
+        return list;
+      }
+      if (typeof city === 'string' && city.trim().length > 0) {
+        const targetNorm = normalizeCityName(city);
+        return list.filter(
+          (item) =>
+            normalizeCityName(extractCityFromAddress(item?.streetAddress, item?.city)) ===
+            targetNorm
+        );
+      }
       const isUnboundedAll = radiusKm === null || radiusKm === 'all';
       const hasValidCenter =
         center &&
@@ -813,6 +875,18 @@ export const LocalAsyncStoragePotholeAdapter = {
     } catch {
       return [];
     }
+  },
+
+  async listAvailableCities() {
+    const list = await this.listReports({ city: 'all' });
+    const counts = new Map();
+    for (const item of list) {
+      const c = extractCityFromAddress(item?.streetAddress, item?.city);
+      if (c) counts.set(c, (counts.get(c) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([city, count]) => ({ city, count }))
+      .sort((a, b) => b.count - a.count || a.city.localeCompare(b.city, 'pt-BR'));
   },
 
   async applySeedOverrides(seedList = []) {
@@ -1201,9 +1275,13 @@ export const LocalAsyncStoragePotholeAdapter = {
     return true;
   },
 
-  async fetchWeeklyRanking({ userLocation = null, radiusKm = null } = {}) {
+  async fetchWeeklyRanking({ userLocation = null, radiusKm = null, city = undefined } = {}) {
     const { startDate, endDate, startIso, endIso, rangeLabel } = getCurrentWeekRange();
-    const { resolvedRadiusKm } = buildRadiusScopeChecker(userLocation, radiusKm);
+    const { resolvedRadiusKm, resolvedCity } = buildRadiusScopeChecker(
+      userLocation,
+      radiusKm,
+      city
+    );
     const startTs = startDate.getTime();
     const endTs = endDate.getTime();
     const isWithinWeek = (iso) => {
@@ -1213,7 +1291,7 @@ export const LocalAsyncStoragePotholeAdapter = {
 
     try {
       const [reports, commentsMap] = await Promise.all([
-        this.listReports({ center: userLocation, radiusKm: resolvedRadiusKm }),
+        this.listReports({ center: userLocation, radiusKm: resolvedRadiusKm, city: resolvedCity }),
         readLocalCommentsMap(),
       ]);
 
@@ -1399,34 +1477,75 @@ export const SupabasePotholeAdapter = {
     return LocalAsyncStoragePotholeAdapter.applySeedOverrides(seedList);
   },
 
-  async listReports({ center = null, radiusKm = null, bounds = null, isDemoSession = false } = {}) {
+  async listAvailableCities() {
     if (!isSupabaseConfigured()) {
-      const local = await LocalAsyncStoragePotholeAdapter.listReports({ center, radiusKm });
+      return LocalAsyncStoragePotholeAdapter.listAvailableCities();
+    }
+    try {
+      let { data, error } = await supabase
+        .from('potholes')
+        .select('city, street_address')
+        .limit(1000);
+      if (error && (error.code === '42703' || String(error.message || '').includes('city'))) {
+        ({ data, error } = await supabase.from('potholes').select('street_address').limit(1000));
+      }
+      if (error || !Array.isArray(data)) return [];
+      const counts = new Map();
+      for (const row of data) {
+        const c = extractCityFromAddress(row?.street_address, row?.city);
+        if (c) counts.set(c, (counts.get(c) || 0) + 1);
+      }
+      return Array.from(counts.entries())
+        .map(([city, count]) => ({ city, count }))
+        .sort((a, b) => b.count - a.count || a.city.localeCompare(b.city, 'pt-BR'));
+    } catch {
+      return [];
+    }
+  },
+
+  async listReports({
+    center = null,
+    radiusKm = null,
+    bounds = null,
+    city = undefined,
+    isDemoSession = false,
+  } = {}) {
+    if (!isSupabaseConfigured()) {
+      const local = await LocalAsyncStoragePotholeAdapter.listReports({ center, radiusKm, city });
       return isDemoSession ? local.map(maskPotholeForDemo) : local;
     }
 
     try {
-      const isUnboundedAll = radiusKm === null || radiusKm === 'all';
+      const isCityAll = city === 'all';
+      const hasExplicitCity = typeof city === 'string' && city.trim().length > 0 && !isCityAll;
+      const normalizedTargetCity = hasExplicitCity ? normalizeCityName(city) : '';
+
+      const isUnboundedAll = isCityAll || radiusKm === null || radiusKm === 'all';
       const hasValidCenter =
         center &&
         Number.isFinite(Number(center.latitude)) &&
         Number.isFinite(Number(center.longitude));
       const numericRadius = isUnboundedAll ? NaN : Number(radiusKm);
       const useRadiusFilter =
-        !isUnboundedAll && hasValidCenter && Number.isFinite(numericRadius) && numericRadius > 0;
+        !hasExplicitCity &&
+        !isUnboundedAll &&
+        hasValidCenter &&
+        Number.isFinite(numericRadius) &&
+        numericRadius > 0;
 
-      const queryBounds = isUnboundedAll
-        ? null
-        : useRadiusFilter
-          ? getBoundingBoxForRadius(center.latitude, center.longitude, numericRadius)
-          : bounds;
+      const queryBounds =
+        hasExplicitCity || isUnboundedAll
+          ? null
+          : useRadiusFilter
+            ? getBoundingBoxForRadius(center.latitude, center.longitude, numericRadius)
+            : bounds;
 
       const buildListQuery = (selectCols) => {
         let q = supabase
           .from('potholes')
           .select(selectCols)
           .order('created_at', { ascending: false })
-          .limit(isUnboundedAll ? 1000 : useRadiusFilter ? 300 : 150);
+          .limit(hasExplicitCity || isUnboundedAll ? 1000 : useRadiusFilter ? 300 : 150);
 
         if (
           queryBounds &&
@@ -1446,10 +1565,15 @@ export const SupabasePotholeAdapter = {
 
       const BASE_SELECT_COLS =
         'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at';
-      const EXTENDED_SELECT_COLS = `${BASE_SELECT_COLS}, problem_type, severity`;
+      const EXTENDED_SELECT_COLS = `${BASE_SELECT_COLS}, problem_type, severity, city`;
 
       let { data: rows, error } = await buildListQuery(EXTENDED_SELECT_COLS);
-      if (error && (error.code === '42703' || String(error.message || '').includes('problem_type'))) {
+      if (
+        error &&
+        (error.code === '42703' ||
+          String(error.message || '').includes('problem_type') ||
+          String(error.message || '').includes('city'))
+      ) {
         ({ data: rows, error } = await buildListQuery(BASE_SELECT_COLS));
       }
       if (error) {
@@ -1457,7 +1581,13 @@ export const SupabasePotholeAdapter = {
       }
 
       let potholeRows = Array.isArray(rows) ? rows : [];
-      if (useRadiusFilter) {
+      if (hasExplicitCity) {
+        potholeRows = potholeRows.filter(
+          (row) =>
+            normalizeCityName(extractCityFromAddress(row?.street_address, row?.city)) ===
+            normalizedTargetCity
+        );
+      } else if (useRadiusFilter) {
         potholeRows = potholeRows.filter(
           (row) =>
             calculateDistanceKm(
@@ -1596,7 +1726,8 @@ export const SupabasePotholeAdapter = {
 
     const BASE_SELECT_COLS =
       'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at';
-    const EXTENDED_SELECT_COLS = `${BASE_SELECT_COLS}, problem_type, severity`;
+    const EXTENDED_SELECT_COLS = `${BASE_SELECT_COLS}, problem_type, severity, city`;
+    const resolvedCityForInsert = extractCityFromAddress(cleanStreet, payload?.city);
 
     let { data, error } = await supabase
       .from('potholes')
@@ -1604,11 +1735,17 @@ export const SupabasePotholeAdapter = {
         ...baseInsertPayload,
         problem_type: problemType || 'pothole',
         severity: severity || 'medium',
+        ...(resolvedCityForInsert ? { city: resolvedCityForInsert } : {}),
       })
       .select(EXTENDED_SELECT_COLS)
       .single();
 
-    if (error && (error.code === '42703' || String(error.message || '').includes('problem_type'))) {
+    if (
+      error &&
+      (error.code === '42703' ||
+        String(error.message || '').includes('problem_type') ||
+        String(error.message || '').includes('city'))
+    ) {
       ({ data, error } = await supabase
         .from('potholes')
         .insert(baseInsertPayload)
@@ -2198,27 +2335,46 @@ export const SupabasePotholeAdapter = {
     return true;
   },
 
-  async fetchWeeklyRanking({ userLocation = null, radiusKm = null, isDemoSession = false } = {}) {
+  async fetchWeeklyRanking({
+    userLocation = null,
+    radiusKm = null,
+    city = undefined,
+    isDemoSession = false,
+  } = {}) {
     if (!isSupabaseConfigured()) {
       return LocalAsyncStoragePotholeAdapter.fetchWeeklyRanking({
         userLocation,
         radiusKm,
+        city,
         isDemoSession,
       });
     }
 
     const { startIso, endIso, rangeLabel } = getCurrentWeekRange();
-    const { resolvedRadiusKm, isWithinSelectedRadius } = buildRadiusScopeChecker(
+    const { resolvedRadiusKm, resolvedCity, isWithinSelectedRadius } = buildRadiusScopeChecker(
       userLocation,
-      radiusKm
+      radiusKm,
+      city
     );
 
-    const [potholesRes, updatesRes, commentsRes] = await Promise.all([
-      supabase
+    const fetchWeekPotholes = async () => {
+      let res = await supabase
         .from('potholes')
-        .select('id, user_id, author_nickname, is_anonymous, latitude, longitude, created_at')
+        .select('id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, city, created_at')
         .gte('created_at', startIso)
-        .lte('created_at', endIso),
+        .lte('created_at', endIso);
+      if (res.error && (res.error.code === '42703' || String(res.error.message || '').includes('city'))) {
+        res = await supabase
+          .from('potholes')
+          .select('id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, created_at')
+          .gte('created_at', startIso)
+          .lte('created_at', endIso);
+      }
+      return res;
+    };
+
+    const [potholesRes, updatesRes, commentsRes] = await Promise.all([
+      fetchWeekPotholes(),
       supabase
         .from('pothole_updates')
         .select(
@@ -2254,7 +2410,7 @@ export const SupabasePotholeAdapter = {
       potholeMetaById.set(p.id, {
         userId: p.user_id || null,
         createdAtIso: p.created_at || '',
-        inScope: isWithinSelectedRadius(p.latitude, p.longitude),
+        inScope: isWithinSelectedRadius(p.latitude, p.longitude, p.city, p.street_address),
       });
     }
 
@@ -2274,17 +2430,23 @@ export const SupabasePotholeAdapter = {
     }
 
     if (missingPotholeIds.length > 0) {
-      const { data: parentRows } = await supabase
+      let { data: parentRows, error: parentErr } = await supabase
         .from('potholes')
-        .select('id, user_id, latitude, longitude, created_at')
+        .select('id, user_id, latitude, longitude, street_address, city, created_at')
         .in('id', missingPotholeIds);
+      if (parentErr && (parentErr.code === '42703' || String(parentErr.message || '').includes('city'))) {
+        ({ data: parentRows } = await supabase
+          .from('potholes')
+          .select('id, user_id, latitude, longitude, street_address, created_at')
+          .in('id', missingPotholeIds));
+      }
       if (Array.isArray(parentRows)) {
         for (const p of parentRows) {
           if (!p?.id) continue;
           potholeMetaById.set(p.id, {
             userId: p.user_id || null,
             createdAtIso: p.created_at || '',
-            inScope: isWithinSelectedRadius(p.latitude, p.longitude),
+            inScope: isWithinSelectedRadius(p.latitude, p.longitude, p.city, p.street_address),
           });
         }
       }
@@ -2563,6 +2725,7 @@ export const SupabasePotholeAdapter = {
 export function createPotholeRepository(adapter) {
   return {
     listReports: (options) => adapter.listReports(options),
+    listAvailableCities: () => adapter.listAvailableCities(),
     getReportById: (potholeId, options) => adapter.getReportById(potholeId, options),
     recordUniqueView: (potholeId) => recordUniquePotholeView(potholeId),
     applySeedOverrides: (seedList) => adapter.applySeedOverrides(seedList),
