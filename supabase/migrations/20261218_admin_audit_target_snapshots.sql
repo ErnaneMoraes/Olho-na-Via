@@ -61,6 +61,7 @@ begin
 end;
 $$;
 
+drop function if exists public.admin_delete_user_account(uuid);
 create or replace function public.admin_delete_user_account(target_user_id uuid)
 returns boolean
 language plpgsql
@@ -102,7 +103,10 @@ begin
   return true;
 end;
 $$;
+revoke all on function public.admin_delete_user_account(uuid) from public;
+grant execute on function public.admin_delete_user_account(uuid) to authenticated;
 
+drop function if exists public.admin_set_admin_role(uuid, boolean);
 create or replace function public.admin_set_admin_role(target_user_id uuid, make_admin boolean)
 returns boolean
 language plpgsql
@@ -143,7 +147,10 @@ begin
   return true;
 end;
 $$;
+revoke all on function public.admin_set_admin_role(uuid, boolean) from public;
+grant execute on function public.admin_set_admin_role(uuid, boolean) to authenticated;
 
+drop function if exists public.admin_set_user_blocked(uuid, boolean);
 create or replace function public.admin_set_user_blocked(target_user_id uuid, blocked boolean)
 returns boolean
 language plpgsql
@@ -191,7 +198,10 @@ begin
   return true;
 end;
 $$;
+revoke all on function public.admin_set_user_blocked(uuid, boolean) from public;
+grant execute on function public.admin_set_user_blocked(uuid, boolean) to authenticated;
 
+drop function if exists public.admin_set_force_password_change(uuid, boolean);
 create or replace function public.admin_set_force_password_change(
   target_user_id uuid,
   required boolean
@@ -238,3 +248,5 @@ begin
   return true;
 end;
 $$;
+revoke all on function public.admin_set_force_password_change(uuid, boolean) from public, anon;
+grant execute on function public.admin_set_force_password_change(uuid, boolean) to authenticated;
