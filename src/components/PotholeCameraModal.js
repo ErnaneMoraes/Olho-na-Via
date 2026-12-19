@@ -171,6 +171,20 @@ async function captureFreshShutterCoords(fallbackCoords) {
   return normalizeFallbackCoords(fallbackCoords);
 }
 
+function getActiveWebVideoTrack() {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return null;
+  const videos = document.querySelectorAll('video');
+  for (const video of videos) {
+    const stream = video?.srcObject;
+    if (stream && typeof stream.getVideoTracks === 'function') {
+      const tracks = stream.getVideoTracks();
+      const liveTrack = tracks.find((t) => t && t.readyState === 'live');
+      if (liveTrack) return liveTrack;
+    }
+  }
+  return null;
+}
+
 export function PotholeCameraModal({
   visible,
   onClose,
@@ -201,6 +215,7 @@ export function PotholeCameraModal({
   const [noticeAccepted, setNoticeAccepted] = useState(false);
   const [checkingDailyNotice, setCheckingDailyNotice] = useState(true);
   const [flashEnabled, setFlashEnabled] = useState(false);
+  const [webTorchSupported, setWebTorchSupported] = useState(false);
   const [cameraSoundOn, setCameraSoundOn] = useState(Boolean(appSoundsEnabled));
   const [isCapturingPhoto, setIsCapturingPhoto] = useState(false);
   const [checkingSafety, setCheckingSafety] = useState(false);
@@ -417,6 +432,7 @@ export function PotholeCameraModal({
       setNoticeAccepted(false);
       setCheckingDailyNotice(true);
       setFlashEnabled(false);
+      setWebTorchSupported(false);
       setCameraSoundOn(Boolean(appSoundsEnabled));
       setIsCapturingPhoto(false);
       setCheckingSafety(false);
@@ -475,6 +491,39 @@ export function PotholeCameraModal({
     requestPermission,
     clearFocusState,
   ]);
+
+  useEffect(() => {
+    if (!visible || !isWeb || !isCameraReady) {
+      setWebTorchSupported(false);
+      return undefined;
+    }
+    let cancelled = false;
+    const detectTorch = () => {
+      if (cancelled) return;
+      const track = getActiveWebVideoTrack();
+      const caps = typeof track?.getCapabilities === 'function' ? track.getCapabilities() : null;
+      if (caps && caps.torch) {
+        setWebTorchSupported(true);
+      }
+    };
+    detectTorch();
+    const t1 = setTimeout(detectTorch, 350);
+    const t2 = setTimeout(detectTorch, 1000);
+    return () => {
+      cancelled = true;
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [visible, isWeb, isCameraReady]);
+
+  useEffect(() => {
+    if (!isWeb || !webTorchSupported) return undefined;
+    const track = getActiveWebVideoTrack();
+    if (track && typeof track.applyConstraints === 'function') {
+      track.applyConstraints({ advanced: [{ torch: Boolean(visible && flashEnabled) }] }).catch(() => {});
+    }
+    return undefined;
+  }, [visible, isWeb, webTorchSupported, flashEnabled]);
 
   const handleCancel = async () => {
     if (isCapturingPhoto || checkingSafety) return;
@@ -889,32 +938,32 @@ export function PotholeCameraModal({
               </Text>
             </View>
 
-            {!isWeb && facing === 'back' ? (
-              <View style={styles.hudRightActions}>
-                <Pressable
-                  onPress={() => setCameraSoundOn((v) => !v)}
-                  disabled={isCapturingPhoto || checkingSafety}
-                  accessibilityLabel={
-                    cameraSoundOn ? 'Desativar som da câmera' : 'Ativar som da câmera'
-                  }
-                  style={[
-                    styles.hudIconBtn,
-                    {
-                      backgroundColor: cameraSoundOn ? colors.accentSoft : colors.card,
-                      borderColor: cameraSoundOn ? colors.primary : colors.border,
-                      borderWidth,
-                      borderRadius: 22,
-                      opacity: isCapturingPhoto || checkingSafety ? 0.5 : 1,
-                    },
-                  ]}
-                >
-                  <FontAwesome6
-                    name={cameraSoundOn ? 'volume-high' : 'volume-xmark'}
-                    size={16}
-                    color={cameraSoundOn ? colors.primary : colors.textSecondary}
-                  />
-                </Pressable>
+            <View style={styles.hudRightActions}>
+              <Pressable
+                onPress={() => setCameraSoundOn((v) => !v)}
+                disabled={isCapturingPhoto || checkingSafety}
+                accessibilityLabel={
+                  cameraSoundOn ? 'Desativar som da câmera' : 'Ativar som da câmera'
+                }
+                style={[
+                  styles.hudIconBtn,
+                  {
+                    backgroundColor: cameraSoundOn ? colors.accentSoft : colors.card,
+                    borderColor: cameraSoundOn ? colors.primary : colors.border,
+                    borderWidth,
+                    borderRadius: 22,
+                    opacity: isCapturingPhoto || checkingSafety ? 0.5 : 1,
+                  },
+                ]}
+              >
+                <FontAwesome6
+                  name={cameraSoundOn ? 'volume-high' : 'volume-xmark'}
+                  size={16}
+                  color={cameraSoundOn ? colors.primary : colors.textSecondary}
+                />
+              </Pressable>
 
+              {(!isWeb || webTorchSupported) && facing === 'back' ? (
                 <Pressable
                   onPress={() => setFlashEnabled((v) => !v)}
                   disabled={isCapturingPhoto || checkingSafety}
@@ -936,10 +985,8 @@ export function PotholeCameraModal({
                     color={flashEnabled ? colors.warning : colors.textSecondary}
                   />
                 </Pressable>
-              </View>
-            ) : (
-              <View style={styles.hudSpacer} />
-            )}
+              ) : null}
+            </View>
           </View>
 
           <View style={[styles.privacyReminderPill, { backgroundColor: colors.overlay }]}>

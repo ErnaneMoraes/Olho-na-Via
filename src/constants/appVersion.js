@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.27';
-export const APP_BUILD_TAG = '2026.12.19-resolved-7d-14d-lifecycle';
+export const APP_VERSION = '1.9.28';
+export const APP_BUILD_TAG = '2026.12.19-camera-web-sound-and-torch';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.28',
+    date: '19/12/2026',
+    title: 'Botões de Som e Flash na Câmera Web',
+    highlights: [
+      'Corrigida a exibição do botão de som da câmera também na versão Web.',
+      'Adicionado suporte ao controle de flash (lanterna) no navegador quando suportado pela câmera do aparelho.',
+    ],
+  },
   {
     version: '1.9.27',
     date: '19/12/2026',
