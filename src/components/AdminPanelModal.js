@@ -150,7 +150,7 @@ export function AdminPanelModal({
   const [recoveredParentPhoto, setRecoveredParentPhoto] = useState(null);
   const [restoringPhoto, setRestoringPhoto] = useState(false);
 
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
   const isDesktopLayout = isWeb && windowWidth >= 900;
 
@@ -815,7 +815,7 @@ export function AdminPanelModal({
         {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
-          paddingBottom: Math.max(8, insets.bottom),
+          paddingBottom: 8,
         },
       ]}
     >
@@ -2326,18 +2326,24 @@ export function AdminPanelModal({
   const content = (
     <View
       style={[
-        isDesktopLayout ? styles.screenCardDesktop : styles.screen,
+        isDesktopLayout ? styles.screenCardDesktop : styles.screenCardMobile,
+        cardShadow,
         isDesktopLayout
           ? {
               maxWidth: Math.min(1120, Math.max(760, windowWidth - 40)),
               height: '88dvh',
             }
-          : null,
+          : {
+              maxWidth: Math.min(520, Math.max(280, windowWidth - 24)),
+              height: isWeb ? '88dvh' : Math.round(windowHeight * 0.88),
+            },
         {
           backgroundColor: colors.background,
-          paddingTop: topSafePadding,
+          borderColor: colors.border,
+          borderWidth,
+          borderRadius: radiusCard,
+          paddingTop: 14,
         },
-        isDesktopLayout ? [cardShadow, { borderColor: colors.border, borderWidth }] : null,
       ]}
     >
       <View
@@ -2524,15 +2530,24 @@ export function AdminPanelModal({
   return (
     <Modal
       visible={visible}
-      transparent={isDesktopLayout}
+      transparent
+      statusBarTranslucent
       animationType={isDesktopLayout ? 'fade' : 'slide'}
       onRequestClose={handleRequestClose}
     >
-      {isDesktopLayout ? (
-        <View style={[styles.webBackdrop, { justifyContent: 'center' }]}>{content}</View>
-      ) : (
-        content
-      )}
+      <View
+        style={[
+          styles.webBackdrop,
+          {
+            backgroundColor: colors.overlay,
+            justifyContent: 'center',
+            paddingTop: Math.max(16, insets.top + 8),
+            paddingBottom: Math.max(16, insets.bottom + 8),
+          },
+        ]}
+      >
+        {content}
+      </View>
     </Modal>
   );
 }
@@ -3074,6 +3089,12 @@ const styles = StyleSheet.create({
   screenCardDesktop: {
     width: '100%',
     borderRadius: 24,
+    overflow: 'hidden',
+  },
+  screenCardMobile: {
+    width: '100%',
+    borderRadius: 24,
+    paddingHorizontal: 14,
     overflow: 'hidden',
   },
   headerDesktop: {

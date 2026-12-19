@@ -261,6 +261,84 @@ export function AdminOverviewView({
   );
 }
 
+function parseLogMetadata(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'object' && !Array.isArray(raw)) return raw;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+const LOG_BADGE_LABELS = {
+  ADMIN_TEST_NOTIFICATION: 'Teste Notif.',
+  ADMIN_BROADCAST_NOTIFICATION: 'Aviso Geral',
+  FORCE_PASSWORD_CHANGE_ENABLED: 'Troca Senha',
+  FORCE_PASSWORD_CHANGE_CLEARED: 'Senha Liberada',
+  DELETE_POTHOLE: 'Exclusão Relato',
+  DELETE_UPDATE: 'Exclusão Foto',
+  DELETE_PROFILE: 'Apagar Perfil',
+  DELETE_FULL_ACCOUNT: 'Excluir Conta',
+  GRANT_ADMIN: 'Admin +',
+  REVOKE_ADMIN: 'Admin -',
+  BLOCK_USER: 'Bloqueio',
+  UNBLOCK_USER: 'Desbloqueio',
+  PROMOTE_UPDATE_TO_POTHOLE: 'Promoção Foto',
+  RESTORE_POTHOLE_PHOTO: 'Restauração Foto',
+  LOGIN_SUCCESS: 'Login OK',
+  LOGIN_FAILED: 'Falha Login',
+  SIGNUP_SUCCESS: 'Cadastro OK',
+  SIGNUP_ERROR: 'Erro Cadastro',
+  STORAGE_UPLOAD_ERROR: 'Erro Upload',
+};
+
+function formatShortLogBadge(code) {
+  const key = String(code || '').trim();
+  return LOG_BADGE_LABELS[key] || key || 'Evento';
+}
+
+function formatMetadataRows(metadata, profileNameMap, shortId) {
+  const obj = parseLogMetadata(metadata);
+  const rows = [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === null || v === undefined || v === '') continue;
+    if (k === 'notif_type' || k === 'notifType') {
+      rows.push({
+        label: 'Canal',
+        value: v === 'ranking' ? 'Ranking Semanal (Troféu)' : 'Atividade / Comentário (Sininho)',
+      });
+    } else if (k === 'target_user_id' || k === 'targetUserId') {
+      rows.push({
+        label: 'Destinatário',
+        value: profileNameMap[v] || shortId(v),
+      });
+    } else if (k === 'send_to_all' || k === 'sendToAll') {
+      rows.push({
+        label: 'Alcance',
+        value: v ? 'Todos os usuários (Broadcast)' : 'Usuário específico',
+      });
+    } else if (k === 'removedFilesCount') {
+      rows.push({ label: 'Arquivos removidos', value: String(v) });
+    } else if (k === 'updatesCount') {
+      rows.push({ label: 'Atualizações vinculadas', value: String(v) });
+    } else if (k === 'isAdmin') {
+      rows.push({ label: 'Privilégio', value: v ? 'Administrador' : 'Cidadão' });
+    } else if (k === 'rawCode' || k === 'rawMessage') {
+      rows.push({ label: 'Detalhe técnico', value: String(v) });
+    } else if (k === 'customTitle' || k === 'title') {
+      rows.push({ label: 'Título', value: String(v) });
+    } else {
+      rows.push({ label: k, value: typeof v === 'object' ? JSON.stringify(v) : String(v) });
+    }
+  }
+  return rows;
+}
+
 const LOG_FILTERS = [
   { id: 'all', label: 'Todos' },
   { id: 'auth_fail', label: 'Falhas Login' },
@@ -313,7 +391,7 @@ export function AdminLogsView({
         platform: formatPlatformLabel(t.platform),
         appVersion: t.app_version || '-',
         createdAt: t.created_at,
-        metadata: t.metadata || {},
+        metadata: parseLogMetadata(t.metadata),
       });
     }
     for (const a of auditLogs) {
@@ -331,7 +409,7 @@ export function AdminLogsView({
         platform: 'Admin',
         appVersion: '-',
         createdAt: a.created_at,
-        metadata: a.details || {},
+        metadata: parseLogMetadata(a.details),
       });
     }
     items.sort((x, y) => (Date.parse(y.createdAt || 0) || 0) - (Date.parse(x.createdAt || 0) || 0));
@@ -381,16 +459,17 @@ export function AdminLogsView({
   };
 
   const getBadgeMeta = (item) => {
+    const shortLabel = formatShortLogBadge(item.code);
     if (item.category === 'signup_err' || item.category === 'app_err') {
-      return { bg: colors.dangerSoft, fg: colors.danger, label: item.code };
+      return { bg: colors.dangerSoft, fg: colors.danger, label: shortLabel };
     }
     if (item.category === 'auth_fail') {
-      return { bg: 'rgba(217, 119, 6, 0.16)', fg: colors.warning, label: item.code };
+      return { bg: 'rgba(217, 119, 6, 0.16)', fg: colors.warning, label: shortLabel };
     }
     if (item.category === 'auth_ok') {
-      return { bg: colors.successSoft, fg: colors.success, label: item.code };
+      return { bg: colors.successSoft, fg: colors.success, label: shortLabel };
     }
-    return { bg: colors.accentSoft, fg: colors.primary, label: item.code };
+    return { bg: colors.accentSoft, fg: colors.primary, label: shortLabel };
   };
 
   return (
@@ -502,15 +581,19 @@ export function AdminLogsView({
             {filteredLogs.map((item) => {
               const badge = getBadgeMeta(item);
               const isSelected = selectedLog?.id === item.id;
+              const detailRows =
+                !isDesktopLayout && isSelected
+                  ? formatMetadataRows(item.metadata, profileNameMap, shortId)
+                  : [];
               return (
                 <Pressable
                   key={item.id}
                   onPress={() => setSelectedLogId(isSelected && !isDesktopLayout ? null : item.id)}
                   style={[
                     styles.logRowCard,
-                    cardShadow,
+                    !isSelected ? cardShadow : null,
                     {
-                      backgroundColor: isSelected ? colors.accentSoft : colors.card,
+                      backgroundColor: colors.card,
                       borderColor: isSelected ? colors.primary : colors.border,
                       borderWidth: isSelected ? 1.5 : borderWidth,
                       borderRadius: radiusCard,
@@ -519,11 +602,12 @@ export function AdminLogsView({
                 >
                   <View style={styles.logRowTop}>
                     <View style={[styles.logBadge, { backgroundColor: badge.bg }]}>
-                      <Text style={[styles.logBadgeText, { color: badge.fg }]}>
+                      <Text numberOfLines={1} style={[styles.logBadgeText, { color: badge.fg }]}>
                         {badge.label}
                       </Text>
                     </View>
                     <Text
+                      numberOfLines={1}
                       style={[
                         styles.logMeta,
                         { color: colors.textMuted, fontVariant: typography.fontVariant },
@@ -542,15 +626,28 @@ export function AdminLogsView({
                   ) : null}
 
                   {!isDesktopLayout && isSelected ? (
-                    <View style={[styles.inlineDetailBox, { borderTopColor: colors.dividerColor }]}>
+                    <View
+                      style={[
+                        styles.inlineDetailBox,
+                        {
+                          backgroundColor: colors.surfaceMuted,
+                          borderColor: colors.border,
+                          borderRadius: radiusInput,
+                        },
+                      ]}
+                    >
                       <Text style={[styles.inlineDetailText, { color: colors.textSecondary }]}>
-                        Versão: {item.appVersion} • Origem: {item.source}
+                        Origem: {item.source === 'audit' ? 'Auditoria Admin' : 'Telemetria do App'}
+                        {item.appVersion && item.appVersion !== '-' ? ` • ${item.appVersion}` : ''}
                       </Text>
-                      {item.metadata && Object.keys(item.metadata).length > 0 ? (
-                        <Text style={[styles.inlineDetailMono, { color: colors.textMuted }]}>
-                          {JSON.stringify(item.metadata)}
+                      {detailRows.map((row, idx) => (
+                        <Text
+                          key={`${row.label}-${idx}`}
+                          style={[styles.inlineDetailText, { color: colors.text }]}
+                        >
+                          <Text style={{ fontWeight: '700' }}>{row.label}:</Text> {row.value}
                         </Text>
-                      ) : null}
+                      ))}
                     </View>
                   ) : null}
                 </Pressable>
@@ -580,10 +677,13 @@ export function AdminLogsView({
               </Text>
               <View style={styles.inspectorRows}>
                 <Text style={[styles.inspectorLine, { color: colors.textSecondary }]}>
-                  Código: {selectedLog.code}
+                  Origem: {selectedLog.source === 'audit' ? 'Auditoria Admin' : 'Telemetria do App'}
                 </Text>
                 <Text style={[styles.inspectorLine, { color: colors.textSecondary }]}>
-                  Plataforma: {selectedLog.platform} ({selectedLog.appVersion})
+                  Plataforma: {selectedLog.platform}
+                  {selectedLog.appVersion && selectedLog.appVersion !== '-'
+                    ? ` (${selectedLog.appVersion})`
+                    : ''}
                 </Text>
                 <Text style={[styles.inspectorLine, { color: colors.textSecondary }]}>
                   Data/Hora: {formatDateTimePtBr(selectedLog.createdAt)}
@@ -599,18 +699,31 @@ export function AdminLogsView({
                   </Text>
                 ) : null}
               </View>
-              {selectedLog.metadata && Object.keys(selectedLog.metadata).length > 0 ? (
-                <View
-                  style={[
-                    styles.metaJsonBox,
-                    { backgroundColor: colors.surfaceMuted, borderRadius: radiusInput },
-                  ]}
-                >
-                  <Text style={[styles.inlineDetailMono, { color: colors.text }]}>
-                    {JSON.stringify(selectedLog.metadata, null, 2)}
-                  </Text>
-                </View>
-              ) : null}
+              {(() => {
+                const detailRows = formatMetadataRows(
+                  selectedLog.metadata,
+                  profileNameMap,
+                  shortId
+                );
+                if (detailRows.length === 0) return null;
+                return (
+                  <View
+                    style={[
+                      styles.metaJsonBox,
+                      { backgroundColor: colors.surfaceMuted, borderRadius: radiusInput },
+                    ]}
+                  >
+                    {detailRows.map((row, idx) => (
+                      <Text
+                        key={`${row.label}-${idx}`}
+                        style={[styles.inlineDetailText, { color: colors.text }]}
+                      >
+                        <Text style={{ fontWeight: '700' }}>{row.label}:</Text> {row.value}
+                      </Text>
+                    ))}
+                  </View>
+                );
+              })()}
             </View>
           ) : null}
         </View>
@@ -672,16 +785,21 @@ const styles = StyleSheet.create({
   logsListCol: { flex: 1.3, gap: 8 },
   logsInspectorCol: { flex: 0.9 },
   logRowCard: { padding: 12, gap: 6 },
-  logRowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  logRowTop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 6,
+  },
   logBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   logBadgeText: { fontSize: 11, fontWeight: '800' },
-  logMeta: { fontSize: 11.5 },
+  logMeta: { fontSize: 11.5, flexShrink: 1 },
   logMessage: { fontSize: 13, fontWeight: '700', lineHeight: 18 },
   logSub: { fontSize: 12 },
-  inlineDetailBox: { borderTopWidth: 1, paddingTop: 8, marginTop: 4, gap: 4 },
-  inlineDetailText: { fontSize: 12 },
-  inlineDetailMono: { fontSize: 11.5, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
+  inlineDetailBox: { borderWidth: 1, padding: 10, marginTop: 4, gap: 4 },
+  inlineDetailText: { fontSize: 12, lineHeight: 17 },
   inspectorRows: { gap: 4 },
   inspectorLine: { fontSize: 12.5 },
-  metaJsonBox: { padding: 10 },
+  metaJsonBox: { padding: 10, gap: 4 },
 });

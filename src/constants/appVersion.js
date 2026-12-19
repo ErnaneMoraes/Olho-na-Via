@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.21';
-export const APP_BUILD_TAG = '2026.12.18-admin-panel-v2-and-remote-telemetry';
+export const APP_VERSION = '1.9.22';
+export const APP_BUILD_TAG = '2026.12.18-admin-panel-visual-polish';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.22',
+    date: '18/12/2026',
+    title: 'Acabamento Visual do Painel Admin e Formatação dos Logs',
+    highlights: [
+      'Painel Administrativo alinhado ao padrão visual do app (cartão com cantos arredondados, borda, sombra e fundo escurecido em todas as telas).',
+      'Detalhes dos logs agora exibem campos legíveis em português (sem JSON escapado ou UUID bruto), selos curtos sem corte na data e fundo sólido no item selecionado.',
+    ],
+  },
   {
     version: '1.9.21',
     date: '18/12/2026',
