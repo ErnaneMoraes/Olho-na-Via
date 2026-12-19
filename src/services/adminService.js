@@ -582,15 +582,43 @@ export async function fetchAdminAuditLogs(limit = 50) {
 /**
  * Carrega em paralelo todos os dados do Painel Administrativo para contagens das abas e visão Master-Detail.
  */
+export async function fetchAppTelemetryLogs(limit = 150) {
+  await requireAdminSession();
+
+  const { data, error } = await supabase
+    .from('app_telemetry_logs')
+    .select(
+      'id, created_at, category, severity, event_code, message, user_id, masked_email, platform, app_version, metadata'
+    )
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    const code = String(error.code || '').toUpperCase();
+    const msg = String(error.message || '').toLowerCase();
+    if (
+      code === '42P01' ||
+      code === 'PGRST205' ||
+      msg.includes('app_telemetry_logs')
+    ) {
+      return [];
+    }
+    throw createAdminError(`Erro ao carregar logs do aplicativo: ${error.message}`);
+  }
+
+  return Array.isArray(data) ? data : [];
+}
+
 export async function fetchAdminPanelSnapshot() {
   await requireAdminSession();
-  const [profiles, potholes, updates, auditLogs] = await Promise.all([
+  const [profiles, potholes, updates, auditLogs, telemetryLogs] = await Promise.all([
     fetchAdminProfiles(100),
     fetchAdminPotholes(100),
     fetchAdminUpdates(200),
-    fetchAdminAuditLogs(50),
+    fetchAdminAuditLogs(80),
+    fetchAppTelemetryLogs(150),
   ]);
-  return { profiles, potholes, updates, auditLogs };
+  return { profiles, potholes, updates, auditLogs, telemetryLogs };
 }
 
 /**

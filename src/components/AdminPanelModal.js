@@ -41,6 +41,7 @@ import {
   formatAdminRealAuthorLabel,
 } from '../services/adminService';
 import { AdminPromoteUpdateModal } from './AdminPromoteUpdateModal';
+import { AdminLogsView, AdminOverviewView } from './admin/AdminSubViews';
 import { submitAdminStatusModeration } from '../services/notificationService';
 import { formatDateTimePtBr } from '../services/potholeSeedService';
 
@@ -116,22 +117,24 @@ export function AdminPanelModal({
     notifyDataRestored,
   } = useAppSettings();
 
-  const [activeTab, setActiveTab] = useState('users'); // 'users' | 'potholes' | 'audit'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'moderation' | 'users' | 'logs' | 'comms'
   const [userSearch, setUserSearch] = useState('');
   const [selectedUserId, setSelectedUserId] = useState(null);
   const [reportStatusFilter, setReportStatusFilter] = useState('all'); // 'all' | 'open' | 'review' | 'fixed'
   const [selectedPotholeId, setSelectedPotholeId] = useState(null);
+  const [logUserFilterId, setLogUserFilterId] = useState(null);
 
   const [potholes, setPotholes] = useState([]);
   const [updates, setUpdates] = useState([]);
   const [profiles, setProfiles] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [telemetryLogs, setTelemetryLogs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [moderationBusy, setModerationBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const [testNotifOpen, setTestNotifOpen] = useState(false);
+  const [testNotifOpen, setTestNotifOpen] = useState(true);
   const [testNotifTargetUserId, setTestNotifTargetUserId] = useState(session?.userId || '');
   const [testNotifPickerOpen, setTestNotifPickerOpen] = useState(false);
   const [testNotifType, setTestNotifType] = useState('ranking'); // 'ranking' | 'comment'
@@ -147,12 +150,11 @@ export function AdminPanelModal({
   const [recoveredParentPhoto, setRecoveredParentPhoto] = useState(null);
   const [restoringPhoto, setRestoringPhoto] = useState(false);
 
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
-  const isCompactWidth = windowWidth < 600;
-  const isDesktopWeb = isWeb && windowWidth >= 768;
+  const isDesktopLayout = isWeb && windowWidth >= 900;
 
-  const topSafePadding = isWeb || inline
+  const topSafePadding = isDesktopLayout || inline
     ? 16
     : Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 12) + 8;
 
@@ -182,6 +184,7 @@ export function AdminPanelModal({
       setPotholes(snap.potholes || []);
       setUpdates(snap.updates || []);
       setAuditLogs(snap.auditLogs || []);
+      setTelemetryLogs(snap.telemetryLogs || []);
     } catch (err) {
       setErrorMsg(err?.message || 'Erro ao carregar dados administrativos.');
     } finally {
@@ -195,9 +198,10 @@ export function AdminPanelModal({
     } else if (!visible) {
       setSelectedUserId(null);
       setSelectedPotholeId(null);
+      setLogUserFilterId(null);
       setUserSearch('');
       setReportStatusFilter('all');
-      setTestNotifOpen(false);
+      setTestNotifOpen(true);
       setTestNotifPickerOpen(false);
       setTestNotifType('ranking');
       setTestNotifTitle('');
@@ -482,6 +486,7 @@ export function AdminPanelModal({
     setTestNotifPickerOpen(false);
     setTestNotifFeedback(null);
     setSelectedUserId(null);
+    setActiveTab('comms');
   };
 
   const handleToggleAdminRole = (profile) => {
@@ -666,7 +671,7 @@ export function AdminPanelModal({
       setSelectedUserId(null);
       return;
     }
-    if (activeTab === 'potholes' && selectedPotholeId) {
+    if (activeTab === 'moderation' && selectedPotholeId) {
       setSelectedPotholeId(null);
       return;
     }
@@ -735,66 +740,128 @@ export function AdminPanelModal({
     };
   };
 
-  const renderSegmentedTabs = () => {
-    const tabs = [
-      { id: 'users', label: 'Usuários', count: profiles.length, flex: 1 },
-      { id: 'potholes', label: 'Registros & Fotos', count: potholes.length, flex: 1.35 },
-      { id: 'audit', label: 'Auditoria', count: auditLogs.length, flex: 1 },
-    ];
+  const adminNavItems = [
+    { id: 'overview', label: 'Visão Geral', shortLabel: 'Resumo', icon: 'chart-pie' },
+    {
+      id: 'moderation',
+      label: `Moderação (${reportFilterCounts.review})`,
+      shortLabel: 'Fila',
+      icon: 'gavel',
+      badge: reportFilterCounts.review > 0 ? reportFilterCounts.review : null,
+    },
+    { id: 'users', label: `Usuários (${profiles.length})`, shortLabel: 'Usuários', icon: 'users' },
+    {
+      id: 'logs',
+      label: `Logs & Auth (${telemetryLogs.length + auditLogs.length})`,
+      shortLabel: 'Logs',
+      icon: 'shield-halved',
+    },
+    { id: 'comms', label: 'Avisos', shortLabel: 'Avisos', icon: 'bullhorn' },
+  ];
 
-    return (
-      <View
-        style={[
-          SharedStyles.contentContainer,
-          styles.segmentedBar,
-          {
-            backgroundColor: colors.surfaceMuted,
-            borderColor: colors.border,
-            borderWidth,
-            borderRadius: radiusButton,
-          },
-        ]}
-      >
-        {tabs.map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <Pressable
-              key={tab.id}
-              onPress={() => handleTabPress(tab.id)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              style={({ hovered, pressed }) => [
-                styles.segmentedTabBtn,
-                {
-                  flex: tab.flex,
-                  borderRadius: Math.max(8, radiusButton - 4),
-                  backgroundColor: active
-                    ? colors.primary
-                    : isWeb && hovered
-                      ? colors.card
-                      : 'transparent',
-                  opacity: pressed ? 0.85 : 1,
-                },
-                isWeb ? styles.webPointer : null,
+  const renderDesktopSidebar = () => (
+    <View
+      style={[
+        styles.desktopSidebar,
+        { backgroundColor: colors.surfaceMuted, borderRightColor: colors.border },
+      ]}
+    >
+      {adminNavItems.map((tab) => {
+        const active = activeTab === tab.id;
+        return (
+          <Pressable
+            key={tab.id}
+            onPress={() => handleTabPress(tab.id)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            style={({ hovered, pressed }) => [
+              styles.sidebarNavBtn,
+              {
+                backgroundColor: active
+                  ? colors.primary
+                  : hovered
+                    ? colors.card
+                    : 'transparent',
+                borderRadius: radiusButton,
+                opacity: pressed ? 0.86 : 1,
+              },
+              isWeb ? styles.webPointer : null,
+            ]}
+          >
+            <FontAwesome6
+              name={tab.icon}
+              size={14}
+              color={active ? colors.primaryText : colors.textSecondary}
+            />
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.sidebarNavText,
+                { color: active ? colors.primaryText : colors.text },
               ]}
             >
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.78}
-                style={[
-                  styles.segmentedTabText,
-                  { color: active ? colors.primaryText : colors.textSecondary },
-                ]}
-              >
-                {tab.label} ({tab.count})
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    );
-  };
+              {tab.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
+  const renderMobileBottomBar = () => (
+    <View
+      style={[
+        styles.mobileBottomBar,
+        {
+          backgroundColor: colors.card,
+          borderTopColor: colors.border,
+          paddingBottom: Math.max(8, insets.bottom),
+        },
+      ]}
+    >
+      {adminNavItems.map((tab) => {
+        const active = activeTab === tab.id;
+        return (
+          <Pressable
+            key={tab.id}
+            onPress={() => handleTabPress(tab.id)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            style={({ pressed }) => [
+              styles.mobileBottomTab,
+              isWeb ? styles.webPointer : null,
+              { opacity: pressed ? 0.78 : 1 },
+            ]}
+          >
+            <View style={styles.mobileTabIconWrap}>
+              <FontAwesome6
+                name={tab.icon}
+                size={15}
+                color={active ? colors.primary : colors.textMuted}
+              />
+              {tab.badge ? (
+                <View style={[styles.mobileTabBadge, { backgroundColor: colors.warning }]}>
+                  <Text style={styles.mobileTabBadgeText}>{tab.badge}</Text>
+                </View>
+              ) : null}
+            </View>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.mobileBottomTabText,
+                {
+                  color: active ? colors.primary : colors.textSecondary,
+                  fontWeight: active ? '700' : '600',
+                },
+              ]}
+            >
+              {tab.shortLabel}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 
   const renderUsersTab = () => {
     if (selectedUser) {
@@ -1032,6 +1099,33 @@ export function AdminPanelModal({
             </View>
 
             <View style={styles.actionsGridRow}>
+              <SecondaryButton
+                compact
+                label="Notificar"
+                icon="bell"
+                disabled={Boolean(busyId)}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                onPress={() => handleOpenTestForUser(selectedUser)}
+                style={[styles.flexOne, styles.actionBtnGuard]}
+              />
+              <SecondaryButton
+                compact
+                label="Ver Logs"
+                icon="shield-halved"
+                disabled={Boolean(busyId)}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                onPress={() => {
+                  setLogUserFilterId(selectedUser.id);
+                  setSelectedUserId(null);
+                  setActiveTab('logs');
+                }}
+                style={[styles.flexOne, styles.actionBtnGuard]}
+              />
+            </View>
+
+            <View style={styles.actionsGridRow}>
               <HoldToConfirmButton
                 compact
                 label="Segurar p/ Apagar Perfil"
@@ -1069,7 +1163,7 @@ export function AdminPanelModal({
 
     return (
       <View style={styles.listStack}>
-        {/* Ferramenta: Testar Notificações (Troféu ou Sininho) */}
+        {activeTab === 'comms' ? (
         <View
           style={[
             styles.itemCard,
@@ -1430,7 +1524,8 @@ export function AdminPanelModal({
             </View>
           ) : null}
         </View>
-
+        ) : (
+        <>
         <View
           style={[
             styles.searchWrap,
@@ -1547,6 +1642,8 @@ export function AdminPanelModal({
               );
             })}
           </View>
+        )}
+        </>
         )}
       </View>
     );
@@ -2192,49 +2289,34 @@ export function AdminPanelModal({
       );
     }
 
-    if (activeTab === 'audit') {
-      return auditLogs.length === 0 ? (
-        <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>
-          Nenhum registro de auditoria administrativa encontrado.
-        </Text>
-      ) : (
-        auditLogs.map((log) => (
-          <View
-            key={log.id}
-            style={[
-              styles.itemCard,
-              cardShadow,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                borderWidth,
-                borderRadius: radiusCard,
-              },
-            ]}
-          >
-            <View style={styles.itemTopRow}>
-              <Text style={[styles.itemTitle, { color: colors.primary }]}>
-                {translateAuditAction(log.action)}
-              </Text>
-              <Text
-                style={[
-                  styles.itemDate,
-                  { color: colors.textMuted, fontVariant: typography.fontVariant },
-                ]}
-              >
-                {formatDateTimePtBr(log.created_at)}
-              </Text>
-            </View>
-            <Text style={[styles.itemMeta, { color: colors.textSecondary }]}>
-              Alvo: {log.target_type || '-'} ({shortId(log.target_id)}) • Admin:{' '}
-              {shortId(log.admin_user_id || log.actor_id)}
-            </Text>
-          </View>
-        ))
+    if (activeTab === 'overview') {
+      return (
+        <AdminOverviewView
+          profiles={profiles}
+          potholes={potholes}
+          telemetryLogs={telemetryLogs}
+          isDesktopLayout={isDesktopLayout}
+          onNavigateTab={(tabId) => handleTabPress(tabId)}
+        />
       );
     }
 
-    if (activeTab === 'potholes') {
+    if (activeTab === 'logs') {
+      return (
+        <AdminLogsView
+          telemetryLogs={telemetryLogs}
+          auditLogs={auditLogs}
+          profiles={profiles}
+          isDesktopLayout={isDesktopLayout}
+          userFilterId={logUserFilterId}
+          onClearUserFilter={() => setLogUserFilterId(null)}
+          formatActionLabel={translateAuditAction}
+          shortId={shortId}
+        />
+      );
+    }
+
+    if (activeTab === 'moderation') {
       return renderReportsTab();
     }
 
@@ -2244,24 +2326,26 @@ export function AdminPanelModal({
   const content = (
     <View
       style={[
-        isWeb || inline ? styles.screenCardWeb : styles.screen,
-        isDesktopWeb ? styles.screenCardWebWide : null,
-        isWeb || inline
+        isDesktopLayout ? styles.screenCardDesktop : styles.screen,
+        isDesktopLayout
           ? {
-              maxWidth: Math.min(isDesktopWeb ? 640 : 520, Math.max(280, windowWidth - 32)),
-              maxHeight: isWeb ? '88dvh' : Math.round(windowHeight * 0.88),
+              maxWidth: Math.min(1120, Math.max(760, windowWidth - 40)),
+              height: '88dvh',
             }
           : null,
         {
           backgroundColor: colors.background,
           paddingTop: topSafePadding,
-          paddingBottom: isWeb ? 16 : Math.max(12, insets.bottom),
-          minHeight: isWeb && zoomMedia ? 340 : undefined,
         },
-        isWeb || inline ? [cardShadow, { borderColor: colors.border, borderWidth }] : null,
+        isDesktopLayout ? [cardShadow, { borderColor: colors.border, borderWidth }] : null,
       ]}
     >
-      <View style={[SharedStyles.contentContainer, styles.header]}>
+      <View
+        style={[
+          isDesktopLayout ? styles.headerDesktop : SharedStyles.contentContainer,
+          styles.header,
+        ]}
+      >
         <View style={styles.headerLeft}>
           <FontAwesome6 name="gavel" size={18} color={colors.danger} />
           <Text numberOfLines={1} style={[styles.headerTitle, { color: colors.text }]}>
@@ -2302,16 +2386,31 @@ export function AdminPanelModal({
         </View>
       </View>
 
-      {isAdmin ? renderSegmentedTabs() : null}
-
-      <ScrollView
-        style={isWeb || inline ? styles.webScroll : undefined}
-        contentContainerStyle={[SharedStyles.contentContainer, styles.scrollBody]}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        {renderContent()}
-      </ScrollView>
+      {isDesktopLayout ? (
+        <View style={[styles.desktopBodySplit, { borderTopColor: colors.border }]}>
+          {isAdmin ? renderDesktopSidebar() : null}
+          <ScrollView
+            style={styles.flexOne}
+            contentContainerStyle={styles.desktopScrollBody}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {renderContent()}
+          </ScrollView>
+        </View>
+      ) : (
+        <>
+          <ScrollView
+            style={styles.flexOne}
+            contentContainerStyle={[SharedStyles.contentContainer, styles.scrollBody]}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {renderContent()}
+          </ScrollView>
+          {isAdmin ? renderMobileBottomBar() : null}
+        </>
+      )}
 
       {promoteTarget ? (
         <AdminPromoteUpdateModal
@@ -2425,19 +2524,12 @@ export function AdminPanelModal({
   return (
     <Modal
       visible={visible}
-      transparent={isWeb}
-      animationType={isWeb ? 'fade' : 'slide'}
+      transparent={isDesktopLayout}
+      animationType={isDesktopLayout ? 'fade' : 'slide'}
       onRequestClose={handleRequestClose}
     >
-      {isWeb ? (
-        <View
-          style={[
-            styles.webBackdrop,
-            { justifyContent: isCompactWidth ? 'flex-end' : 'center' },
-          ]}
-        >
-          {content}
-        </View>
+      {isDesktopLayout ? (
+        <View style={[styles.webBackdrop, { justifyContent: 'center' }]}>{content}</View>
       ) : (
         content
       )}
@@ -2978,6 +3070,80 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 999,
     gap: 7,
+  },
+  screenCardDesktop: {
+    width: '100%',
+    borderRadius: 24,
+    overflow: 'hidden',
+  },
+  headerDesktop: {
+    width: '100%',
+    paddingHorizontal: 20,
+  },
+  desktopBodySplit: {
+    flex: 1,
+    flexDirection: 'row',
+    borderTopWidth: 1,
+  },
+  desktopSidebar: {
+    width: 224,
+    padding: 12,
+    gap: 6,
+    borderRightWidth: 1,
+  },
+  sidebarNavBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  sidebarNavText: {
+    fontSize: 13,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  desktopScrollBody: {
+    padding: 20,
+    gap: 12,
+  },
+  mobileBottomBar: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    paddingTop: 6,
+    paddingHorizontal: 4,
+  },
+  mobileBottomTab: {
+    flex: 1,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  mobileTabIconWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mobileTabBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -10,
+    minWidth: 15,
+    height: 15,
+    borderRadius: 8,
+    paddingHorizontal: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mobileTabBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9.5,
+    fontWeight: '800',
+  },
+  mobileBottomTabText: {
+    fontSize: 11,
+    textAlign: 'center',
   },
 });
 

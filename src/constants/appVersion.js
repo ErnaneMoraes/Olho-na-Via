@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.20';
-export const APP_BUILD_TAG = '2026.12.18-detail-tabs-and-daily-privacy-notice';
+export const APP_VERSION = '1.9.21';
+export const APP_BUILD_TAG = '2026.12.18-admin-panel-v2-and-remote-telemetry';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.21',
+    date: '18/12/2026',
+    title: 'Novo Painel Administrativo Completo e Logs de Autenticação/Erros',
+    highlights: [
+      'Novo Painel Administrativo com 5 áreas (Visão Geral, Moderação, Usuários, Logs & Auth e Avisos): layout amplo com menu lateral no Web Desktop e experiência idêntica com barra inferior no APK Android e Web Celular.',
+      'Telemetria remota LGPD-safe (app_telemetry_logs) registrando tentativas e falhas de login, erros de cadastro, erros de upload/GPS/câmera e ações administrativas em uma linha do tempo unificada com exportação JSON.',
+    ],
+  },
   {
     version: '1.9.20',
     date: '18/12/2026',
