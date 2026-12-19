@@ -44,6 +44,7 @@ import { AdminPromoteUpdateModal } from './AdminPromoteUpdateModal';
 import { AdminLogsView, AdminOverviewView } from './admin/AdminSubViews';
 import { submitAdminStatusModeration } from '../services/notificationService';
 import { formatDateTimePtBr } from '../services/potholeSeedService';
+import { getResolvedLifecycleStage } from '../services/potholeRepository';
 
 function notifyAdminError(title, message) {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
@@ -709,14 +710,19 @@ export function AdminPanelModal({
     const pendingCount = Number(item?.pending_review_count) || 0;
     const isReview = !isFixed && pendingCount > 0;
     if (isFixed) {
+      const stage = getResolvedLifecycleStage({
+        status: 'fixed',
+        resolvedAtIso: item?.resolved_at || item?.created_at || null,
+      });
+      const isArchived = stage === 'archived';
       return {
         key: 'fixed',
-        shortLabel: 'Resolvido',
-        fullLabel: 'Problema Resolvido',
+        shortLabel: isArchived ? 'Arquivado' : 'Resolvido',
+        fullLabel: isArchived ? 'Resolvido (Arquivado do mapa)' : 'Problema Resolvido',
         bg: colors.successSoft,
         color: colors.success,
         border: colors.success,
-        icon: 'circle-check',
+        icon: isArchived ? 'box-archive' : 'circle-check',
       };
     }
     if (isReview) {

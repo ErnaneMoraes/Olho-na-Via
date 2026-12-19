@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.26';
-export const APP_BUILD_TAG = '2026.12.18-admin-zoom-fix-and-searchable-city-hud';
+export const APP_VERSION = '1.9.27';
+export const APP_BUILD_TAG = '2026.12.19-resolved-7d-14d-lifecycle';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.27',
+    date: '19/12/2026',
+    title: 'Ciclo de Vida de 7 + 7 Dias para Relatos Resolvidos',
+    highlights: [
+      'Relatos marcados como resolvidos permanecem no mapa principal (Todos) por 7 dias para confirmação comunitária e continuam na aba Resolvidos por mais 7 dias (total de 14 dias).',
+      'Após 14 dias sem contestação, o relato é arquivado do mapa mantendo todo o histórico, Ranking Semanal e visualização no Painel Administrativo.',
+      'Adicionada coluna resolved_at com preenchimento automático para relatos já resolvidos.',
+    ],
+  },
   {
     version: '1.9.26',
     date: '18/12/2026',

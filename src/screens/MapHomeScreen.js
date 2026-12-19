@@ -63,6 +63,7 @@ import {
 } from '../services/geocodingService';
 import {
   calculateDistanceKm,
+  getResolvedLifecycleStage,
   isRealCityName,
   potholeRepository,
 } from '../services/potholeRepository';
@@ -1117,23 +1118,40 @@ export function MapHomeScreen({
   }, [isCenteringGps]);
 
   const filterCounts = useMemo(() => {
+    const nowMs = Date.now();
+    let all = 0;
     let open = 0;
     let fixed = 0;
     for (const item of potholes) {
-      if (item.status === 'fixed') fixed += 1;
-      else open += 1;
+      const stage = getResolvedLifecycleStage(item, nowMs);
+      if (stage === 'open') {
+        open += 1;
+        all += 1;
+      } else if (stage === 'main_and_resolved') {
+        fixed += 1;
+        all += 1;
+      } else if (stage === 'resolved_only') {
+        fixed += 1;
+      }
     }
-    return { all: potholes.length, open, fixed };
+    return { all, open, fixed };
   }, [potholes]);
 
   const filteredPotholes = useMemo(() => {
+    const nowMs = Date.now();
     if (statusFilter === 'open') {
-      return potholes.filter((item) => item.status !== 'fixed');
+      return potholes.filter((item) => getResolvedLifecycleStage(item, nowMs) === 'open');
     }
     if (statusFilter === 'fixed') {
-      return potholes.filter((item) => item.status === 'fixed');
+      return potholes.filter((item) => {
+        const stage = getResolvedLifecycleStage(item, nowMs);
+        return stage === 'main_and_resolved' || stage === 'resolved_only';
+      });
     }
-    return potholes;
+    return potholes.filter((item) => {
+      const stage = getResolvedLifecycleStage(item, nowMs);
+      return stage === 'open' || stage === 'main_and_resolved';
+    });
   }, [potholes, statusFilter]);
 
   const handleRegionChange = useCallback((payload) => {

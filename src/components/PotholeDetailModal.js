@@ -55,10 +55,14 @@ import {
 } from '../services/notificationService';
 import { deletePotholePhotos } from '../services/potholeMediaService';
 import {
+  getResolvedAgeDays,
+  getResolvedLifecycleStage,
   getVerificationCooldownInfo,
   isInitialSnapshotVerification,
   potholeRepository,
   recordUniquePotholeView,
+  RESOLVED_MAIN_MAP_DAYS,
+  RESOLVED_TAB_MAX_DAYS,
 } from '../services/potholeRepository';
 import { formatDateTimePtBr } from '../services/potholeSeedService';
 
@@ -1723,6 +1727,48 @@ export function PotholeDetailModal({
                     </Text>
                   </View>
                 </View>
+
+                {isFixed ? (() => {
+                  const stage = getResolvedLifecycleStage(pothole);
+                  const ageDays = getResolvedAgeDays(pothole) ?? 0;
+                  const mainDaysLeft = Math.max(1, Math.ceil(RESOLVED_MAIN_MAP_DAYS - ageDays));
+                  const tabDaysLeft = Math.max(1, Math.ceil(RESOLVED_TAB_MAX_DAYS - ageDays));
+                  let lifecycleNote = '';
+                  if (stage === 'main_and_resolved') {
+                    lifecycleNote = `Janela de confirmação: permanece no mapa principal por ${mainDaysLeft} ${mainDaysLeft === 1 ? 'dia' : 'dias'} (e em Resolvidos por ${tabDaysLeft} ${tabDaysLeft === 1 ? 'dia' : 'dias'}) se não for reaberto.`;
+                  } else if (stage === 'resolved_only') {
+                    lifecycleNote = `Oculto do mapa principal após 7 dias • Visível em Resolvidos por mais ${tabDaysLeft} ${tabDaysLeft === 1 ? 'dia' : 'dias'}.`;
+                  } else {
+                    lifecycleNote = 'Arquivado do mapa após 14 dias sem contestação (histórico preservado).';
+                  }
+                  return (
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 8,
+                        marginTop: 8,
+                        paddingHorizontal: 10,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        backgroundColor: colors.successSoft,
+                      }}
+                    >
+                      <FontAwesome6 name="clock-rotate-left" size={12} color={colors.success} />
+                      <Text
+                        style={{
+                          flex: 1,
+                          fontSize: 12,
+                          lineHeight: 16,
+                          fontWeight: '600',
+                          color: colors.success,
+                        }}
+                      >
+                        {lifecycleNote}
+                      </Text>
+                    </View>
+                  );
+                })() : null}
               </View>
 
               {/* Barra de abas: Resumo | Comentários | Histórico */}

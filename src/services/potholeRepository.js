@@ -763,6 +763,31 @@ async function recoverOriginalPhotoForPothole(pothole) {
   }
 }
 
+export const RESOLVED_MAIN_MAP_DAYS = 7;
+export const RESOLVED_TAB_MAX_DAYS = 14;
+
+export function getResolvedAgeDays(pothole, nowMs = Date.now()) {
+  if (!pothole || pothole.status !== 'fixed') return null;
+  let iso = pothole.resolvedAtIso || null;
+  if (!iso && Array.isArray(pothole.verifications)) {
+    const fixedVer = pothole.verifications.find((v) => v?.status === 'fixed' && v?.createdAtIso);
+    if (fixedVer) iso = fixedVer.createdAtIso;
+  }
+  if (!iso) iso = pothole.createdAtIso || null;
+  if (!iso) return 0;
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return 0;
+  return Math.max(0, (nowMs - parsed) / 86400000);
+}
+
+export function getResolvedLifecycleStage(pothole, nowMs = Date.now()) {
+  if (!pothole || pothole.status !== 'fixed') return 'open';
+  const ageDays = getResolvedAgeDays(pothole, nowMs);
+  if (ageDays === null || ageDays <= RESOLVED_MAIN_MAP_DAYS) return 'main_and_resolved';
+  if (ageDays <= RESOLVED_TAB_MAX_DAYS) return 'resolved_only';
+  return 'archived';
+}
+
 async function mapCloudPotholeRow(
   row,
   updates = [],
@@ -783,6 +808,13 @@ async function mapCloudPotholeRow(
   const updatesList = Array.isArray(updates) ? updates : [];
   const resolvedCommentsCount = Number(commentsCount) || 0;
   const originalPhoto = resolveOriginalPhotoFromRowAndUpdates(row, updatesList, cachedThumb);
+  let resolvedAtIso = row.resolved_at || null;
+  if (isFixed && !resolvedAtIso) {
+    const latestFixedUpdate = updatesList.find((u) => u?.status === 'fixed' && u?.createdAtIso);
+    resolvedAtIso = latestFixedUpdate?.createdAtIso || row.created_at || null;
+  } else if (!isFixed) {
+    resolvedAtIso = null;
+  }
 
   return {
     id: row.id,
@@ -794,6 +826,8 @@ async function mapCloudPotholeRow(
     comment: row.comment || '',
     status: isFixed ? 'fixed' : 'open',
     statusLabel: isFixed ? 'Resolvido' : 'Em Aberto',
+    resolvedAtIso,
+    resolvedAt: resolvedAtIso ? formatDateTimePtBr(resolvedAtIso) : null,
     isAnonymous: isAnon,
     authorNickname: isAnon ? 'Usuário Anônimo' : row.author_nickname || 'Cidadão',
     authorUserId: row.user_id || null,
@@ -1047,6 +1081,8 @@ export const LocalAsyncStoragePotholeAdapter = {
         ...target,
         status: nextStatus,
         statusLabel: nextStatusLabel,
+        resolvedAtIso: nextStatus === 'fixed' ? now.toISOString() : null,
+        resolvedAt: nextStatus === 'fixed' ? formatDateTimePtBr(now) : null,
         thumbUri,
         fullUri,
         originalThumbUri: target.originalThumbUri || target.thumbUri || null,
@@ -1074,6 +1110,8 @@ export const LocalAsyncStoragePotholeAdapter = {
       const patch = {
         status: nextStatus,
         statusLabel: nextStatusLabel,
+        resolvedAtIso: nextStatus === 'fixed' ? now.toISOString() : null,
+        resolvedAt: nextStatus === 'fixed' ? formatDateTimePtBr(now) : null,
         thumbUri,
         fullUri,
         originalThumbUri:
@@ -1565,14 +1603,15 @@ export const SupabasePotholeAdapter = {
 
       const BASE_SELECT_COLS =
         'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at';
-      const EXTENDED_SELECT_COLS = `${BASE_SELECT_COLS}, problem_type, severity, city`;
+      const EXTENDED_SELECT_COLS = `${BASE_SELECT_COLS}, problem_type, severity, city, resolved_at`;
 
       let { data: rows, error } = await buildListQuery(EXTENDED_SELECT_COLS);
       if (
         error &&
         (error.code === '42703' ||
           String(error.message || '').includes('problem_type') ||
-          String(error.message || '').includes('city'))
+          String(error.message || '').includes('city') ||
+          String(error.message || '').includes('resolved_at'))
       ) {
         ({ data: rows, error } = await buildListQuery(BASE_SELECT_COLS));
       }
@@ -1939,7 +1978,7 @@ export const SupabasePotholeAdapter = {
     }
 
     const nextConfirmations = (currentPothole?.confirmations || 1) + 1;
-    const potholeUpdateFields = isOtherUserSuggestingFix
+    const baseUpdateFields = isOtherUserSuggestingFix
       ? {
           status: 'open',
           confirmations: nextConfirmations,
@@ -1950,15 +1989,35 @@ export const SupabasePotholeAdapter = {
           full_url: uploaded.fullUri,
           confirmations: nextConfirmations,
         };
+    const extendedUpdateFields = isOtherUserSuggestingFix
+      ? baseUpdateFields
+      : {
+          ...baseUpdateFields,
+          resolved_at: persistedPotholeStatus === 'fixed' ? new Date().toISOString() : null,
+        };
 
-    const { data: updatedRow, error: patchError } = await supabase
+    const BASE_PATCH_COLS =
+      'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at';
+    const EXTENDED_PATCH_COLS = `${BASE_PATCH_COLS}, problem_type, severity, city, resolved_at`;
+
+    let { data: updatedRow, error: patchError } = await supabase
       .from('potholes')
-      .update(potholeUpdateFields)
+      .update(extendedUpdateFields)
       .eq('id', potholeId)
-      .select(
-        'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at'
-      )
+      .select(EXTENDED_PATCH_COLS)
       .single();
+
+    if (
+      patchError &&
+      (patchError.code === '42703' || String(patchError.message || '').includes('resolved_at'))
+    ) {
+      ({ data: updatedRow, error: patchError } = await supabase
+        .from('potholes')
+        .update(baseUpdateFields)
+        .eq('id', potholeId)
+        .select(BASE_PATCH_COLS)
+        .single());
+    }
 
     if (patchError || !updatedRow) {
       throw createRepositoryError(
@@ -2119,7 +2178,7 @@ export const SupabasePotholeAdapter = {
     try {
       const BASE_SELECT_COLS =
         'id, user_id, author_nickname, is_anonymous, latitude, longitude, street_address, comment, status, thumb_url, full_url, confirmations, view_count, created_at';
-      const EXTENDED_SELECT_COLS = `${BASE_SELECT_COLS}, problem_type, severity`;
+      const EXTENDED_SELECT_COLS = `${BASE_SELECT_COLS}, problem_type, severity, city, resolved_at`;
 
       let { data: row, error } = await supabase
         .from('potholes')
@@ -2127,7 +2186,13 @@ export const SupabasePotholeAdapter = {
         .eq('id', potholeId)
         .single();
 
-      if (error && (error.code === '42703' || String(error.message || '').includes('problem_type'))) {
+      if (
+        error &&
+        (error.code === '42703' ||
+          String(error.message || '').includes('problem_type') ||
+          String(error.message || '').includes('city') ||
+          String(error.message || '').includes('resolved_at'))
+      ) {
         ({ data: row, error } = await supabase
           .from('potholes')
           .select(BASE_SELECT_COLS)
