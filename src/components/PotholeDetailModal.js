@@ -204,8 +204,7 @@ export function PotholeDetailModal({
   const [pendingReviews, setPendingReviews] = useState([]);
   const [hasLoadedPendingReviews, setHasLoadedPendingReviews] = useState(false);
   const [displayViewCount, setDisplayViewCount] = useState(Number(pothole?.viewCount ?? 0));
-  const [isUpdateCardExpanded, setIsUpdateCardExpanded] = useState(false);
-  const [isCommentsExpanded, setIsCommentsExpanded] = useState(Boolean(initialExpandComments));
+  const [activeTab, setActiveTab] = useState(initialExpandComments ? 'comments' : 'summary');
   const [comments, setComments] = useState([]);
   const [commentsCount, setCommentsCount] = useState(Number(pothole?.commentsCount ?? 0));
   const [loadingComments, setLoadingComments] = useState(false);
@@ -249,12 +248,17 @@ export function PotholeDetailModal({
   }, [savingVerification, adminBusy, submittingAuthorReview]);
 
   useEffect(() => {
-    setIsUpdateCardExpanded(false);
-    setIsCommentsExpanded(Boolean(initialExpandComments));
+    setActiveTab(initialExpandComments ? 'comments' : 'summary');
     setCommentDraft('');
     setReplyingTo(null);
     setCommentError('');
   }, [pothole?.id, visible, initialExpandComments]);
+
+  useEffect(() => {
+    if (pendingVerificationDraft) {
+      setActiveTab('summary');
+    }
+  }, [pendingVerificationDraft]);
 
   useEffect(() => {
     setAuthorReviewFeedback('');
@@ -295,14 +299,11 @@ export function PotholeDetailModal({
     loadComments();
   }, [visible, pothole?.id, loadComments]);
 
-  const handleToggleUpdateCard = () => {
+  const handleSelectTab = (nextTab) => {
+    if (nextTab === activeTab) return;
+    hapticSelection();
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setIsUpdateCardExpanded((prev) => !prev);
-  };
-
-  const handleToggleCommentsCard = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setIsCommentsExpanded((prev) => !prev);
+    setActiveTab(nextTab);
   };
 
   const handleStartReply = (parentId, targetComment) => {
@@ -312,8 +313,8 @@ export function PotholeDetailModal({
       replyToNickname: targetComment.authorNickname || 'Cidadão',
       replyToUserId: targetComment.userId || null,
     });
-    if (!isCommentsExpanded) {
-      setIsCommentsExpanded(true);
+    if (activeTab !== 'comments') {
+      setActiveTab('comments');
     }
     setTimeout(() => {
       commentInputRef.current?.focus?.();
@@ -1680,69 +1681,6 @@ export function PotholeDetailModal({
                   );
                 })()}
 
-                <View style={styles.authorRow}>
-                  <View
-                    style={[
-                      styles.authorBadge,
-                      {
-                        backgroundColor:
-                          isDemo || pothole.isAnonymous ? colors.surfaceMuted : colors.accentSoft,
-                        borderRadius: radiusButton,
-                      },
-                    ]}
-                  >
-                    <FontAwesome6
-                      name={isDemo || pothole.isAnonymous ? 'user-secret' : 'user'}
-                      size={13}
-                      color={isDemo || pothole.isAnonymous ? colors.textSecondary : colors.primary}
-                    />
-                    <Text
-                      style={[
-                        styles.authorName,
-                        { color: isDemo || pothole.isAnonymous ? colors.text : colors.primary },
-                      ]}
-                    >
-                      {isDemo
-                        ? 'Cidadão (oculto)'
-                        : pothole.isAnonymous
-                          ? 'Usuário Anônimo'
-                          : pothole.authorNickname}
-                    </Text>
-                    {!isDemo && pothole.isAnonymous ? (
-                      <FontAwesome6 name="shield-halved" size={12} color={colors.textMuted} />
-                    ) : null}
-                  </View>
-
-                  <Text
-                    style={[
-                      styles.dateText,
-                      { color: colors.textSecondary, fontVariant: typography.fontVariant },
-                    ]}
-                  >
-                    {pothole.createdAt}
-                  </Text>
-                </View>
-
-                {effectiveIsAdmin && pothole.isAnonymous ? (
-                  <View
-                    style={[
-                      styles.adminAuthorBadge,
-                      {
-                        backgroundColor: colors.adminCardBg,
-                        borderColor: colors.adminCardBorder,
-                      },
-                    ]}
-                  >
-                    <FontAwesome6 name="user-shield" size={12} color={colors.adminCardTitle} />
-                    <Text style={[styles.adminAuthorBadgeText, { color: colors.adminCardTitle }]}>
-                      {formatAdminRealAuthorLabel(
-                        adminIdentities[pothole.authorUserId],
-                        pothole.authorUserId
-                      )}
-                    </Text>
-                  </View>
-                ) : null}
-
                 <View style={styles.addressRow}>
                   <FontAwesome6 name="location-dot" size={14} color={colors.primary} />
                   {loadingAddress ? (
@@ -1756,53 +1694,6 @@ export function PotholeDetailModal({
                   )}
                 </View>
 
-                <View
-                  style={[
-                    styles.authorInitialCard,
-                    {
-                      backgroundColor: isDark ? 'rgba(59, 130, 246, 0.14)' : colors.accentSoft,
-                      borderColor: colors.border,
-                      borderLeftColor: colors.primary,
-                      borderRadius: radiusInput,
-                    },
-                  ]}
-                >
-                  <View style={styles.authorInitialHeader}>
-                    <View
-                      style={[
-                        styles.authorInitialBadge,
-                        { backgroundColor: colors.card, borderColor: colors.border },
-                      ]}
-                    >
-                      <FontAwesome6 name="quote-left" size={11} color={colors.primary} />
-                      <Text style={[styles.authorInitialBadgeText, { color: colors.primary }]}>
-                        Relato inicial do autor
-                      </Text>
-                    </View>
-                    <Text
-                      numberOfLines={1}
-                      style={[styles.authorInitialMeta, { color: colors.textSecondary }]}
-                    >
-                      {isDemo
-                        ? 'Cidadão (oculto)'
-                        : pothole.isAnonymous
-                          ? 'Usuário Anônimo'
-                          : pothole.authorNickname}{' '}
-                      • {pothole.createdAt}
-                    </Text>
-                  </View>
-
-                  {pothole.comment?.trim() ? (
-                    <Text style={[styles.authorInitialBody, { color: colors.text }]}>
-                      {pothole.comment.trim()}
-                    </Text>
-                  ) : (
-                    <Text style={[styles.authorInitialFallback, { color: colors.textMuted }]}>
-                      Sem descrição adicional no registro inicial.
-                    </Text>
-                  )}
-                </View>
-
                 <View style={[styles.metaFooter, { borderTopColor: colors.dividerColor }]}>
                   <View style={styles.metaStatItem}>
                     <FontAwesome6 name="users" size={13} color={colors.primary} />
@@ -1812,7 +1703,9 @@ export function PotholeDetailModal({
                         { color: colors.textSecondary, fontVariant: typography.fontVariant },
                       ]}
                     >
-                      {pothole.confirmations || 1} confirmações da comunidade
+                      {(pothole.confirmations || 1) === 1
+                        ? '1 confirmação'
+                        : `${pothole.confirmations} confirmações`}
                     </Text>
                   </View>
 
@@ -1831,6 +1724,152 @@ export function PotholeDetailModal({
                   </View>
                 </View>
               </View>
+
+              {/* Barra de abas: Resumo | Comentários | Histórico */}
+              <View
+                style={[
+                  styles.tabBar,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.border,
+                    borderWidth: 1,
+                    borderRadius: radiusCard,
+                  },
+                ]}
+              >
+                {[
+                  { id: 'summary', label: 'Resumo' },
+                  { id: 'comments', label: `Comentários (${commentsCount})` },
+                  { id: 'history', label: `Histórico (${totalTimelineCount})` },
+                ].map((tab) => {
+                  const isActive = activeTab === tab.id;
+                  return (
+                    <Pressable
+                      key={tab.id}
+                      onPress={() => handleSelectTab(tab.id)}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: isActive }}
+                      style={({ pressed }) => [
+                        styles.tabItem,
+                        Platform.OS === 'web' ? styles.webPointer : null,
+                        isActive ? cardShadow : null,
+                        {
+                          backgroundColor: isActive ? colors.card : 'transparent',
+                          borderRadius: Math.max(10, radiusCard - 6),
+                          opacity: pressed ? 0.85 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.82}
+                        style={[
+                          styles.tabItemText,
+                          {
+                            color: isActive ? colors.primary : colors.textSecondary,
+                            fontWeight: isActive ? '700' : '600',
+                            fontVariant: typography.fontVariant,
+                          },
+                        ]}
+                      >
+                        {tab.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              {activeTab === 'summary' ? (
+                <>
+                  {/* Card de autor e relato inicial (exibido uma única vez) */}
+                  <View
+                    style={[
+                      styles.sectionCard,
+                      cardShadow,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: colors.border,
+                        borderWidth,
+                        borderRadius: radiusCard,
+                      },
+                    ]}
+                  >
+                    <View style={styles.authorRow}>
+                      <View
+                        style={[
+                          styles.authorBadge,
+                          {
+                            backgroundColor:
+                              isDemo || pothole.isAnonymous ? colors.surfaceMuted : colors.accentSoft,
+                            borderRadius: radiusButton,
+                          },
+                        ]}
+                      >
+                        <FontAwesome6
+                          name={isDemo || pothole.isAnonymous ? 'user-secret' : 'user'}
+                          size={13}
+                          color={
+                            isDemo || pothole.isAnonymous ? colors.textSecondary : colors.primary
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.authorName,
+                            { color: isDemo || pothole.isAnonymous ? colors.text : colors.primary },
+                          ]}
+                        >
+                          {isDemo
+                            ? 'Cidadão (oculto)'
+                            : pothole.isAnonymous
+                              ? 'Usuário Anônimo'
+                              : pothole.authorNickname}
+                        </Text>
+                        {!isDemo && pothole.isAnonymous ? (
+                          <FontAwesome6 name="shield-halved" size={12} color={colors.textMuted} />
+                        ) : null}
+                      </View>
+
+                      <Text
+                        style={[
+                          styles.dateText,
+                          { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                        ]}
+                      >
+                        {pothole.createdAt}
+                      </Text>
+                    </View>
+
+                    {effectiveIsAdmin && pothole.isAnonymous ? (
+                      <View
+                        style={[
+                          styles.adminAuthorBadge,
+                          {
+                            backgroundColor: colors.adminCardBg,
+                            borderColor: colors.adminCardBorder,
+                          },
+                        ]}
+                      >
+                        <FontAwesome6 name="user-shield" size={12} color={colors.adminCardTitle} />
+                        <Text style={[styles.adminAuthorBadgeText, { color: colors.adminCardTitle }]}>
+                          {formatAdminRealAuthorLabel(
+                            adminIdentities[pothole.authorUserId],
+                            pothole.authorUserId
+                          )}
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {pothole.comment?.trim() ? (
+                      <Text style={[styles.authorInitialBody, { color: colors.text }]}>
+                        {pothole.comment.trim()}
+                      </Text>
+                    ) : (
+                      <Text style={[styles.authorInitialFallback, { color: colors.textMuted }]}>
+                        Nenhuma observação adicional informada pelo autor.
+                      </Text>
+                    )}
+                  </View>
 
               {/* Cartão de avaliação pelo autor original quando alguém marca como Tampado */}
               {authorReviewFeedback ? (
@@ -2291,24 +2330,13 @@ export function PotholeDetailModal({
                     cardShadow,
                     {
                       backgroundColor: colors.card,
-                      borderColor: isUpdateCardExpanded ? colors.primary : colors.border,
+                      borderColor: colors.border,
                       borderWidth,
                       borderRadius: radiusCard,
                     },
                   ]}
                 >
-                  <Pressable
-                    onPress={handleToggleUpdateCard}
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: isUpdateCardExpanded }}
-                    accessibilityLabel="Atualizar Situação da Via"
-                    style={({ pressed, hovered }) => [
-                      styles.updateAccordionHeader,
-                      Platform.OS === 'web' ? styles.webPointer : null,
-                      isWeb && hovered ? { backgroundColor: colors.surfaceMuted } : null,
-                      pressed ? { opacity: 0.85 } : null,
-                    ]}
-                  >
+                  <View style={styles.updateAccordionHeader}>
                     <View
                       style={[
                         styles.updateAccordionIcon,
@@ -2327,23 +2355,17 @@ export function PotholeDetailModal({
                       >
                         {verificationCooldown.isLimited
                           ? `Nova verificação liberada em ${verificationCooldown.remainingHours}h`
-                          : 'Toque para confirmar se o problema continua ou foi resolvido'}
+                          : 'Confirme se o problema continua ou já foi resolvido'}
                       </Text>
                     </View>
-                    <FontAwesome6
-                      name={isUpdateCardExpanded ? 'chevron-up' : 'chevron-down'}
-                      size={16}
-                      color={colors.textSecondary}
-                    />
-                  </Pressable>
+                  </View>
 
-                  {isUpdateCardExpanded ? (
-                    <View
-                      style={[
-                        styles.updateAccordionBody,
-                        { borderTopColor: colors.dividerColor },
-                      ]}
-                    >
+                  <View
+                    style={[
+                      styles.updateAccordionBody,
+                      { borderTopColor: colors.dividerColor },
+                    ]}
+                  >
                       {verificationCooldown.isLimited ? (
                         <View
                           style={[
@@ -2428,35 +2450,26 @@ export function PotholeDetailModal({
                         </Text>
                       </View>
                     </View>
-                  ) : null}
                 </View>
               )}
+                </>
+              ) : null}
 
-              {/* Cartão expansível de Comentários da comunidade */}
+              {/* Aba Comentários da comunidade */}
+              {activeTab === 'comments' ? (
               <View
                 style={[
                   styles.updateAccordionCard,
                   cardShadow,
                   {
                     backgroundColor: colors.card,
-                    borderColor: isCommentsExpanded ? colors.primary : colors.border,
+                    borderColor: colors.border,
                     borderWidth,
                     borderRadius: radiusCard,
                   },
                 ]}
               >
-                <Pressable
-                  onPress={handleToggleCommentsCard}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: isCommentsExpanded }}
-                  accessibilityLabel={`Comentários (${commentsCount})`}
-                  style={({ pressed, hovered }) => [
-                    styles.updateAccordionHeader,
-                    Platform.OS === 'web' ? styles.webPointer : null,
-                    isWeb && hovered ? { backgroundColor: colors.surfaceMuted } : null,
-                    pressed ? { opacity: 0.85 } : null,
-                  ]}
-                >
+                <View style={styles.updateAccordionHeader}>
                   <View
                     style={[
                       styles.updateAccordionIcon,
@@ -2473,17 +2486,11 @@ export function PotholeDetailModal({
                       numberOfLines={2}
                       style={[styles.updateAccordionSubtitle, { color: colors.textSecondary }]}
                     >
-                      Toque para ler ou comentar nesta ocorrência
+                      Conversa da comunidade sobre este local
                     </Text>
                   </View>
-                  <FontAwesome6
-                    name={isCommentsExpanded ? 'chevron-up' : 'chevron-down'}
-                    size={16}
-                    color={colors.textSecondary}
-                  />
-                </Pressable>
+                </View>
 
-                {isCommentsExpanded ? (
                   <View
                     style={[
                       styles.updateAccordionBody,
@@ -2745,11 +2752,11 @@ export function PotholeDetailModal({
                       </View>
                     )}
                   </View>
-                ) : null}
               </View>
+              ) : null}
 
-              {/* Barra administrativa restrita (visível apenas quando effectiveIsAdmin === true) */}
-              {canModerateCloud ? (
+              {/* Barra administrativa restrita (visível apenas quando effectiveIsAdmin === true na aba Resumo) */}
+              {activeTab === 'summary' && canModerateCloud ? (
                 <View
                   style={[
                     styles.adminBar,
@@ -2803,6 +2810,7 @@ export function PotholeDetailModal({
               ) : null}
 
               {/* Linha do tempo cronológica de verificações */}
+              {activeTab === 'history' ? (
               <View
                 style={[
                   styles.sectionCard,
@@ -3135,6 +3143,7 @@ export function PotholeDetailModal({
                   </View>
                 </View>
               </View>
+              ) : null}
             </ScrollView>
           </KeyboardAvoidingView>
         </Animated.View>
@@ -4050,6 +4059,23 @@ const styles = StyleSheet.create({
   uploadProgressFill: {
     height: '100%',
     borderRadius: 999,
+  },
+  tabBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 4,
+    gap: 4,
+  },
+  tabItem: {
+    flex: 1,
+    minHeight: 44,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabItemText: {
+    fontSize: 12.5,
+    textAlign: 'center',
   },
 });
 

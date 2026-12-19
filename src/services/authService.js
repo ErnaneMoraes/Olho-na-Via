@@ -3,6 +3,7 @@ import * as Crypto from 'expo-crypto';
 import { checkIsAdmin } from './adminService';
 import { recordDiagnosticEvent } from './diagnosticLogService';
 import { isSupabaseConfigured, supabase } from './supabaseClient';
+import { logRemoteTelemetry } from './telemetryService';
 
 const AUTH_USERS_KEY = '@olhonavia:auth_users';
 const AUTH_SESSION_KEY = '@olhonavia:auth_session';
@@ -441,6 +442,14 @@ export const SupabaseAuthAdapter = {
 
     if (error) {
       await recordDiagnosticEvent('AUTH', 'Falha no cadastro Supabase');
+      logRemoteTelemetry({
+        category: 'signup_err',
+        severity: 'error',
+        eventCode: String(error?.code || 'SIGNUP_FAILED'),
+        message: translateSupabaseAuthError(error),
+        email: cleanEmail,
+        metadata: { rawCode: error?.code || null },
+      });
       throw createAuthError(translateSupabaseAuthError(error));
     }
 
@@ -491,6 +500,14 @@ export const SupabaseAuthAdapter = {
     await AsyncStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
     await saveRememberMePreferences({ rememberMe: true, email: cleanEmail });
     await recordDiagnosticEvent('AUTH', 'Cadastro em nuvem Supabase concluído com login imediato');
+    logRemoteTelemetry({
+      category: 'auth_ok',
+      severity: 'info',
+      eventCode: 'SIGNUP_SUCCESS',
+      message: 'Novo usuário cadastrado com sucesso',
+      userId: activeUser?.id || null,
+      email: cleanEmail,
+    });
     return session;
   },
 
@@ -512,6 +529,14 @@ export const SupabaseAuthAdapter = {
 
     if (error || !data?.user) {
       await recordDiagnosticEvent('AUTH', 'Falha no login Supabase');
+      logRemoteTelemetry({
+        category: 'auth_fail',
+        severity: 'warning',
+        eventCode: String(error?.code || 'LOGIN_FAILED'),
+        message: translateSupabaseAuthError(error),
+        email: cleanEmail,
+        metadata: { rawMessage: String(error?.message || '').slice(0, 80) },
+      });
       throw createAuthError(translateSupabaseAuthError(error));
     }
 
@@ -557,6 +582,15 @@ export const SupabaseAuthAdapter = {
     await AsyncStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
     await saveRememberMePreferences({ rememberMe, email: cleanEmail });
     await recordDiagnosticEvent('AUTH', 'Login Supabase autenticado');
+    logRemoteTelemetry({
+      category: 'auth_ok',
+      severity: 'info',
+      eventCode: 'LOGIN_SUCCESS',
+      message: isAdmin ? 'Login administrativo realizado' : 'Login realizado com sucesso',
+      userId: data.user.id,
+      email: cleanEmail,
+      metadata: { isAdmin: Boolean(isAdmin) },
+    });
     return session;
   },
 

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Dimensions, Platform } from 'react-native';
 import { APP_BUILD_TAG, APP_NAME, APP_VERSION } from '../constants/appVersion';
+import { logRemoteTelemetry } from './telemetryService';
 
 const DIAGNOSTIC_LOGS_KEY = '@olhonavia:diagnostic_logs';
 const MAX_LOGS = 50;
@@ -71,6 +72,21 @@ export async function recordAppErrorLog(source, error, meta = {}) {
     message: String(errorMessage).slice(0, 220),
     meta: sanitizeMeta(meta),
   };
+  const srcLower = String(source || '').toLowerCase();
+  const mappedCat = srcLower.includes('camera')
+    ? 'camera_err'
+    : srcLower.includes('gps') || srcLower.includes('location')
+      ? 'gps_err'
+      : srcLower.includes('upload') || srcLower.includes('media')
+        ? 'upload_err'
+        : 'app_err';
+  logRemoteTelemetry({
+    category: mappedCat,
+    severity: 'error',
+    eventCode: String(source || 'APP_ERROR').slice(0, 64),
+    message: String(errorMessage).slice(0, 220),
+    metadata: entry.meta,
+  });
   return appendLogEntry(entry);
 }
 

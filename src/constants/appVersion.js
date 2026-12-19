@@ -1,8 +1,52 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.19';
-export const APP_BUILD_TAG = '2026.12.14-conquistas-ofensiva-diaria-e-novidades';
+export const APP_VERSION = '1.9.24';
+export const APP_BUILD_TAG = '2026.12.18-desktop-logs-pinned-inspector';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.24',
+    date: '18/12/2026',
+    title: 'Inspetor Fixo na Lista de Logs no Desktop',
+    highlights: [
+      'Na versão Web Desktop do Painel Administrativo, a lista de logs agora rola de forma independente mantendo o Inspetor do Evento sempre fixo e visível ao lado do item selecionado.',
+    ],
+  },
+  {
+    version: '1.9.23',
+    date: '18/12/2026',
+    title: 'Snapshot de Usuário-Alvo nos Logs Administrativos',
+    highlights: [
+      'Logs de exclusão de conta, remoção de perfil, bloqueio, privilégios e troca obrigatória de senha agora preservam o apelido e o e-mail mascarado do usuário afetado antes da alteração ou exclusão.',
+      'Lista e inspetor de Logs agora separam claramente o usuário afetado ("Alvo") de quem executou a ação ("Por"), além de traduzir o evento DELETE_ACCOUNT.',
+    ],
+  },
+  {
+    version: '1.9.22',
+    date: '18/12/2026',
+    title: 'Acabamento Visual do Painel Admin e Formatação dos Logs',
+    highlights: [
+      'Painel Administrativo alinhado ao padrão visual do app (cartão com cantos arredondados, borda, sombra e fundo escurecido em todas as telas).',
+      'Detalhes dos logs agora exibem campos legíveis em português (sem JSON escapado ou UUID bruto), selos curtos sem corte na data e fundo sólido no item selecionado.',
+    ],
+  },
+  {
+    version: '1.9.21',
+    date: '18/12/2026',
+    title: 'Novo Painel Administrativo Completo e Logs de Autenticação/Erros',
+    highlights: [
+      'Novo Painel Administrativo com 5 áreas (Visão Geral, Moderação, Usuários, Logs & Auth e Avisos): layout amplo com menu lateral no Web Desktop e experiência idêntica com barra inferior no APK Android e Web Celular.',
+      'Telemetria remota LGPD-safe (app_telemetry_logs) registrando tentativas e falhas de login, erros de cadastro, erros de upload/GPS/câmera e ações administrativas em uma linha do tempo unificada com exportação JSON.',
+    ],
+  },
+  {
+    version: '1.9.20',
+    date: '18/12/2026',
+    title: 'Modal de Relato em Abas e Aviso Diário na Câmera',
+    highlights: [
+      'Modal de detalhes do relato reorganizado em 3 abas ("Resumo", "Comentários" e "Histórico"), eliminando repetições de autor/data e mantendo todas as informações acessíveis.',
+      'Aviso de Responsabilidade e Privacidade ao abrir a câmera agora é exibido apenas uma vez por dia, no primeiro uso diário do usuário.',
+    ],
+  },
   {
     version: '1.9.19',
     date: '14/12/2026',

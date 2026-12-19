@@ -10,6 +10,7 @@ import {
   SUPABASE_ANON_KEY,
   SUPABASE_URL,
 } from './supabaseClient';
+import { logRemoteTelemetry } from './telemetryService';
 
 export const POTHOLE_PHOTOS_DIR = FileSystem.documentDirectory
   ? `${FileSystem.documentDirectory}pothole_photos/`
@@ -633,6 +634,12 @@ export const SupabasePotholeMediaAdapter = {
         await supabase.storage.from(SUPABASE_BUCKET).remove(pathsToRollback).catch(() => {});
       }
       const errMsg = thumbUpload.error?.message || fullUpload.error?.message || 'Erro no upload';
+      logRemoteTelemetry({
+        category: 'upload_err',
+        severity: 'error',
+        eventCode: 'STORAGE_UPLOAD_ERROR',
+        message: `Falha ao enviar fotos: ${errMsg}`,
+      });
       throw new Error(`Falha ao enviar fotos para a nuvem: ${errMsg}`);
     }
 

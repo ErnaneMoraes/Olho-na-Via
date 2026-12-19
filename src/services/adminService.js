@@ -139,7 +139,7 @@ export async function adminDeletePothole(potholeId) {
 
   const { data: potholeRow, error: fetchErr } = await supabase
     .from('potholes')
-    .select('id, thumb_url, full_url, is_anonymous, status')
+    .select('id, thumb_url, full_url, is_anonymous, status, author_nickname')
     .eq('id', potholeId)
     .maybeSingle();
 
@@ -170,6 +170,9 @@ export async function adminDeletePothole(potholeId) {
   }
 
   await writeAdminAuditLog(adminUser.id, 'DELETE_POTHOLE', 'pothole', potholeId, {
+    target_nickname: potholeRow.is_anonymous
+      ? 'Usuário Anônimo'
+      : potholeRow.author_nickname || 'Cidadão',
     removedFilesCount,
     updatesCount: Array.isArray(updateRows) ? updateRows.length : 0,
   });
@@ -232,12 +235,20 @@ export async function adminDeleteProfile(targetUserId) {
     throw createAdminError('Operação bloqueada: você não pode apagar o próprio perfil de administrador.');
   }
 
+  const { data: targetProfile } = await supabase
+    .from('profiles')
+    .select('nickname')
+    .eq('id', targetUserId)
+    .maybeSingle();
+
   const { error } = await supabase.from('profiles').delete().eq('id', targetUserId);
   if (error) {
     throw createAdminError(`Falha ao apagar perfil: ${error.message}`);
   }
 
-  await writeAdminAuditLog(adminUser.id, 'DELETE_PROFILE', 'profile', targetUserId, {});
+  await writeAdminAuditLog(adminUser.id, 'DELETE_PROFILE', 'profile', targetUserId, {
+    target_nickname: targetProfile?.nickname || null,
+  });
   await recordDiagnosticEvent('ADMIN', 'Perfil público removido por moderação');
   return true;
 }
@@ -582,15 +593,43 @@ export async function fetchAdminAuditLogs(limit = 50) {
 /**
  * Carrega em paralelo todos os dados do Painel Administrativo para contagens das abas e visão Master-Detail.
  */
+export async function fetchAppTelemetryLogs(limit = 150) {
+  await requireAdminSession();
+
+  const { data, error } = await supabase
+    .from('app_telemetry_logs')
+    .select(
+      'id, created_at, category, severity, event_code, message, user_id, masked_email, platform, app_version, metadata'
+    )
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    const code = String(error.code || '').toUpperCase();
+    const msg = String(error.message || '').toLowerCase();
+    if (
+      code === '42P01' ||
+      code === 'PGRST205' ||
+      msg.includes('app_telemetry_logs')
+    ) {
+      return [];
+    }
+    throw createAdminError(`Erro ao carregar logs do aplicativo: ${error.message}`);
+  }
+
+  return Array.isArray(data) ? data : [];
+}
+
 export async function fetchAdminPanelSnapshot() {
   await requireAdminSession();
-  const [profiles, potholes, updates, auditLogs] = await Promise.all([
+  const [profiles, potholes, updates, auditLogs, telemetryLogs] = await Promise.all([
     fetchAdminProfiles(100),
     fetchAdminPotholes(100),
     fetchAdminUpdates(200),
-    fetchAdminAuditLogs(50),
+    fetchAdminAuditLogs(80),
+    fetchAppTelemetryLogs(150),
   ]);
-  return { profiles, potholes, updates, auditLogs };
+  return { profiles, potholes, updates, auditLogs, telemetryLogs };
 }
 
 /**

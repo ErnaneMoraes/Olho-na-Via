@@ -1,4 +1,5 @@
 import { FontAwesome6 } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Location from 'expo-location';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -35,6 +36,15 @@ import { USE_NATIVE_DRIVER, useReducedMotion } from '../utils/motion';
 import { PhotoReviewModal } from './PhotoReviewModal';
 
 const SHUTTER_GPS_TIMEOUT_MS = 4500;
+const PRIVACY_NOTICE_DAILY_KEY = '@olho_na_via_privacy_notice_day';
+
+function getLocalDayKey() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 const FOCUS_RING_SIZE = 72;
 const FOCUS_PULSE_DURATION_MS = 850;
 const FOCUS_INDICATOR_VISIBLE_MS = 950;
@@ -189,6 +199,7 @@ export function PotholeCameraModal({
   const [facing] = useState('back');
   const [isCameraReady, setIsCameraReady] = useState(false);
   const [noticeAccepted, setNoticeAccepted] = useState(false);
+  const [checkingDailyNotice, setCheckingDailyNotice] = useState(true);
   const [flashEnabled, setFlashEnabled] = useState(false);
   const [cameraSoundOn, setCameraSoundOn] = useState(Boolean(appSoundsEnabled));
   const [isCapturingPhoto, setIsCapturingPhoto] = useState(false);
@@ -404,6 +415,7 @@ export function PotholeCameraModal({
       setCapturedPhoto(null);
       setIsCameraReady(false);
       setNoticeAccepted(false);
+      setCheckingDailyNotice(true);
       setFlashEnabled(false);
       setCameraSoundOn(Boolean(appSoundsEnabled));
       setIsCapturingPhoto(false);
@@ -417,9 +429,27 @@ export function PotholeCameraModal({
     if (initialReviewPhoto?.uri) {
       setCapturedPhoto(initialReviewPhoto);
       setNoticeAccepted(true);
+      setCheckingDailyNotice(false);
       setErrorMsg('');
       return;
     }
+
+    let isMounted = true;
+    const todayKey = getLocalDayKey();
+    AsyncStorage.getItem(PRIVACY_NOTICE_DAILY_KEY)
+      .then((savedDay) => {
+        if (!isMounted) return;
+        setNoticeAccepted(savedDay === todayKey);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        setNoticeAccepted(false);
+      })
+      .finally(() => {
+        if (isMounted) {
+          setCheckingDailyNotice(false);
+        }
+      });
 
     if (
       !isWeb &&
@@ -432,6 +462,10 @@ export function PotholeCameraModal({
       hasRequestedPermissionRef.current = true;
       requestPermission().catch(() => {});
     }
+
+    return () => {
+      isMounted = false;
+    };
   }, [
     visible,
     initialReviewPhoto,
@@ -757,7 +791,10 @@ export function PotholeCameraModal({
             <PrimaryButton
               label="Li e concordo — Fotografar apenas o problema na via"
               icon="check"
-              onPress={() => setNoticeAccepted(true)}
+              onPress={() => {
+                setNoticeAccepted(true);
+                AsyncStorage.setItem(PRIVACY_NOTICE_DAILY_KEY, getLocalDayKey()).catch(() => {});
+              }}
             />
             <CancelButton label="Cancelar" onPress={handleCancel} />
           </View>
@@ -1011,12 +1048,15 @@ export function PotholeCameraModal({
           onCancel={handleCancel}
           onPhotoApproved={(approvedMedia) => {
             setCapturedPhoto(null);
-            setNoticeAccepted(false);
             onPhotoConfirmed?.(approvedMedia);
           }}
         />
       ) : !permission?.granted ? (
         renderPermissionState()
+      ) : checkingDailyNotice ? (
+        <View style={[styles.gateRoot, { backgroundColor: colors.background }]}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
       ) : !noticeAccepted ? (
         renderPreCaptureNotice()
       ) : (
