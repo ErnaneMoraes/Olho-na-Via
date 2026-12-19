@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.19';
-export const APP_BUILD_TAG = '2026.12.14-conquistas-ofensiva-diaria-e-novidades';
+export const APP_VERSION = '1.9.20';
+export const APP_BUILD_TAG = '2026.12.18-detail-tabs-and-daily-privacy-notice';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.20',
+    date: '18/12/2026',
+    title: 'Modal de Relato em Abas e Aviso Diário na Câmera',
+    highlights: [
+      'Modal de detalhes do relato reorganizado em 3 abas ("Resumo", "Comentários" e "Histórico"), eliminando repetições de autor/data e mantendo todas as informações acessíveis.',
+      'Aviso de Responsabilidade e Privacidade ao abrir a câmera agora é exibido apenas uma vez por dia, no primeiro uso diário do usuário.',
+    ],
+  },
   {
     version: '1.9.19',
     date: '14/12/2026',
