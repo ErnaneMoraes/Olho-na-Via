@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.22';
-export const APP_BUILD_TAG = '2026.12.18-admin-panel-visual-polish';
+export const APP_VERSION = '1.9.23';
+export const APP_BUILD_TAG = '2026.12.18-admin-audit-target-snapshots';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.23',
+    date: '18/12/2026',
+    title: 'Snapshot de Usuário-Alvo nos Logs Administrativos',
+    highlights: [
+      'Logs de exclusão de conta, remoção de perfil, bloqueio, privilégios e troca obrigatória de senha agora preservam o apelido e o e-mail mascarado do usuário afetado antes da alteração ou exclusão.',
+      'Lista e inspetor de Logs agora separam claramente o usuário afetado ("Alvo") de quem executou a ação ("Por"), além de traduzir o evento DELETE_ACCOUNT.',
+    ],
+  },
   {
     version: '1.9.22',
     date: '18/12/2026',

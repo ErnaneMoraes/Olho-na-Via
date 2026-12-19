@@ -887,3 +887,66 @@ $$;
 
 revoke all on function public.log_app_telemetry(text, text, text, text, uuid, text, text, text, jsonb) from public;
 grant execute on function public.log_app_telemetry(text, text, text, text, uuid, text, text, text, jsonb) to anon, authenticated;
+
+
+-- Snapshot de usuário-alvo (apelido e e-mail mascarado LGPD-safe) nos logs de auditoria admin
+create or replace function public._mask_email_for_audit(p_email text)
+returns text
+language plpgsql
+immutable
+as $$
+declare
+  v_clean text := lower(trim(coalesce(p_email, '')));
+  v_at int;
+  v_local text;
+  v_domain text;
+begin
+  v_at := position('@' in v_clean);
+  if v_at <= 1 then
+    return null;
+  end if;
+  v_local := left(v_clean, v_at - 1);
+  v_domain := substring(v_clean from v_at + 1);
+  if v_domain = '' then
+    return null;
+  end if;
+  return left(v_local, least(2, length(v_local))) || '***@' || v_domain;
+end;
+$$;
+
+create or replace function public._resolve_audit_user_snapshot(p_user_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  v_nickname text;
+  v_email text;
+begin
+  if p_user_id is null then
+    return '{}'::jsonb;
+  end if;
+
+  select
+    coalesce(nullif(trim(p.nickname), ''), nullif(trim(u.raw_user_meta_data ->> 'nickname'), '')),
+    u.email
+  into v_nickname, v_email
+  from auth.users u
+  left join public.profiles p on p.id = u.id
+  where u.id = p_user_id;
+
+  if v_nickname is null then
+    select nullif(trim(p.nickname), '') into v_nickname
+    from public.profiles p
+    where p.id = p_user_id;
+  end if;
+
+  return jsonb_strip_nulls(
+    jsonb_build_object(
+      'target_nickname', v_nickname,
+      'target_masked_email', public._mask_email_for_audit(v_email)
+    )
+  );
+end;
+$$;

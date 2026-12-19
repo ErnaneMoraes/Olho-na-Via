@@ -139,7 +139,7 @@ export async function adminDeletePothole(potholeId) {
 
   const { data: potholeRow, error: fetchErr } = await supabase
     .from('potholes')
-    .select('id, thumb_url, full_url, is_anonymous, status')
+    .select('id, thumb_url, full_url, is_anonymous, status, author_nickname')
     .eq('id', potholeId)
     .maybeSingle();
 
@@ -170,6 +170,9 @@ export async function adminDeletePothole(potholeId) {
   }
 
   await writeAdminAuditLog(adminUser.id, 'DELETE_POTHOLE', 'pothole', potholeId, {
+    target_nickname: potholeRow.is_anonymous
+      ? 'Usuário Anônimo'
+      : potholeRow.author_nickname || 'Cidadão',
     removedFilesCount,
     updatesCount: Array.isArray(updateRows) ? updateRows.length : 0,
   });
@@ -232,12 +235,20 @@ export async function adminDeleteProfile(targetUserId) {
     throw createAdminError('Operação bloqueada: você não pode apagar o próprio perfil de administrador.');
   }
 
+  const { data: targetProfile } = await supabase
+    .from('profiles')
+    .select('nickname')
+    .eq('id', targetUserId)
+    .maybeSingle();
+
   const { error } = await supabase.from('profiles').delete().eq('id', targetUserId);
   if (error) {
     throw createAdminError(`Falha ao apagar perfil: ${error.message}`);
   }
 
-  await writeAdminAuditLog(adminUser.id, 'DELETE_PROFILE', 'profile', targetUserId, {});
+  await writeAdminAuditLog(adminUser.id, 'DELETE_PROFILE', 'profile', targetUserId, {
+    target_nickname: targetProfile?.nickname || null,
+  });
   await recordDiagnosticEvent('ADMIN', 'Perfil público removido por moderação');
   return true;
 }

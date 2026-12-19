@@ -83,6 +83,7 @@ function translateAuditAction(action) {
     DELETE_UPDATE: 'Remoção de Comentário/Atualização',
     DELETE_PROFILE: 'Remoção de Perfil Público',
     DELETE_FULL_ACCOUNT: 'Exclusão Completa de Conta',
+    DELETE_ACCOUNT: 'Exclusão Completa de Conta',
     RESET_USER_PASSWORD: 'Redefinição de Senha de Usuário',
     FORCE_PASSWORD_CHANGE_ENABLED: 'Troca Obrigatória de Senha Ativada',
     FORCE_PASSWORD_CHANGE_CLEARED: 'Troca Obrigatória de Senha Cancelada',

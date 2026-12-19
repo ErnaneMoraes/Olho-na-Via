@@ -265,11 +265,18 @@ function parseLogMetadata(raw) {
   if (!raw) return {};
   if (typeof raw === 'object' && !Array.isArray(raw)) return raw;
   if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return {};
     try {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed;
+      }
+      if (typeof parsed === 'string' && parsed.trim()) {
+        return { summary: parsed.trim() };
+      }
     } catch {
-      return {};
+      return { summary: trimmed };
     }
   }
   return {};
@@ -284,6 +291,7 @@ const LOG_BADGE_LABELS = {
   DELETE_UPDATE: 'Exclusão Foto',
   DELETE_PROFILE: 'Apagar Perfil',
   DELETE_FULL_ACCOUNT: 'Excluir Conta',
+  DELETE_ACCOUNT: 'Excluir Conta',
   GRANT_ADMIN: 'Admin +',
   REVOKE_ADMIN: 'Admin -',
   BLOCK_USER: 'Bloqueio',
@@ -330,6 +338,14 @@ function formatMetadataRows(metadata, profileNameMap, shortId) {
       rows.push({ label: 'Privilégio', value: v ? 'Administrador' : 'Cidadão' });
     } else if (k === 'rawCode' || k === 'rawMessage') {
       rows.push({ label: 'Detalhe técnico', value: String(v) });
+    } else if (k === 'target_nickname' || k === 'targetNickname') {
+      rows.push({ label: 'Perfil afetado', value: String(v) });
+    } else if (k === 'target_masked_email' || k === 'targetMaskedEmail') {
+      rows.push({ label: 'Conta afetada', value: String(v) });
+    } else if (k === 'summary') {
+      rows.push({ label: 'Resumo', value: String(v) });
+    } else if (k === 'required') {
+      rows.push({ label: 'Troca obrigatória', value: v ? 'Ativada' : 'Cancelada' });
     } else if (k === 'customTitle' || k === 'title') {
       rows.push({ label: 'Título', value: String(v) });
     } else {
@@ -395,6 +411,7 @@ export function AdminLogsView({
       });
     }
     for (const a of auditLogs) {
+      const parsedDetails = parseLogMetadata(a.details);
       items.push({
         id: `aud_${a.id}`,
         source: 'audit',
@@ -403,13 +420,18 @@ export function AdminLogsView({
         severity: 'info',
         code: a.action || 'ADMIN_ACTION',
         message: formatActionLabel ? formatActionLabel(a.action) : a.action,
-        userId: a.admin_user_id || a.target_id || null,
+        actorId: a.admin_user_id || a.actor_id || null,
+        userId: a.target_id || a.admin_user_id || null,
         targetId: a.target_id || null,
+        targetType: a.target_type || null,
+        targetNickname: parsedDetails.target_nickname || parsedDetails.targetNickname || null,
+        targetMaskedEmail:
+          parsedDetails.target_masked_email || parsedDetails.targetMaskedEmail || null,
         maskedEmail: null,
         platform: 'Admin',
         appVersion: '-',
         createdAt: a.created_at,
-        metadata: parseLogMetadata(a.details),
+        metadata: parsedDetails,
       });
     }
     items.sort((x, y) => (Date.parse(y.createdAt || 0) || 0) - (Date.parse(x.createdAt || 0) || 0));
@@ -428,6 +450,8 @@ export function AdminLogsView({
         String(item.message || '').toLowerCase().includes(q) ||
         String(item.code || '').toLowerCase().includes(q) ||
         String(item.maskedEmail || '').toLowerCase().includes(q) ||
+        String(item.targetNickname || '').toLowerCase().includes(q) ||
+        String(item.targetMaskedEmail || '').toLowerCase().includes(q) ||
         String(item.platform || '').toLowerCase().includes(q)
       );
     });
@@ -617,7 +641,23 @@ export function AdminLogsView({
                     </Text>
                   </View>
                   <Text style={[styles.logMessage, { color: colors.text }]}>{item.message}</Text>
-                  {item.maskedEmail || item.userId ? (
+                  {item.source === 'audit' ? (
+                    <Text style={[styles.logSub, { color: colors.textSecondary }]}>
+                      {item.targetId || item.targetNickname
+                        ? `Alvo: ${
+                            item.targetNickname ||
+                            profileNameMap[item.targetId] ||
+                            (item.targetType === 'pothole'
+                              ? `Relato #${shortId(item.targetId)}`
+                              : `ID ${shortId(item.targetId)}`)
+                          }${item.targetMaskedEmail ? ` (${item.targetMaskedEmail})` : ''}`
+                        : ''}
+                      {(item.targetId || item.targetNickname) && item.actorId ? ' • ' : ''}
+                      {item.actorId
+                        ? `Por: ${profileNameMap[item.actorId] || shortId(item.actorId)}`
+                        : ''}
+                    </Text>
+                  ) : item.maskedEmail || item.userId ? (
                     <Text style={[styles.logSub, { color: colors.textSecondary }]}>
                       {item.maskedEmail ? `Conta: ${item.maskedEmail}` : ''}
                       {item.maskedEmail && item.userId ? ' • ' : ''}
@@ -688,16 +728,40 @@ export function AdminLogsView({
                 <Text style={[styles.inspectorLine, { color: colors.textSecondary }]}>
                   Data/Hora: {formatDateTimePtBr(selectedLog.createdAt)}
                 </Text>
-                {selectedLog.maskedEmail ? (
-                  <Text style={[styles.inspectorLine, { color: colors.textSecondary }]}>
-                    E-mail mascarado: {selectedLog.maskedEmail}
-                  </Text>
-                ) : null}
-                {selectedLog.userId ? (
-                  <Text style={[styles.inspectorLine, { color: colors.textSecondary }]}>
-                    Usuário: {profileNameMap[selectedLog.userId] || shortId(selectedLog.userId)}
-                  </Text>
-                ) : null}
+                {selectedLog.source === 'audit' ? (
+                  <>
+                    {selectedLog.targetId || selectedLog.targetNickname ? (
+                      <Text style={[styles.inspectorLine, { color: colors.textSecondary }]}>
+                        Alvo:{' '}
+                        {selectedLog.targetNickname ||
+                          profileNameMap[selectedLog.targetId] ||
+                          (selectedLog.targetType === 'pothole'
+                            ? `Relato #${shortId(selectedLog.targetId)}`
+                            : `ID ${shortId(selectedLog.targetId)}`)}
+                        {selectedLog.targetMaskedEmail ? ` (${selectedLog.targetMaskedEmail})` : ''}
+                      </Text>
+                    ) : null}
+                    {selectedLog.actorId ? (
+                      <Text style={[styles.inspectorLine, { color: colors.textSecondary }]}>
+                        Executado por:{' '}
+                        {profileNameMap[selectedLog.actorId] || shortId(selectedLog.actorId)}
+                      </Text>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    {selectedLog.maskedEmail ? (
+                      <Text style={[styles.inspectorLine, { color: colors.textSecondary }]}>
+                        E-mail mascarado: {selectedLog.maskedEmail}
+                      </Text>
+                    ) : null}
+                    {selectedLog.userId ? (
+                      <Text style={[styles.inspectorLine, { color: colors.textSecondary }]}>
+                        Usuário: {profileNameMap[selectedLog.userId] || shortId(selectedLog.userId)}
+                      </Text>
+                    ) : null}
+                  </>
+                )}
               </View>
               {(() => {
                 const detailRows = formatMetadataRows(
