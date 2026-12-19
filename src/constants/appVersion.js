@@ -1,8 +1,16 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.23';
-export const APP_BUILD_TAG = '2026.12.18-admin-audit-target-snapshots';
+export const APP_VERSION = '1.9.24';
+export const APP_BUILD_TAG = '2026.12.18-desktop-logs-pinned-inspector';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.24',
+    date: '18/12/2026',
+    title: 'Inspetor Fixo na Lista de Logs no Desktop',
+    highlights: [
+      'Na versão Web Desktop do Painel Administrativo, a lista de logs agora rola de forma independente mantendo o Inspetor do Evento sempre fixo e visível ao lado do item selecionado.',
+    ],
+  },
   {
     version: '1.9.23',
     date: '18/12/2026',

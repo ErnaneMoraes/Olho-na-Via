@@ -1,6 +1,16 @@
 import { FontAwesome6 } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
-import { Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useAppSettings } from '../../context/AppSettingsContext';
 import { formatDateTimePtBr } from '../../services/potholeSeedService';
 import { SecondaryButton } from '../../../components/common/Buttons';
@@ -39,6 +49,8 @@ export function AdminOverviewView({
   onNavigateTab,
 }) {
   const { colors, radiusCard, radiusInput, borderWidth, cardShadow, typography } = useAppSettings();
+  const { height: windowHeight } = useWindowDimensions();
+  const desktopListMaxHeight = Math.max(300, Math.round(windowHeight * 0.58));
 
   const stats = useMemo(() => {
     const reportsToday = potholes.filter((p) => isSameLocalDay(p.created_at)).length;
@@ -375,6 +387,8 @@ export function AdminLogsView({
   shortId,
 }) {
   const { colors, radiusCard, radiusInput, borderWidth, cardShadow, typography } = useAppSettings();
+  const { height: windowHeight } = useWindowDimensions();
+  const desktopListMaxHeight = Math.max(300, Math.round(windowHeight * 0.58));
   const [filterCat, setFilterCat] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedLogId, setSelectedLogId] = useState(null);
@@ -601,15 +615,84 @@ export function AdminLogsView({
         </View>
       ) : (
         <View style={isDesktopLayout ? styles.logsSplitDesktop : styles.stack}>
-          <View style={isDesktopLayout ? styles.logsListCol : styles.stack}>
-            {filteredLogs.map((item) => {
-              const badge = getBadgeMeta(item);
-              const isSelected = selectedLog?.id === item.id;
-              const detailRows =
-                !isDesktopLayout && isSelected
+          {isDesktopLayout ? (
+            <ScrollView
+              nestedScrollEnabled
+              showsVerticalScrollIndicator
+              style={[styles.logsListCol, { maxHeight: desktopListMaxHeight }]}
+              contentContainerStyle={styles.stack}
+            >
+              {filteredLogs.map((item) => {
+                const badge = getBadgeMeta(item);
+                const isSelected = selectedLog?.id === item.id;
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => setSelectedLogId(item.id)}
+                    style={[
+                      styles.logRowCard,
+                      !isSelected ? cardShadow : null,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: isSelected ? colors.primary : colors.border,
+                        borderWidth: isSelected ? 1.5 : borderWidth,
+                        borderRadius: radiusCard,
+                      },
+                    ]}
+                  >
+                    <View style={styles.logRowTop}>
+                      <View style={[styles.logBadge, { backgroundColor: badge.bg }]}>
+                        <Text numberOfLines={1} style={[styles.logBadgeText, { color: badge.fg }]}>
+                          {badge.label}
+                        </Text>
+                      </View>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.logMeta,
+                          { color: colors.textMuted, fontVariant: typography.fontVariant },
+                        ]}
+                      >
+                        {item.platform} • {formatDateTimePtBr(item.createdAt)}
+                      </Text>
+                    </View>
+                    <Text style={[styles.logMessage, { color: colors.text }]}>{item.message}</Text>
+                    {item.source === 'audit' ? (
+                      <Text style={[styles.logSub, { color: colors.textSecondary }]}>
+                        {item.targetId || item.targetNickname
+                          ? `Alvo: ${
+                              item.targetNickname ||
+                              profileNameMap[item.targetId] ||
+                              (item.targetType === 'pothole'
+                                ? `Relato #${shortId(item.targetId)}`
+                                : `ID ${shortId(item.targetId)}`)
+                            }${item.targetMaskedEmail ? ` (${item.targetMaskedEmail})` : ''}`
+                          : ''}
+                        {(item.targetId || item.targetNickname) && item.actorId ? ' • ' : ''}
+                        {item.actorId
+                          ? `Por: ${profileNameMap[item.actorId] || shortId(item.actorId)}`
+                          : ''}
+                      </Text>
+                    ) : item.maskedEmail || item.userId ? (
+                      <Text style={[styles.logSub, { color: colors.textSecondary }]}>
+                        {item.maskedEmail ? `Conta: ${item.maskedEmail}` : ''}
+                        {item.maskedEmail && item.userId ? ' • ' : ''}
+                        {item.userId ? `Usuário: ${profileNameMap[item.userId] || shortId(item.userId)}` : ''}
+                      </Text>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : (
+            <View style={styles.stack}>
+              {filteredLogs.map((item) => {
+                const badge = getBadgeMeta(item);
+                const isSelected = selectedLog?.id === item.id;
+                const detailRows = isSelected
                   ? formatMetadataRows(item.metadata, profileNameMap, shortId)
                   : [];
-              return (
+                return (
                 <Pressable
                   key={item.id}
                   onPress={() => setSelectedLogId(isSelected && !isDesktopLayout ? null : item.id)}
@@ -665,7 +748,7 @@ export function AdminLogsView({
                     </Text>
                   ) : null}
 
-                  {!isDesktopLayout && isSelected ? (
+                  {isSelected ? (
                     <View
                       style={[
                         styles.inlineDetailBox,
@@ -693,7 +776,8 @@ export function AdminLogsView({
                 </Pressable>
               );
             })}
-          </View>
+            </View>
+          )}
 
           {isDesktopLayout && selectedLog ? (
             <View
