@@ -135,3 +135,58 @@ export async function reverseGeocodeCoordinate(latitude, longitude) {
     clearTimeout(timeoutId);
   }
 }
+
+export async function searchBrazilianCities(query) {
+  const clean = String(query || '').trim();
+  if (clean.length < 2) return [];
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const url =
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(clean)}` +
+      `&countrycodes=br&format=jsonv2&addressdetails=1&accept-language=pt-BR&limit=6`;
+
+    const response = await fetch(url, {
+      method: 'GET',
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': `OlhoNaVia/${APP_VERSION} (Android; app-colaborativo)`,
+      },
+    });
+    if (!response.ok) return [];
+    const list = await response.json();
+    if (!Array.isArray(list)) return [];
+
+    const seen = new Set();
+    const results = [];
+    for (const item of list) {
+      const addr = item?.address || {};
+      const cityName =
+        addr.city || addr.town || addr.village || addr.municipality || item?.name || '';
+      const cleanCity = String(cityName || '').trim();
+      const lat = Number(item?.lat);
+      const lng = Number(item?.lon);
+      if (!cleanCity || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      const stateCode = addr['ISO3166-2-lvl4']
+        ? String(addr['ISO3166-2-lvl4']).replace('BR-', '')
+        : addr.state || '';
+      const key = `${cleanCity.toLowerCase()}|${stateCode.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      results.push({
+        city: cleanCity,
+        state: stateCode,
+        latitude: lat,
+        longitude: lng,
+      });
+    }
+    return results;
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}

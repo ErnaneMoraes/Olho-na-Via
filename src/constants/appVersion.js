@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.25';
-export const APP_BUILD_TAG = '2026.12.18-city-filter-and-ranking-sync';
+export const APP_VERSION = '1.9.26';
+export const APP_BUILD_TAG = '2026.12.18-admin-zoom-fix-and-searchable-city-hud';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.26',
+    date: '18/12/2026',
+    title: 'Busca de Cidades no Mapa e Correção de Zoom no Painel Admin',
+    highlights: [
+      'Seletor de cidade agora permite pesquisar qualquer cidade brasileira por nome e centraliza o mapa automaticamente na cidade escolhida.',
+      'Barra de seleção de cidade alinhada de ponta a ponta com a barra superior e os filtros de status.',
+      'Corrigida a ampliação de fotos ao abrir um relato pelo Painel Administrativo, exibindo em tela cheia acima da barra de navegação.',
+    ],
+  },
   {
     version: '1.9.25',
     date: '18/12/2026',
