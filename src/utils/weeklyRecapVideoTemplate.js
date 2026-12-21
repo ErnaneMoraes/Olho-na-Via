@@ -609,11 +609,11 @@ export function buildWeeklyRecapVideoHtml(data) {
           ctx.textAlign = 'center';
           ctx.fillStyle = '#FBBF24';
           ctx.font = '800 30px sans-serif';
-          ctx.fillText('PANORAMA DA CIDADE', W / 2, topY);
+          ctx.fillText('SEUS DESTAQUES DA SEMANA', W / 2, topY);
 
           ctx.fillStyle = '#FFFFFF';
           ctx.font = '800 46px sans-serif';
-          ctx.fillText('Onde há mais ocorrências', W / 2, topY + 68);
+          ctx.fillText('Onde você mais atuou', W / 2, topY + 68);
 
           let nextY = topY + 145;
           if (DATA.mostAffectedCity) {
@@ -626,7 +626,7 @@ export function buildWeeklyRecapVideoHtml(data) {
 
             ctx.fillStyle = '#FCA5A5';
             ctx.font = '700 24px sans-serif';
-            ctx.fillText('CIDADE MAIS AFETADA', W / 2, nextY + 56);
+            ctx.fillText('SUA CIDADE MAIS ATUANTE', W / 2, nextY + 56);
 
             ctx.fillStyle = '#FFFFFF';
             ctx.font = '800 48px sans-serif';
@@ -634,7 +634,12 @@ export function buildWeeklyRecapVideoHtml(data) {
 
             ctx.fillStyle = '#FECACA';
             ctx.font = '700 28px sans-serif';
-            ctx.fillText(DATA.mostAffectedCity.count + ' problemas registrados', W / 2, nextY + 168);
+            const cityCnt = DATA.mostAffectedCity.count || 0;
+            ctx.fillText(
+              cityCnt === 1 ? '1 ocorrência registrada por você' : cityCnt + ' ocorrências registradas por você',
+              W / 2,
+              nextY + 168
+            );
 
             nextY += 250;
           }
@@ -642,7 +647,7 @@ export function buildWeeklyRecapVideoHtml(data) {
           if (topNeighborhoods.length > 0) {
             ctx.fillStyle = '#93C5FD';
             ctx.font = '800 26px sans-serif';
-            ctx.fillText('BAIRROS MAIS AFETADOS', W / 2, nextY + 20);
+            ctx.fillText('SEUS BAIRROS COM MAIS REGISTROS', W / 2, nextY + 20);
             nextY += 60;
 
             const maxCnt = Math.max(1, topNeighborhoods[0].count || 1);
@@ -722,51 +727,150 @@ export function buildWeeklyRecapVideoHtml(data) {
         } catch (_err) {}
       }
 
-      // Sintetizador instrumental livre de direitos autorais (Web Audio API)
-      const CHORDS = [
-        [261.63, 329.63, 392.0, 493.88], // Cmaj7
-        [220.0, 261.63, 329.63, 392.0],  // Am7
-        [174.61, 220.0, 261.63, 329.63], // Fmaj7
-        [196.0, 246.94, 293.66, 329.63], // G6
+      // 4 faixas musicais animadas livres de direitos autorais (Web Audio API)
+      const TRACKS = [
+        {
+          name: 'Energia Urbana',
+          bpm: 120,
+          bass: [130.81, 110.0, 87.31, 98.0], // C3, A2, F2, G2
+          chords: [
+            [261.63, 329.63, 392.0],
+            [220.0, 261.63, 329.63],
+            [174.61, 220.0, 261.63],
+            [196.0, 246.94, 293.66],
+          ],
+          lead: [523.25, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25, 587.33],
+        },
+        {
+          name: 'Ritmo na Via',
+          bpm: 124,
+          bass: [98.0, 82.41, 65.41, 73.42], // G2, E2, C2, D2
+          chords: [
+            [196.0, 246.94, 293.66],
+            [164.81, 196.0, 246.94],
+            [130.81, 164.81, 196.0],
+            [146.83, 185.0, 220.0],
+          ],
+          lead: [392.0, 493.88, 587.33, 659.25, 587.33, 493.88, 440.0, 587.33],
+        },
+        {
+          name: 'Sol na Estrada',
+          bpm: 116,
+          bass: [87.31, 73.42, 116.54, 130.81], // F2, D2, Bb2, C3
+          chords: [
+            [174.61, 220.0, 261.63],
+            [146.83, 174.61, 220.0],
+            [233.08, 293.66, 349.23],
+            [261.63, 329.63, 392.0],
+          ],
+          lead: [349.23, 440.0, 523.25, 698.46, 587.33, 523.25, 440.0, 523.25],
+        },
+        {
+          name: 'Impulso Cidadão',
+          bpm: 122,
+          bass: [146.83, 123.47, 98.0, 110.0], // D3, B2, G2, A2
+          chords: [
+            [293.66, 369.99, 440.0],
+            [246.94, 293.66, 369.99],
+            [196.0, 246.94, 293.66],
+            [220.0, 277.18, 329.63],
+          ],
+          lead: [587.33, 739.99, 880.0, 739.99, 987.77, 880.0, 739.99, 659.25],
+        },
       ];
 
-      function scheduleAmbientBar(audioCtx, destNode, startTime, barIdx, vol) {
-        const chord = CHORDS[barIdx % CHORDS.length];
-        const barDur = 2.4;
-        const master = audioCtx.createGain();
-        master.gain.setValueAtTime(0.0001, startTime);
-        master.gain.exponentialRampToValueAtTime(vol, startTime + 0.35);
-        master.gain.setValueAtTime(vol, startTime + barDur - 0.45);
-        master.gain.exponentialRampToValueAtTime(0.0001, startTime + barDur);
-        master.connect(destNode);
+      let currentTrackIdx = Math.floor(Math.random() * TRACKS.length);
 
-        chord.forEach(function (freq, idx) {
-          const osc = audioCtx.createOscillator();
-          const noteGain = audioCtx.createGain();
-          osc.type = idx === 0 ? 'sine' : 'triangle';
-          osc.frequency.setValueAtTime(freq, startTime);
-          noteGain.gain.setValueAtTime(idx === 0 ? 0.35 : 0.18, startTime);
-          osc.connect(noteGain);
-          noteGain.connect(master);
-          osc.start(startTime);
-          osc.stop(startTime + barDur + 0.05);
-        });
+      function getTrackBarMs(track) {
+        return (60 / (track.bpm || 120)) * 4 * 1000;
+      }
 
-        // Melodia suave em arpejo
-        [0, 1, 2, 3].forEach(function (step) {
-          const t = startTime + step * 0.6;
+      function scheduleKick(audioCtx, dest, t, vol) {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(145, t);
+        osc.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+        g.gain.setValueAtTime(vol * 0.9, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(t);
+        osc.stop(t + 0.18);
+      }
+
+      function scheduleHat(audioCtx, dest, t, vol, accent) {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(accent ? 6400 : 4800, t);
+        g.gain.setValueAtTime(vol * (accent ? 0.11 : 0.055), t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(t);
+        osc.stop(t + 0.045);
+      }
+
+      function scheduleUpbeatBar(audioCtx, destNode, startTime, barIdx, vol, trackIdx) {
+        const track = TRACKS[trackIdx % TRACKS.length];
+        const beatDur = 60 / track.bpm;
+        const chord = track.chords[barIdx % track.chords.length];
+        const bassFreq = track.bass[barIdx % track.bass.length];
+
+        // 4 tempos por compasso: Bumbo + Chimbal + Baixo + Acorde rítmico
+        for (let b = 0; b < 4; b++) {
+          const bt = startTime + b * beatDur;
+          scheduleKick(audioCtx, destNode, bt, vol);
+          scheduleHat(audioCtx, destNode, bt + beatDur * 0.5, vol, b % 2 === 1);
+
+          // Baixo pulsante no contratempo
+          const bassOsc = audioCtx.createOscillator();
+          const bassGain = audioCtx.createGain();
+          bassOsc.type = 'triangle';
+          bassOsc.frequency.setValueAtTime(bassFreq, bt);
+          bassGain.gain.setValueAtTime(0.0001, bt);
+          bassGain.gain.exponentialRampToValueAtTime(vol * 0.45, bt + 0.02);
+          bassGain.gain.exponentialRampToValueAtTime(0.0001, bt + beatDur * 0.78);
+          bassOsc.connect(bassGain);
+          bassGain.connect(destNode);
+          bassOsc.start(bt);
+          bassOsc.stop(bt + beatDur * 0.8);
+
+          // Acorde curto animado nos tempos 1 e 3 (e síncope no 2.5)
+          if (b === 0 || b === 2) {
+            chord.forEach(function (freq) {
+              const osc = audioCtx.createOscillator();
+              const g = audioCtx.createGain();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(freq, bt);
+              g.gain.setValueAtTime(0.0001, bt);
+              g.gain.exponentialRampToValueAtTime(vol * 0.14, bt + 0.02);
+              g.gain.exponentialRampToValueAtTime(0.0001, bt + beatDur * 0.65);
+              osc.connect(g);
+              g.connect(destNode);
+              osc.start(bt);
+              osc.stop(bt + beatDur * 0.7);
+            });
+          }
+        }
+
+        // Melodia cativante em colcheias (8 notas por compasso)
+        for (let s = 0; s < 8; s++) {
+          const nt = startTime + s * (beatDur * 0.5);
+          const noteFreq = track.lead[(barIdx * 2 + s) % track.lead.length];
           const osc = audioCtx.createOscillator();
           const g = audioCtx.createGain();
           osc.type = 'sine';
-          osc.frequency.setValueAtTime(chord[step % chord.length] * 2, t);
-          g.gain.setValueAtTime(0.0001, t);
-          g.gain.exponentialRampToValueAtTime(0.16, t + 0.04);
-          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.52);
+          osc.frequency.setValueAtTime(noteFreq, nt);
+          g.gain.setValueAtTime(0.0001, nt);
+          g.gain.exponentialRampToValueAtTime(vol * 0.22, nt + 0.018);
+          g.gain.exponentialRampToValueAtTime(0.0001, nt + beatDur * 0.42);
           osc.connect(g);
-          g.connect(master);
-          osc.start(t);
-          osc.stop(t + 0.55);
-        });
+          g.connect(destNode);
+          osc.start(nt);
+          osc.stop(nt + beatDur * 0.45);
+        }
       }
 
       let previewAudioCtx = null;
@@ -794,15 +898,39 @@ export function buildWeeklyRecapVideoHtml(data) {
           if (previewAudioCtx.state === 'suspended') {
             previewAudioCtx.resume().catch(function () {});
           }
-          const vol = (DATA.audioConfig && DATA.audioConfig.volume) || 0.24;
+          const track = TRACKS[currentTrackIdx % TRACKS.length];
+          const barMs = getTrackBarMs(track);
+          const vol = (DATA.audioConfig && DATA.audioConfig.volume) || 0.26;
           const playNext = function () {
             if (!previewAudioCtx || !previewSoundOn) return;
-            scheduleAmbientBar(previewAudioCtx, previewAudioCtx.destination, previewAudioCtx.currentTime + 0.05, previewBarIdx++, vol);
+            scheduleUpbeatBar(
+              previewAudioCtx,
+              previewAudioCtx.destination,
+              previewAudioCtx.currentTime + 0.04,
+              previewBarIdx++,
+              vol,
+              currentTrackIdx
+            );
           };
           playNext();
-          previewAudioTimer = setInterval(playNext, 2350);
+          previewAudioTimer = setInterval(playNext, Math.max(800, barMs - 40));
         } catch (_e) {}
       }
+
+      function cycleMusicTrack() {
+        currentTrackIdx = (currentTrackIdx + 1) % TRACKS.length;
+        previewBarIdx = 0;
+        const activeTrack = TRACKS[currentTrackIdx];
+        postToHost({
+          type: 'TRACK_CHANGED',
+          trackIndex: currentTrackIdx,
+          trackName: activeTrack.name,
+        });
+        if (previewSoundOn && isPlaying && !isExporting) {
+          startPreviewMusic();
+        }
+      }
+      window.cycleMusicTrack = cycleMusicTrack;
 
       let isPlaying = true;
       let isExporting = false;
@@ -906,10 +1034,12 @@ export function buildWeeklyRecapVideoHtml(data) {
                 }
                 const dest = exportAudioCtx.createMediaStreamDestination();
                 const vol = (DATA.audioConfig && DATA.audioConfig.volume) || 0.28;
-                const totalBars = Math.ceil(TOTAL_MS / 2400) + 1;
+                const track = TRACKS[currentTrackIdx % TRACKS.length];
+                const barSec = getTrackBarMs(track) / 1000;
+                const totalBars = Math.ceil(TOTAL_MS / 1000 / barSec) + 1;
                 const baseT = exportAudioCtx.currentTime + 0.05;
                 for (let b = 0; b < totalBars; b++) {
-                  scheduleAmbientBar(exportAudioCtx, dest, baseT + b * 2.4, b, vol);
+                  scheduleUpbeatBar(exportAudioCtx, dest, baseT + b * barSec, b, vol, currentTrackIdx);
                 }
                 const audioTrack = dest.stream.getAudioTracks()[0];
                 if (audioTrack) stream.addTrack(audioTrack);
@@ -990,9 +1120,18 @@ export function buildWeeklyRecapVideoHtml(data) {
 
       window.startVideoExport = startVideoExport;
       window.addEventListener('message', function (ev) {
-        if (ev && ev.data && ev.data.type === 'EXPORT_VIDEO') {
+        if (!ev || !ev.data) return;
+        if (ev.data.type === 'EXPORT_VIDEO') {
           startVideoExport();
+        } else if (ev.data.type === 'CYCLE_TRACK') {
+          cycleMusicTrack();
         }
+      });
+
+      postToHost({
+        type: 'TRACK_CHANGED',
+        trackIndex: currentTrackIdx,
+        trackName: TRACKS[currentTrackIdx].name,
       });
 
       safeRenderFrame(0);

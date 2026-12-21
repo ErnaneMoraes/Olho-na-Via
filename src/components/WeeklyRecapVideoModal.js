@@ -51,6 +51,7 @@ export function WeeklyRecapVideoModal({
   const [exportProgress, setExportProgress] = useState(null);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [trackName, setTrackName] = useState('Energia Urbana');
 
   const iframeRef = useRef(null);
   const webViewRef = useRef(null);
@@ -123,6 +124,10 @@ export function WeeklyRecapVideoModal({
   const handleExportResult = useCallback(
     async (payload) => {
       if (!payload || typeof payload !== 'object') return;
+      if (payload.type === 'TRACK_CHANGED') {
+        if (payload.trackName) setTrackName(String(payload.trackName));
+        return;
+      }
       if (payload.type === 'EXPORT_PROGRESS') {
         setExportProgress(Number(payload.progress) || 0);
         return;
@@ -228,7 +233,17 @@ export function WeeklyRecapVideoModal({
     }
   };
 
-  const previewHeight = Math.min(460, Math.max(300, Math.round(windowHeight * 0.52)));
+  const handleCycleTrack = () => {
+    if (exportProgress !== null || loading || !videoData) return;
+    hapticSelection();
+    if (isWeb) {
+      iframeRef.current?.contentWindow?.postMessage({ type: 'CYCLE_TRACK' }, '*');
+    } else {
+      webViewRef.current?.injectJavaScript('window.cycleMusicTrack && window.cycleMusicTrack(); true;');
+    }
+  };
+
+  const previewHeight = Math.min(440, Math.max(280, Math.round(windowHeight * 0.48)));
   const previewWidth = Math.min(
     Math.round(windowWidth - 64),
     Math.round((previewHeight * 9) / 16)
@@ -320,6 +335,44 @@ export function WeeklyRecapVideoModal({
               );
             })}
           </View>
+
+          {videoData && (videoData.totalPoints > 0 || (videoData.spots && videoData.spots.length > 0)) ? (
+            <View
+              style={[
+                styles.musicRow,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.border,
+                  borderWidth,
+                  borderRadius: radiusButton,
+                },
+              ]}
+            >
+              <View style={styles.musicInfo}>
+                <FontAwesome6 name="music" size={12} color={colors.primary} />
+                <Text numberOfLines={1} style={[styles.musicLabel, { color: colors.text }]}>
+                  {trackName}
+                </Text>
+              </View>
+              <Pressable
+                onPress={handleCycleTrack}
+                disabled={exportProgress !== null || loading}
+                accessibilityRole="button"
+                accessibilityLabel="Trocar música de fundo"
+                style={[
+                  styles.musicSwitchBtn,
+                  {
+                    backgroundColor: colors.accentSoft,
+                    borderRadius: radiusButton,
+                    opacity: exportProgress !== null || loading ? 0.5 : 1,
+                  },
+                ]}
+              >
+                <FontAwesome6 name="shuffle" size={11} color={colors.primary} />
+                <Text style={[styles.musicSwitchText, { color: colors.primary }]}>Trocar música</Text>
+              </Pressable>
+            </View>
+          ) : null}
 
           <View
             style={[
@@ -489,6 +542,39 @@ const styles = StyleSheet.create({
   },
   periodText: {
     fontSize: 12.5,
+    fontWeight: '700',
+  },
+  musicRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 8,
+  },
+  musicInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flex: 1,
+    minWidth: 0,
+  },
+  musicLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  musicSwitchBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    minHeight: 30,
+  },
+  musicSwitchText: {
+    fontSize: 12,
     fontWeight: '700',
   },
   previewStage: {
