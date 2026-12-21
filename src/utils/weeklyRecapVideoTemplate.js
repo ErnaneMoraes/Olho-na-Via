@@ -134,8 +134,15 @@ export function buildWeeklyRecapVideoHtml(data) {
         img.crossOrigin = 'anonymous';
         const entry = { img, loaded: false, failed: false };
         img.onload = function () { entry.loaded = true; };
-        img.onerror = function () { entry.failed = true; };
-        img.src = 'https://basemaps.cartocdn.com/rastertiles/voyager/' + z + '/' + wrapX + '/' + y + '.png';
+        img.onerror = function () {
+          if (!entry.triedFallback) {
+            entry.triedFallback = true;
+            img.src = 'https://a.tile.openstreetmap.fr/osmfr/' + z + '/' + wrapX + '/' + y + '.png';
+            return;
+          }
+          entry.failed = true;
+        };
+        img.src = 'https://tile.openstreetmap.org/' + z + '/' + wrapX + '/' + y + '.png';
         tileCache.set(key, entry);
         return entry;
       }

@@ -1,5 +1,5 @@
 import { FontAwesome6 } from '@expo/vector-icons';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -45,6 +45,7 @@ export function WeeklyRecapVideoModal({
   const { colors, radiusCard, radiusButton, borderWidth, cardShadow } = useAppSettings();
 
   const [period, setPeriod] = useState(initialPeriod);
+  const autoSwitchedRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [videoData, setVideoData] = useState(null);
   const [exportProgress, setExportProgress] = useState(null);
@@ -56,6 +57,7 @@ export function WeeklyRecapVideoModal({
 
   useEffect(() => {
     if (visible) {
+      autoSwitchedRef.current = false;
       setPeriod(initialPeriod);
       setExportProgress(null);
       setStatusMessage('');
@@ -75,11 +77,31 @@ export function WeeklyRecapVideoModal({
       displayName,
       cityName,
     })
-      .then((res) => {
-        if (!cancelled) {
-          setVideoData(res);
-          setLoading(false);
+      .then(async (res) => {
+        if (cancelled) return;
+        const isEmpty = !res || (res.totalPoints === 0 && (!res.spots || res.spots.length === 0));
+        if (isEmpty && period === 'previous' && !autoSwitchedRef.current) {
+          autoSwitchedRef.current = true;
+          const currentRes = await fetchUserWeeklyRecapVideoData({
+            userId,
+            period: 'current',
+            fallbackRecap: null,
+            displayName,
+            cityName,
+          }).catch(() => null);
+          if (
+            !cancelled &&
+            currentRes &&
+            (currentRes.totalPoints > 0 || (currentRes.spots && currentRes.spots.length > 0))
+          ) {
+            setPeriod('current');
+            setVideoData(currentRes);
+            setLoading(false);
+            return;
+          }
         }
+        setVideoData(res);
+        setLoading(false);
       })
       .catch(() => {
         if (!cancelled) {
@@ -335,9 +357,12 @@ export function WeeklyRecapVideoModal({
             ) : (
               <WebView
                 ref={webViewRef}
-                source={{ html: videoHtml }}
+                source={{ html: videoHtml, baseUrl: 'https://ernanemoraes.github.io/' }}
                 javaScriptEnabled
                 domStorageEnabled
+                allowFileAccess
+                mixedContentMode="always"
+                mediaPlaybackRequiresUserAction={false}
                 originWhitelist={['*']}
                 onMessage={(ev) => {
                   try {
