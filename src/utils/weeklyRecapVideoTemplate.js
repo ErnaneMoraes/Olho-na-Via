@@ -1,11 +1,20 @@
+import { WEEKLY_RECAP_AUDIO_TRACKS } from './weeklyRecapAudioTracks';
+
 /**
  * Gera o HTML autocontido do player interativo 9:16 (1080x1920) e exportador
  * sob demanda via HTML5 Canvas + MediaRecorder (Web e WebView Android).
  *
- * Arquitetura de áudio já preparada via `data.audioConfig` para futura trilha/TTS.
+ * Faixas reais da YouTube Audio Library embarcadas sem risco de CORS.
  */
 export function buildWeeklyRecapVideoHtml(data) {
   const safeJson = JSON.stringify(data || {}).replace(/</g, '\\u003c');
+  const tracksJson = JSON.stringify(
+    WEEKLY_RECAP_AUDIO_TRACKS.map((t) => ({
+      name: t.name,
+      artist: t.artist,
+      dataUri: t.dataUri,
+    }))
+  ).replace(/</g, '\\u003c');
 
   return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -727,206 +736,55 @@ export function buildWeeklyRecapVideoHtml(data) {
         } catch (_err) {}
       }
 
-      // 4 faixas musicais animadas livres de direitos autorais (Web Audio API)
-      const TRACKS = [
-        {
-          name: 'Energia Urbana',
-          bpm: 120,
-          bass: [130.81, 110.0, 87.31, 98.0], // C3, A2, F2, G2
-          chords: [
-            [261.63, 329.63, 392.0],
-            [220.0, 261.63, 329.63],
-            [174.61, 220.0, 261.63],
-            [196.0, 246.94, 293.66],
-          ],
-          lead: [523.25, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25, 587.33],
-        },
-        {
-          name: 'Ritmo na Via',
-          bpm: 124,
-          bass: [98.0, 82.41, 65.41, 73.42], // G2, E2, C2, D2
-          chords: [
-            [196.0, 246.94, 293.66],
-            [164.81, 196.0, 246.94],
-            [130.81, 164.81, 196.0],
-            [146.83, 185.0, 220.0],
-          ],
-          lead: [392.0, 493.88, 587.33, 659.25, 587.33, 493.88, 440.0, 587.33],
-        },
-        {
-          name: 'Sol na Estrada',
-          bpm: 116,
-          bass: [87.31, 73.42, 116.54, 130.81], // F2, D2, Bb2, C3
-          chords: [
-            [174.61, 220.0, 261.63],
-            [146.83, 174.61, 220.0],
-            [233.08, 293.66, 349.23],
-            [261.63, 329.63, 392.0],
-          ],
-          lead: [349.23, 440.0, 523.25, 698.46, 587.33, 523.25, 440.0, 523.25],
-        },
-        {
-          name: 'Impulso Cidadão',
-          bpm: 122,
-          bass: [146.83, 123.47, 98.0, 110.0], // D3, B2, G2, A2
-          chords: [
-            [293.66, 369.99, 440.0],
-            [246.94, 293.66, 369.99],
-            [196.0, 246.94, 293.66],
-            [220.0, 277.18, 329.63],
-          ],
-          lead: [587.33, 739.99, 880.0, 739.99, 987.77, 880.0, 739.99, 659.25],
-        },
-      ];
+      // 4 faixas abertas reais da YouTube Audio Library (embutidas sem CORS)
+      const TRACKS = ${tracksJson};
 
       let currentTrackIdx = Math.floor(Math.random() * TRACKS.length);
-
-      function getTrackBarMs(track) {
-        return (60 / (track.bpm || 120)) * 4 * 1000;
-      }
-
-      function scheduleKick(audioCtx, dest, t, vol) {
-        const osc = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(145, t);
-        osc.frequency.exponentialRampToValueAtTime(42, t + 0.11);
-        g.gain.setValueAtTime(vol * 0.9, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-        osc.connect(g);
-        g.connect(dest);
-        osc.start(t);
-        osc.stop(t + 0.18);
-      }
-
-      function scheduleHat(audioCtx, dest, t, vol, accent) {
-        const osc = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(accent ? 6400 : 4800, t);
-        g.gain.setValueAtTime(vol * (accent ? 0.11 : 0.055), t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
-        osc.connect(g);
-        g.connect(dest);
-        osc.start(t);
-        osc.stop(t + 0.045);
-      }
-
-      function scheduleUpbeatBar(audioCtx, destNode, startTime, barIdx, vol, trackIdx) {
-        const track = TRACKS[trackIdx % TRACKS.length];
-        const beatDur = 60 / track.bpm;
-        const chord = track.chords[barIdx % track.chords.length];
-        const bassFreq = track.bass[barIdx % track.bass.length];
-
-        // 4 tempos por compasso: Bumbo + Chimbal + Baixo + Acorde rítmico
-        for (let b = 0; b < 4; b++) {
-          const bt = startTime + b * beatDur;
-          scheduleKick(audioCtx, destNode, bt, vol);
-          scheduleHat(audioCtx, destNode, bt + beatDur * 0.5, vol, b % 2 === 1);
-
-          // Baixo pulsante no contratempo
-          const bassOsc = audioCtx.createOscillator();
-          const bassGain = audioCtx.createGain();
-          bassOsc.type = 'triangle';
-          bassOsc.frequency.setValueAtTime(bassFreq, bt);
-          bassGain.gain.setValueAtTime(0.0001, bt);
-          bassGain.gain.exponentialRampToValueAtTime(vol * 0.45, bt + 0.02);
-          bassGain.gain.exponentialRampToValueAtTime(0.0001, bt + beatDur * 0.78);
-          bassOsc.connect(bassGain);
-          bassGain.connect(destNode);
-          bassOsc.start(bt);
-          bassOsc.stop(bt + beatDur * 0.8);
-
-          // Acorde curto animado nos tempos 1 e 3 (e síncope no 2.5)
-          if (b === 0 || b === 2) {
-            chord.forEach(function (freq) {
-              const osc = audioCtx.createOscillator();
-              const g = audioCtx.createGain();
-              osc.type = 'triangle';
-              osc.frequency.setValueAtTime(freq, bt);
-              g.gain.setValueAtTime(0.0001, bt);
-              g.gain.exponentialRampToValueAtTime(vol * 0.14, bt + 0.02);
-              g.gain.exponentialRampToValueAtTime(0.0001, bt + beatDur * 0.65);
-              osc.connect(g);
-              g.connect(destNode);
-              osc.start(bt);
-              osc.stop(bt + beatDur * 0.7);
-            });
-          }
-        }
-
-        // Melodia cativante em colcheias (8 notas por compasso)
-        for (let s = 0; s < 8; s++) {
-          const nt = startTime + s * (beatDur * 0.5);
-          const noteFreq = track.lead[(barIdx * 2 + s) % track.lead.length];
-          const osc = audioCtx.createOscillator();
-          const g = audioCtx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(noteFreq, nt);
-          g.gain.setValueAtTime(0.0001, nt);
-          g.gain.exponentialRampToValueAtTime(vol * 0.22, nt + 0.018);
-          g.gain.exponentialRampToValueAtTime(0.0001, nt + beatDur * 0.42);
-          osc.connect(g);
-          g.connect(destNode);
-          osc.start(nt);
-          osc.stop(nt + beatDur * 0.45);
-        }
-      }
-
-      let previewAudioCtx = null;
-      let previewAudioTimer = null;
+      let previewAudioEl = null;
       let previewSoundOn = false;
-      let previewBarIdx = 0;
+
+      function formatTrackLabel(track) {
+        return track.name + ' (' + track.artist + ')';
+      }
 
       function stopPreviewMusic() {
-        if (previewAudioTimer) {
-          clearInterval(previewAudioTimer);
-          previewAudioTimer = null;
-        }
-        if (previewAudioCtx) {
-          try { previewAudioCtx.close(); } catch (_e) {}
-          previewAudioCtx = null;
+        if (previewAudioEl) {
+          try {
+            previewAudioEl.pause();
+            previewAudioEl.currentTime = 0;
+          } catch (_e) {}
+          previewAudioEl = null;
         }
       }
 
       function startPreviewMusic() {
         try {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (!AudioCtx) return;
           stopPreviewMusic();
-          previewAudioCtx = new AudioCtx();
-          if (previewAudioCtx.state === 'suspended') {
-            previewAudioCtx.resume().catch(function () {});
-          }
           const track = TRACKS[currentTrackIdx % TRACKS.length];
-          const barMs = getTrackBarMs(track);
-          const vol = (DATA.audioConfig && DATA.audioConfig.volume) || 0.26;
-          const playNext = function () {
-            if (!previewAudioCtx || !previewSoundOn) return;
-            scheduleUpbeatBar(
-              previewAudioCtx,
-              previewAudioCtx.destination,
-              previewAudioCtx.currentTime + 0.04,
-              previewBarIdx++,
-              vol,
-              currentTrackIdx
-            );
-          };
-          playNext();
-          previewAudioTimer = setInterval(playNext, Math.max(800, barMs - 40));
+          if (!track || !track.dataUri) return;
+          previewAudioEl = new Audio(track.dataUri);
+          previewAudioEl.loop = true;
+          previewAudioEl.volume = 0.5;
+          const p = previewAudioEl.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(function () {});
+          }
         } catch (_e) {}
       }
 
       function cycleMusicTrack() {
         currentTrackIdx = (currentTrackIdx + 1) % TRACKS.length;
-        previewBarIdx = 0;
         const activeTrack = TRACKS[currentTrackIdx];
         postToHost({
           type: 'TRACK_CHANGED',
           trackIndex: currentTrackIdx,
-          trackName: activeTrack.name,
+          trackName: formatTrackLabel(activeTrack),
         });
-        if (previewSoundOn && isPlaying && !isExporting) {
+        if (!previewSoundOn) {
+          previewSoundOn = true;
+          btnMute.textContent = 'Som: Ligado';
+        }
+        if (isPlaying && !isExporting) {
           startPreviewMusic();
         }
       }
@@ -1018,29 +876,34 @@ export function buildWeeklyRecapVideoHtml(data) {
         postToHost({ type: 'EXPORT_PROGRESS', progress: 2 });
 
         let exportAudioCtx = null;
+        let exportAudioSrc = null;
         try {
           await preloadAllAssets();
           const fps = 30;
           const stream = canvas.captureStream(fps);
 
-          // Música de fundo instrumental livre de direitos autorais embutida no MP4
+          // Música real da YouTube Audio Library embutida no MP4
           if (!DATA.audioConfig || DATA.audioConfig.enabled !== false) {
             try {
               const AudioCtx = window.AudioContext || window.webkitAudioContext;
-              if (AudioCtx) {
+              const track = TRACKS[currentTrackIdx % TRACKS.length];
+              if (AudioCtx && track && track.dataUri) {
                 exportAudioCtx = new AudioCtx();
                 if (exportAudioCtx.state === 'suspended') {
                   await exportAudioCtx.resume().catch(function () {});
                 }
+                const resp = await fetch(track.dataUri);
+                const arrBuf = await resp.arrayBuffer();
+                const decoded = await exportAudioCtx.decodeAudioData(arrBuf);
+                exportAudioSrc = exportAudioCtx.createBufferSource();
+                exportAudioSrc.buffer = decoded;
+                exportAudioSrc.loop = true;
+                const gainNode = exportAudioCtx.createGain();
+                gainNode.gain.value = 0.55;
                 const dest = exportAudioCtx.createMediaStreamDestination();
-                const vol = (DATA.audioConfig && DATA.audioConfig.volume) || 0.28;
-                const track = TRACKS[currentTrackIdx % TRACKS.length];
-                const barSec = getTrackBarMs(track) / 1000;
-                const totalBars = Math.ceil(TOTAL_MS / 1000 / barSec) + 1;
-                const baseT = exportAudioCtx.currentTime + 0.05;
-                for (let b = 0; b < totalBars; b++) {
-                  scheduleUpbeatBar(exportAudioCtx, dest, baseT + b * barSec, b, vol, currentTrackIdx);
-                }
+                exportAudioSrc.connect(gainNode);
+                gainNode.connect(dest);
+                exportAudioSrc.start(0);
                 const audioTrack = dest.stream.getAudioTracks()[0];
                 if (audioTrack) stream.addTrack(audioTrack);
               }
@@ -1085,6 +948,9 @@ export function buildWeeklyRecapVideoHtml(data) {
 
           recorder.stop();
           await donePromise;
+          if (exportAudioSrc) {
+            try { exportAudioSrc.stop(); } catch (_e) {}
+          }
           stream.getTracks().forEach(function (t) { t.stop(); });
           if (exportAudioCtx) {
             try { exportAudioCtx.close(); } catch (_e) {}
@@ -1131,7 +997,7 @@ export function buildWeeklyRecapVideoHtml(data) {
       postToHost({
         type: 'TRACK_CHANGED',
         trackIndex: currentTrackIdx,
-        trackName: TRACKS[currentTrackIdx].name,
+        trackName: formatTrackLabel(TRACKS[currentTrackIdx]),
       });
 
       safeRenderFrame(0);
