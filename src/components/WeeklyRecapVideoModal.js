@@ -363,7 +363,11 @@ export function WeeklyRecapVideoModal({
                 allowFileAccess
                 mixedContentMode="always"
                 mediaPlaybackRequiresUserAction={false}
+                allowsInlineMediaPlayback
+                androidLayerType="hardware"
+                scalesPageToFit={false}
                 originWhitelist={['*']}
+                onError={() => setErrorMessage('Não foi possível carregar a prévia do vídeo no dispositivo.')}
                 onMessage={(ev) => {
                   try {
                     const parsed = JSON.parse(ev.nativeEvent.data);
@@ -372,7 +376,17 @@ export function WeeklyRecapVideoModal({
                     // Ignora mensagens inválidas
                   }
                 }}
-                style={styles.webview}
+                containerStyle={{
+                  flex: 0,
+                  width: previewWidth,
+                  height: previewHeight,
+                  backgroundColor: '#0b1220',
+                }}
+                style={{
+                  width: previewWidth,
+                  height: previewHeight,
+                  backgroundColor: '#0b1220',
+                }}
               />
             )}
           </View>

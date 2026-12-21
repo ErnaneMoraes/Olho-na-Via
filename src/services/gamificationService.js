@@ -649,6 +649,68 @@ export async function fetchUserWeeklyRecapVideoData({
     }
   }
 
+  let mostAffectedCity = null;
+  let topNeighborhoods = [];
+  if (isSupabaseConfigured()) {
+    try {
+      const { data: allRows } = await supabase
+        .from('potholes')
+        .select('street_address, status, created_at')
+        .order('created_at', { ascending: false })
+        .limit(500);
+
+      const rowsList = Array.isArray(allRows) ? allRows : [];
+      const weekRows = rowsList.filter(
+        (r) => r?.created_at && r.created_at >= range.startIso && r.created_at < range.endIso
+      );
+      const sourceRows = weekRows.length >= 3 ? weekRows : rowsList;
+
+      const cityCounts = new Map();
+      const neighborhoodCounts = new Map();
+      const ignoredNames = new Set([
+        'região detectada por gps',
+        'cidade não informada',
+        'sua cidade',
+        'via localizada no mapa',
+        'localização detectada por gps',
+        'via monitorada',
+      ]);
+
+      for (const r of sourceRows) {
+        const parts = String(r?.street_address || '')
+          .split(' — ')
+          .map((p) => p.trim())
+          .filter(Boolean);
+        if (parts.length >= 2) {
+          const city = parts[parts.length - 1];
+          if (city && !ignoredNames.has(city.toLowerCase())) {
+            cityCounts.set(city, (cityCounts.get(city) || 0) + 1);
+          }
+        }
+        if (parts.length >= 3) {
+          const neighborhood = parts[parts.length - 2];
+          const city = parts[parts.length - 1];
+          if (neighborhood && !ignoredNames.has(neighborhood.toLowerCase())) {
+            const key = `${neighborhood}|||${city}`;
+            const prev = neighborhoodCounts.get(key) || { name: neighborhood, city, count: 0 };
+            prev.count += 1;
+            neighborhoodCounts.set(key, prev);
+          }
+        }
+      }
+
+      const sortedCities = Array.from(cityCounts.entries()).sort((a, b) => b[1] - a[1]);
+      if (sortedCities.length > 0) {
+        mostAffectedCity = { name: sortedCities[0][0], count: sortedCities[0][1] };
+      }
+      topNeighborhoods = Array.from(neighborhoodCounts.values())
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 3);
+    } catch {
+      // Fallback silencioso
+    }
+  }
+
   const totalPoints =
     fallbackRecap?.totalPoints ?? reportsCount * 3 + verificationsCount * 2 + commentsCount;
 
@@ -663,10 +725,12 @@ export async function fetchUserWeeklyRecapVideoData({
     verificationsCount,
     commentsCount,
     spots: spots.slice(0, 6),
+    mostAffectedCity,
+    topNeighborhoods,
     audioConfig: {
-      enabled: false,
+      enabled: true,
       trackUrl: null,
-      volume: 0.35,
+      volume: 0.28,
     },
   };
 }

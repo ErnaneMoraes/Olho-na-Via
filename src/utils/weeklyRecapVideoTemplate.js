@@ -35,13 +35,16 @@ export function buildWeeklyRecapVideoHtml(data) {
       justify-content: center;
     }
     canvas {
-      max-width: 100%;
-      max-height: 100%;
-      aspect-ratio: 9 / 16;
+      width: 100%;
+      height: 100%;
+      max-width: 100vw;
+      max-height: 100vh;
+      object-fit: contain;
       border-radius: 16px;
       background: #0f172a;
       box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
       cursor: pointer;
+      display: block;
     }
     .hud {
       position: absolute;
@@ -71,6 +74,7 @@ export function buildWeeklyRecapVideoHtml(data) {
     <div class="hud" id="hudControls">
       <button id="btnPlayPause" type="button">Pausar</button>
       <button id="btnRestart" type="button">Reiniciar</button>
+      <button id="btnMute" type="button">Som: Mudo</button>
     </div>
   </div>
 
@@ -83,15 +87,19 @@ export function buildWeeklyRecapVideoHtml(data) {
       const ctx = canvas.getContext('2d');
       const btnPlayPause = document.getElementById('btnPlayPause');
       const btnRestart = document.getElementById('btnRestart');
+      const btnMute = document.getElementById('btnMute');
       const hudControls = document.getElementById('hudControls');
 
       const spots = Array.isArray(DATA.spots) ? DATA.spots : [];
+      const topNeighborhoods = Array.isArray(DATA.topNeighborhoods) ? DATA.topNeighborhoods : [];
+      const hasHotspots = Boolean(DATA.mostAffectedCity || topNeighborhoods.length > 0);
       const INTRO_MS = 3000;
       const SPOT_MS = 2600;
       const STATS_MS = 3400;
+      const HOTSPOTS_MS = hasHotspots ? 3400 : 0;
       const OUTRO_MS = 2400;
       const SPOTS_TOTAL_MS = spots.length * SPOT_MS;
-      const TOTAL_MS = INTRO_MS + SPOTS_TOTAL_MS + STATS_MS + OUTRO_MS;
+      const TOTAL_MS = INTRO_MS + SPOTS_TOTAL_MS + STATS_MS + HOTSPOTS_MS + OUTRO_MS;
 
       const tileCache = new Map();
       const photoCache = new Map();
@@ -236,22 +244,24 @@ export function buildWeeklyRecapVideoHtml(data) {
         if (line) ctx.fillText(line, x, y);
       }
 
-      function drawMapBackground(centerLat, centerLng, zoom, extraScale) {
+      function drawMapBackground(centerLat, centerLng, zoom, extraScale, targetY) {
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(0, 0, W, H);
 
         const worldCenter = latLngToWorldPx(centerLat, centerLng, zoom);
         const s = extraScale || 1;
+        const anchorY = typeof targetY === 'number' ? targetY : H / 2;
         ctx.save();
-        ctx.translate(W / 2, H / 2);
+        ctx.translate(W / 2, anchorY);
         ctx.scale(s, s);
 
         const halfW = W / (2 * s) + 256;
-        const halfH = H / (2 * s) + 256;
+        const halfTop = anchorY / s + 256;
+        const halfBottom = (H - anchorY) / s + 256;
         const minTx = Math.floor((worldCenter.x - halfW) / 256);
         const maxTx = Math.floor((worldCenter.x + halfW) / 256);
-        const minTy = Math.floor((worldCenter.y - halfH) / 256);
-        const maxTy = Math.floor((worldCenter.y + halfH) / 256);
+        const minTy = Math.floor((worldCenter.y - halfTop) / 256);
+        const maxTy = Math.floor((worldCenter.y + halfBottom) / 256);
 
         for (let tx = minTx; tx <= maxTx; tx++) {
           for (let ty = minTy; ty <= maxTy; ty++) {
@@ -311,7 +321,13 @@ export function buildWeeklyRecapVideoHtml(data) {
           segments.push({ start: INTRO_MS + idx * SPOT_MS, dur: SPOT_MS });
         });
         segments.push({ start: INTRO_MS + SPOTS_TOTAL_MS, dur: STATS_MS });
-        segments.push({ start: INTRO_MS + SPOTS_TOTAL_MS + STATS_MS, dur: OUTRO_MS });
+        if (HOTSPOTS_MS > 0) {
+          segments.push({ start: INTRO_MS + SPOTS_TOTAL_MS + STATS_MS, dur: HOTSPOTS_MS });
+        }
+        segments.push({
+          start: INTRO_MS + SPOTS_TOTAL_MS + STATS_MS + HOTSPOTS_MS,
+          dur: OUTRO_MS,
+        });
 
         const padX = 48;
         const gap = 10;
@@ -423,14 +439,15 @@ export function buildWeeklyRecapVideoHtml(data) {
           const moveP = easeInOutCubic(Math.min(1, localP / 0.38));
           const camLat = prevLat + (curr.latitude - prevLat) * moveP;
           const camLng = prevLng + (curr.longitude - prevLng) * moveP;
+          const mapTargetY = Math.round(H * 0.27);
 
-          drawMapBackground(camLat, camLng, 15, 1.15);
+          drawMapBackground(camLat, camLng, 15, 1.15, mapTargetY);
 
-          // Destaque pulsante no pino ativo
+          // Destaque pulsante no pino ativo centralizado na metade superior do mapa
           const worldCenter = latLngToWorldPx(camLat, camLng, 15);
           const wp = latLngToWorldPx(curr.latitude, curr.longitude, 15);
           const px = W / 2 + (wp.x - worldCenter.x) * 1.15;
-          const py = H / 2 + (wp.y - worldCenter.y) * 1.15;
+          const py = mapTargetY + (wp.y - worldCenter.y) * 1.15;
           const pulse = 26 + Math.sin(localP * Math.PI * 4) * 10;
           ctx.beginPath();
           ctx.arc(px, py, pulse, 0, Math.PI * 2);
@@ -438,19 +455,19 @@ export function buildWeeklyRecapVideoHtml(data) {
           ctx.lineWidth = 6;
           ctx.stroke();
 
-          // Gradiente inferior para o cartão da foto
-          const grad = ctx.createLinearGradient(0, 760, 0, H);
+          // Gradiente inferior para o cartão da foto (mantendo a metade superior do mapa limpa)
+          const grad = ctx.createLinearGradient(0, 820, 0, H);
           grad.addColorStop(0, 'rgba(15, 23, 42, 0)');
-          grad.addColorStop(0.35, 'rgba(15, 23, 42, 0.72)');
+          grad.addColorStop(0.32, 'rgba(15, 23, 42, 0.72)');
           grad.addColorStop(1, 'rgba(15, 23, 42, 0.96)');
           ctx.fillStyle = grad;
-          ctx.fillRect(0, 760, W, H - 760);
+          ctx.fillRect(0, 820, W, H - 820);
 
           const cardAlpha = easeOutCubic(Math.min(1, localP / 0.25));
           const cardX = 64;
           const cardW = W - 128;
-          const cardY = 860 + (1 - cardAlpha) * 40;
-          const cardH = 880;
+          const cardY = 920 + (1 - cardAlpha) * 40;
+          const cardH = 850;
 
           ctx.save();
           ctx.globalAlpha = cardAlpha;
@@ -576,9 +593,97 @@ export function buildWeeklyRecapVideoHtml(data) {
 
           ctx.restore();
         }
-        // 4. Encerramento
-        else {
+        // 4. Cidade e Bairros mais afetados
+        else if (HOTSPOTS_MS > 0 && clamped < INTRO_MS + SPOTS_TOTAL_MS + STATS_MS + HOTSPOTS_MS) {
           const rel = clamped - (INTRO_MS + SPOTS_TOTAL_MS + STATS_MS);
+          const p = easeOutCubic(Math.min(1, rel / 850));
+          drawMapBackground(centroid.lat, centroid.lng, 13, 1.04);
+
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+          ctx.fillRect(0, 0, W, H);
+
+          const topY = 390 + (1 - p) * 36;
+          ctx.save();
+          ctx.globalAlpha = p;
+
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#FBBF24';
+          ctx.font = '800 30px sans-serif';
+          ctx.fillText('PANORAMA DA CIDADE', W / 2, topY);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '800 46px sans-serif';
+          ctx.fillText('Onde há mais ocorrências', W / 2, topY + 68);
+
+          let nextY = topY + 145;
+          if (DATA.mostAffectedCity) {
+            drawRoundedRect(72, nextY, W - 144, 210, 32);
+            ctx.fillStyle = 'rgba(220, 38, 38, 0.16)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            ctx.fillStyle = '#FCA5A5';
+            ctx.font = '700 24px sans-serif';
+            ctx.fillText('CIDADE MAIS AFETADA', W / 2, nextY + 56);
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '800 48px sans-serif';
+            ctx.fillText(String(DATA.mostAffectedCity.name || '').slice(0, 26), W / 2, nextY + 118);
+
+            ctx.fillStyle = '#FECACA';
+            ctx.font = '700 28px sans-serif';
+            ctx.fillText(DATA.mostAffectedCity.count + ' problemas registrados', W / 2, nextY + 168);
+
+            nextY += 250;
+          }
+
+          if (topNeighborhoods.length > 0) {
+            ctx.fillStyle = '#93C5FD';
+            ctx.font = '800 26px sans-serif';
+            ctx.fillText('BAIRROS MAIS AFETADOS', W / 2, nextY + 20);
+            nextY += 60;
+
+            const maxCnt = Math.max(1, topNeighborhoods[0].count || 1);
+            topNeighborhoods.forEach(function (nb, i) {
+              const rowY = nextY + i * 165;
+              const barW = Math.round(((W - 220) * (nb.count / maxCnt)) * p);
+
+              drawRoundedRect(72, rowY, W - 144, 138, 28);
+              ctx.fillStyle = 'rgba(30, 41, 59, 0.92)';
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+
+              ctx.textAlign = 'left';
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '800 32px sans-serif';
+              ctx.fillText((i + 1) + 'º ' + String(nb.name || '').slice(0, 24), 108, rowY + 48);
+
+              ctx.textAlign = 'right';
+              ctx.fillStyle = '#F87171';
+              ctx.font = '800 30px sans-serif';
+              ctx.fillText(nb.count === 1 ? '1 relato' : nb.count + ' relatos', W - 108, rowY + 48);
+
+              drawRoundedRect(108, rowY + 86, W - 216, 18, 9);
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+              ctx.fill();
+
+              if (barW > 12) {
+                drawRoundedRect(108, rowY + 86, barW, 18, 9);
+                ctx.fillStyle = i === 0 ? '#EF4444' : i === 1 ? '#F97316' : '#FBBF24';
+                ctx.fill();
+              }
+            });
+          }
+
+          ctx.restore();
+        }
+        // 5. Encerramento
+        else {
+          const rel = clamped - (INTRO_MS + SPOTS_TOTAL_MS + STATS_MS + HOTSPOTS_MS);
           const p = easeOutCubic(Math.min(1, rel / 700));
           drawMapBackground(centroid.lat, centroid.lng, 13, 1.0 + 0.08 * p);
 
@@ -611,6 +716,94 @@ export function buildWeeklyRecapVideoHtml(data) {
         drawHeaderWatermark();
       }
 
+      function safeRenderFrame(ms) {
+        try {
+          renderFrame(ms);
+        } catch (_err) {}
+      }
+
+      // Sintetizador instrumental livre de direitos autorais (Web Audio API)
+      const CHORDS = [
+        [261.63, 329.63, 392.0, 493.88], // Cmaj7
+        [220.0, 261.63, 329.63, 392.0],  // Am7
+        [174.61, 220.0, 261.63, 329.63], // Fmaj7
+        [196.0, 246.94, 293.66, 329.63], // G6
+      ];
+
+      function scheduleAmbientBar(audioCtx, destNode, startTime, barIdx, vol) {
+        const chord = CHORDS[barIdx % CHORDS.length];
+        const barDur = 2.4;
+        const master = audioCtx.createGain();
+        master.gain.setValueAtTime(0.0001, startTime);
+        master.gain.exponentialRampToValueAtTime(vol, startTime + 0.35);
+        master.gain.setValueAtTime(vol, startTime + barDur - 0.45);
+        master.gain.exponentialRampToValueAtTime(0.0001, startTime + barDur);
+        master.connect(destNode);
+
+        chord.forEach(function (freq, idx) {
+          const osc = audioCtx.createOscillator();
+          const noteGain = audioCtx.createGain();
+          osc.type = idx === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(freq, startTime);
+          noteGain.gain.setValueAtTime(idx === 0 ? 0.35 : 0.18, startTime);
+          osc.connect(noteGain);
+          noteGain.connect(master);
+          osc.start(startTime);
+          osc.stop(startTime + barDur + 0.05);
+        });
+
+        // Melodia suave em arpejo
+        [0, 1, 2, 3].forEach(function (step) {
+          const t = startTime + step * 0.6;
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(chord[step % chord.length] * 2, t);
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.exponentialRampToValueAtTime(0.16, t + 0.04);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.52);
+          osc.connect(g);
+          g.connect(master);
+          osc.start(t);
+          osc.stop(t + 0.55);
+        });
+      }
+
+      let previewAudioCtx = null;
+      let previewAudioTimer = null;
+      let previewSoundOn = false;
+      let previewBarIdx = 0;
+
+      function stopPreviewMusic() {
+        if (previewAudioTimer) {
+          clearInterval(previewAudioTimer);
+          previewAudioTimer = null;
+        }
+        if (previewAudioCtx) {
+          try { previewAudioCtx.close(); } catch (_e) {}
+          previewAudioCtx = null;
+        }
+      }
+
+      function startPreviewMusic() {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          stopPreviewMusic();
+          previewAudioCtx = new AudioCtx();
+          if (previewAudioCtx.state === 'suspended') {
+            previewAudioCtx.resume().catch(function () {});
+          }
+          const vol = (DATA.audioConfig && DATA.audioConfig.volume) || 0.24;
+          const playNext = function () {
+            if (!previewAudioCtx || !previewSoundOn) return;
+            scheduleAmbientBar(previewAudioCtx, previewAudioCtx.destination, previewAudioCtx.currentTime + 0.05, previewBarIdx++, vol);
+          };
+          playNext();
+          previewAudioTimer = setInterval(playNext, 2350);
+        } catch (_e) {}
+      }
+
       let isPlaying = true;
       let isExporting = false;
       let elapsedMs = 0;
@@ -622,7 +815,7 @@ export function buildWeeklyRecapVideoHtml(data) {
         lastTs = ts;
         if (isPlaying && !isExporting) {
           elapsedMs = (elapsedMs + dt) % TOTAL_MS;
-          renderFrame(elapsedMs);
+          safeRenderFrame(elapsedMs);
         }
         requestAnimationFrame(tick);
       }
@@ -631,6 +824,11 @@ export function buildWeeklyRecapVideoHtml(data) {
         if (isExporting) return;
         isPlaying = !isPlaying;
         btnPlayPause.textContent = isPlaying ? 'Pausar' : 'Reproduzir';
+        if (!isPlaying && previewSoundOn) {
+          stopPreviewMusic();
+        } else if (isPlaying && previewSoundOn) {
+          startPreviewMusic();
+        }
       });
 
       btnRestart.addEventListener('click', function () {
@@ -638,7 +836,18 @@ export function buildWeeklyRecapVideoHtml(data) {
         elapsedMs = 0;
         isPlaying = true;
         btnPlayPause.textContent = 'Pausar';
-        renderFrame(0);
+        safeRenderFrame(0);
+      });
+
+      btnMute.addEventListener('click', function () {
+        if (isExporting) return;
+        previewSoundOn = !previewSoundOn;
+        btnMute.textContent = previewSoundOn ? 'Som: Ligado' : 'Som: Mudo';
+        if (previewSoundOn && isPlaying) {
+          startPreviewMusic();
+        } else {
+          stopPreviewMusic();
+        }
       });
 
       canvas.addEventListener('click', function () {
@@ -676,17 +885,36 @@ export function buildWeeklyRecapVideoHtml(data) {
         }
 
         isExporting = true;
+        stopPreviewMusic();
         hudControls.style.display = 'none';
         postToHost({ type: 'EXPORT_PROGRESS', progress: 2 });
 
+        let exportAudioCtx = null;
         try {
           await preloadAllAssets();
           const fps = 30;
           const stream = canvas.captureStream(fps);
 
-          // Gancho preparado para áudio futuro (trilha / narração TTS)
-          if (DATA.audioConfig && DATA.audioConfig.enabled && DATA.audioConfig.trackUrl) {
-            // Futuro: conectar AudioContext -> MediaStreamAudioDestinationNode -> stream.addTrack(...)
+          // Música de fundo instrumental livre de direitos autorais embutida no MP4
+          if (!DATA.audioConfig || DATA.audioConfig.enabled !== false) {
+            try {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                exportAudioCtx = new AudioCtx();
+                if (exportAudioCtx.state === 'suspended') {
+                  await exportAudioCtx.resume().catch(function () {});
+                }
+                const dest = exportAudioCtx.createMediaStreamDestination();
+                const vol = (DATA.audioConfig && DATA.audioConfig.volume) || 0.28;
+                const totalBars = Math.ceil(TOTAL_MS / 2400) + 1;
+                const baseT = exportAudioCtx.currentTime + 0.05;
+                for (let b = 0; b < totalBars; b++) {
+                  scheduleAmbientBar(exportAudioCtx, dest, baseT + b * 2.4, b, vol);
+                }
+                const audioTrack = dest.stream.getAudioTracks()[0];
+                if (audioTrack) stream.addTrack(audioTrack);
+              }
+            } catch (_audioErr) {}
           }
 
           const chunks = [];
@@ -728,6 +956,9 @@ export function buildWeeklyRecapVideoHtml(data) {
           recorder.stop();
           await donePromise;
           stream.getTracks().forEach(function (t) { t.stop(); });
+          if (exportAudioCtx) {
+            try { exportAudioCtx.close(); } catch (_e) {}
+          }
 
           const blob = new Blob(chunks, { type: mimeType });
           const ext = mimeType.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
@@ -764,7 +995,7 @@ export function buildWeeklyRecapVideoHtml(data) {
         }
       });
 
-      renderFrame(0);
+      safeRenderFrame(0);
       requestAnimationFrame(tick);
     })();
   </script>
