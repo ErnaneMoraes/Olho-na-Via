@@ -518,6 +518,159 @@ export async function markWeeklyRecapSeen(seenKey) {
   }
 }
 
+function formatShortDatePtBr(iso) {
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+export async function fetchUserWeeklyRecapVideoData({
+  userId,
+  period = 'previous',
+  fallbackRecap = null,
+  displayName = 'Cidadão',
+  cityName = null,
+} = {}) {
+  const range =
+    period === 'current' ? getCurrentWeekRange(new Date()) : getPreviousWeekRange(new Date());
+
+  const spots = [];
+  let reportsCount = fallbackRecap?.reportsCount ?? 0;
+  let verificationsCount = fallbackRecap?.verificationsCount ?? 0;
+  let commentsCount = fallbackRecap?.commentsCount ?? 0;
+  let detectedCity = cityName && cityName !== 'all' ? cityName : null;
+
+  if (userId && isSupabaseConfigured()) {
+    try {
+      const [{ data: myPotholes }, { data: myUpdates }, { data: myComments }] = await Promise.all([
+        supabase
+          .from('potholes')
+          .select(
+            'id, latitude, longitude, street_address, status, thumb_url, full_url, confirmations, created_at'
+          )
+          .eq('user_id', userId)
+          .gte('created_at', range.startIso)
+          .lt('created_at', range.endIso)
+          .order('created_at', { ascending: true })
+          .limit(30),
+        supabase
+          .from('pothole_updates')
+          .select('id, pothole_id, status, note, thumb_url, full_url, created_at')
+          .eq('user_id', userId)
+          .gte('created_at', range.startIso)
+          .lt('created_at', range.endIso)
+          .order('created_at', { ascending: true })
+          .limit(30),
+        supabase
+          .from('pothole_comments')
+          .select('id')
+          .eq('user_id', userId)
+          .gte('created_at', range.startIso)
+          .lt('created_at', range.endIso)
+          .limit(100),
+      ]);
+
+      const ownRows = Array.isArray(myPotholes) ? myPotholes : [];
+      const updRows = Array.isArray(myUpdates) ? myUpdates : [];
+      const cmtRows = Array.isArray(myComments) ? myComments : [];
+
+      if (!fallbackRecap) {
+        reportsCount = ownRows.length;
+        verificationsCount = updRows.length;
+        commentsCount = cmtRows.length;
+      }
+
+      const seenPotholeIds = new Set();
+      for (const row of ownRows) {
+        const lat = Number(row?.latitude);
+        const lng = Number(row?.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        seenPotholeIds.add(row.id);
+        spots.push({
+          id: row.id,
+          kind: 'report',
+          latitude: lat,
+          longitude: lng,
+          streetAddress: row.street_address || 'Via monitorada',
+          status: row.status === 'fixed' ? 'fixed' : 'open',
+          photoUrl: row.full_url || row.thumb_url || null,
+          dateLabel: formatShortDatePtBr(row.created_at),
+        });
+      }
+
+      const missingUpdatePotholeIds = Array.from(
+        new Set(
+          updRows
+            .map((u) => u?.pothole_id)
+            .filter((pid) => pid && !seenPotholeIds.has(pid))
+        )
+      );
+
+      if (missingUpdatePotholeIds.length > 0) {
+        const { data: parentRows } = await supabase
+          .from('potholes')
+          .select('id, latitude, longitude, street_address, status, thumb_url, full_url')
+          .in('id', missingUpdatePotholeIds);
+
+        const parentMap = new Map((parentRows || []).map((p) => [p.id, p]));
+        for (const upd of updRows) {
+          if (!upd?.pothole_id || seenPotholeIds.has(upd.pothole_id)) continue;
+          const parent = parentMap.get(upd.pothole_id);
+          if (!parent) continue;
+          const lat = Number(parent.latitude);
+          const lng = Number(parent.longitude);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+          seenPotholeIds.add(upd.pothole_id);
+          spots.push({
+            id: `${upd.pothole_id}_${upd.id}`,
+            kind: 'verification',
+            latitude: lat,
+            longitude: lng,
+            streetAddress: parent.street_address || 'Via verificada',
+            status: upd.status === 'fixed' || parent.status === 'fixed' ? 'fixed' : 'open',
+            photoUrl: upd.full_url || upd.thumb_url || parent.full_url || parent.thumb_url || null,
+            dateLabel: formatShortDatePtBr(upd.created_at),
+          });
+        }
+      }
+
+      if (!detectedCity && spots.length > 0) {
+        const parts = String(spots[0].streetAddress || '').split(' — ');
+        if (parts.length > 1) {
+          detectedCity = parts[parts.length - 1].trim();
+        }
+      }
+    } catch {
+      // Fallback silencioso mantendo métricas do recap
+    }
+  }
+
+  const totalPoints =
+    fallbackRecap?.totalPoints ?? reportsCount * 3 + verificationsCount * 2 + commentsCount;
+
+  return {
+    weekKey: fallbackRecap?.weekKey || range.weekKey,
+    rangeLabel: fallbackRecap?.rangeLabel || range.rangeLabel,
+    displayName: fallbackRecap?.displayName || displayName || 'Cidadão',
+    cityName: detectedCity || 'Sua Cidade',
+    rank: fallbackRecap?.rank ?? null,
+    totalPoints,
+    reportsCount,
+    verificationsCount,
+    commentsCount,
+    spots: spots.slice(0, 6),
+    audioConfig: {
+      enabled: false,
+      trackUrl: null,
+      volume: 0.35,
+    },
+  };
+}
+
 export async function shareAppContent({
   title = 'Olho na Via',
   message,

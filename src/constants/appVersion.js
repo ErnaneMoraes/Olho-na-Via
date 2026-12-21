@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.28';
-export const APP_BUILD_TAG = '2026.12.19-camera-web-sound-and-torch';
+export const APP_VERSION = '1.9.29';
+export const APP_BUILD_TAG = '2026.12.21-weekly-recap-video-ondemand';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.29',
+    date: '21/12/2026',
+    title: 'Vídeo de Retrospectiva Semanal Sob Demanda (9:16)',
+    highlights: [
+      'Novo botão "Ver Vídeo da Semana (9:16)" na Retrospectiva Semanal com prévia interativa em tempo real usando o mapa real e fotos dos seus relatos.',
+      'Exportação sob demanda do vídeo vertical para Stories/Reels (com seletor de Esta Semana ou Semana Anterior) direto no navegador ou para compartilhamento no Android.',
+    ],
+  },
   {
     version: '1.9.28',
     date: '19/12/2026',
