@@ -687,6 +687,7 @@ export function PotholeDetailModal({
   const [quickConfirming, setQuickConfirming] = useState(false);
   const [quickConfirmMsg, setQuickConfirmMsg] = useState('');
   const [shareFeedback, setShareFeedback] = useState('');
+  const [sharingReport, setSharingReport] = useState(false);
   const [submittingAuthorReview, setSubmittingAuthorReview] = useState(false);
   const [submittingReviewId, setSubmittingReviewId] = useState(null);
   const [authorReviewFeedback, setAuthorReviewFeedback] = useState('');
@@ -1589,22 +1590,68 @@ export function PotholeDetailModal({
   };
 
   const handleShareReport = async () => {
-    if (!pothole) return;
+    if (!pothole || sharingReport) return;
     hapticSelection();
     const typeMeta = getProblemTypeMeta(pothole.problemType);
     const sevMeta = getSeverityMeta(pothole.severity);
     const addr = resolvedAddress || pothole.streetAddress || pothole.streetHint || 'Via pública';
+    const hasPendingShare =
+      !isFixed &&
+      (Boolean(activePendingReview) ||
+        pendingReviews.length > 0 ||
+        (Number(pothole?.pendingReviewCount) || 0) > 0);
+    const statusKey = isFixed
+      ? 'fixed'
+      : hasPendingShare
+        ? 'pending_review'
+        : 'open';
+    const statusLabel = isFixed
+      ? 'Resolvido'
+      : hasPendingShare
+        ? 'Revisão Solicitada'
+        : 'Em Aberto';
+    const authorLabel = isDemo
+      ? 'Cidadão'
+      : pothole.isAnonymous
+        ? 'Usuário Anônimo'
+        : pothole.authorNickname || 'Cidadão';
     const text = isFixed
       ? `✅ Problema resolvido no Olho na Via!\n${typeMeta.label} em ${addr} foi confirmado como resolvido pela comunidade.`
       : `⚠️ Alerta no Olho na Via (${sevMeta.label}): ${typeMeta.label} em ${addr}.\nConfira a localização e ajude a monitorar a via!`;
+    setSharingReport(true);
     try {
-      const res = await shareAppContent({ title: 'Olho na Via', message: text });
-      if (res?.method === 'clipboard') {
+      const res = await shareAppContent({
+        title: `Olho na Via — ${statusLabel}`,
+        message: text,
+        fileName: 'olho-na-via-relato.png',
+        cardData: {
+          kind: 'report',
+          statusKey,
+          statusLabel,
+          latitude: Number(pothole.latitude),
+          longitude: Number(pothole.longitude),
+          photoUrl: pothole.fullUri || pothole.thumbUri || pothole.remoteThumbUrl || null,
+          fallbackPhotoUrl: pothole.thumbUri || pothole.remoteThumbUrl || null,
+          address: addr,
+          comment: pothole.comment?.trim() || '',
+          categoryLabel: typeMeta.label,
+          severityLabel: isFixed ? 'Reparo Confirmado' : `Gravidade ${sevMeta.label}`,
+          authorLabel,
+          dateLabel: pothole.createdAt || '',
+          confirmations: Number(pothole.confirmations || 1),
+        },
+      });
+      if (res?.method === 'image-download') {
+        setShareFeedback('Imagem do relato salva! Pronta para compartilhar.');
+        setTimeout(() => setShareFeedback(''), 3000);
+      } else if (res?.method === 'clipboard') {
         setShareFeedback('Link copiado para compartilhar!');
         setTimeout(() => setShareFeedback(''), 2500);
       }
     } catch {
       // Usuário cancelou compartilhamento
+    } finally {
+      setSharingReport(false);
     }
   };
 
@@ -2387,11 +2434,19 @@ export function PotholeDetailModal({
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Pressable
                     onPress={handleShareReport}
+                    disabled={sharingReport}
                     hitSlop={8}
                     accessibilityLabel="Compartilhar relato"
-                    style={[styles.closeBtn, { backgroundColor: colors.surfaceMuted }]}
+                    style={[
+                      styles.closeBtn,
+                      { backgroundColor: colors.surfaceMuted, opacity: sharingReport ? 0.72 : 1 },
+                    ]}
                   >
-                    <FontAwesome6 name="share-nodes" size={15} color={colors.primary} />
+                    {sharingReport ? (
+                      <ActivityIndicator size="small" color={colors.primary} />
+                    ) : (
+                      <FontAwesome6 name="share-nodes" size={15} color={colors.primary} />
+                    )}
                   </Pressable>
                   <Pressable
                     onPress={handleRequestClose}

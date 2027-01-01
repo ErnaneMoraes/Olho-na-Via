@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.40';
-export const APP_BUILD_TAG = '2027.01.01-remove-weekly-recap-video';
+export const APP_VERSION = '1.9.41';
+export const APP_BUILD_TAG = '2027.01.01-report-share-card-image';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.41',
+    date: '01/01/2027',
+    title: 'Compartilhamento de Relato em Imagem (Mapa + Foto)',
+    highlights: [
+      'O botão de compartilhar nos relatos agora gera uma imagem 4:5 (1080×1350) no estilo Cartão Dividido Clássico com o mapa real (OpenStreetMap) e o pino exato na metade superior.',
+      'A pílula no canto superior esquerdo exibe o status real do relato no app ("Em Aberto", "Revisão Solicitada" ou "Resolvido").',
+      'A metade inferior exibe a foto em boa qualidade, endereço geolocalizado, comentário do autor (quando existir), confirmações e assinatura do Olho na Via, funcionando na Web e no App Android/iOS.',
+    ],
+  },
   {
     version: '1.9.40',
     date: '01/01/2027',

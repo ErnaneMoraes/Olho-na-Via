@@ -6,6 +6,7 @@ import { isSupabaseConfigured, supabase } from './supabaseClient';
 import { getCurrentWeekRange, potholeRepository } from './potholeRepository';
 import {
   generateEpicGoldPngBlobWeb,
+  generateReportShareCardPngBlobWeb,
   renderEpicGoldPngBase64Native,
 } from '../utils/shareCardGenerator';
 
@@ -518,6 +519,36 @@ export async function markWeeklyRecapSeen(seenKey) {
   }
 }
 
+async function resolveNativeImageAsDataUrl(uri) {
+  if (!uri || typeof uri !== 'string') return null;
+  if (uri.startsWith('data:')) return uri;
+  try {
+    if (uri.startsWith('file://')) {
+      const b64 = await FileSystem.readAsStringAsync(uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      return b64 ? `data:image/jpeg;base64,${b64}` : null;
+    }
+    if (/^https?:\/\//i.test(uri) && FileSystem.cacheDirectory) {
+      const tmpUri = `${FileSystem.cacheDirectory}share_report_src_${Date.now()}_${Math.floor(Math.random() * 10000)}.jpg`;
+      try {
+        const dl = await FileSystem.downloadAsync(uri, tmpUri);
+        if (dl?.uri) {
+          const b64 = await FileSystem.readAsStringAsync(dl.uri, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+          return b64 ? `data:image/jpeg;base64,${b64}` : null;
+        }
+      } finally {
+        FileSystem.deleteAsync(tmpUri, { idempotent: true }).catch(() => {});
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export async function shareAppContent({
   title = 'Olho na Via',
   message,
@@ -528,7 +559,10 @@ export async function shareAppContent({
   if (Platform.OS === 'web') {
     if (cardData) {
       try {
-        const blob = await generateEpicGoldPngBlobWeb(cardData);
+        const blob =
+          cardData.kind === 'report'
+            ? await generateReportShareCardPngBlobWeb(cardData)
+            : await generateEpicGoldPngBlobWeb(cardData);
         if (blob && typeof File !== 'undefined') {
           const file = new File([blob], fileName, { type: 'image/png' });
           const canShareFiles =
@@ -588,7 +622,21 @@ export async function shareAppContent({
 
   if (Platform.OS !== 'web' && cardData) {
     try {
-      const base64Png = await renderEpicGoldPngBase64Native(cardData);
+      let preparedCardData = cardData;
+      if (cardData.kind === 'report') {
+        const primaryPhoto = await resolveNativeImageAsDataUrl(cardData.photoUrl);
+        const inlinePhoto =
+          primaryPhoto ||
+          (cardData.fallbackPhotoUrl && cardData.fallbackPhotoUrl !== cardData.photoUrl
+            ? await resolveNativeImageAsDataUrl(cardData.fallbackPhotoUrl)
+            : null);
+        preparedCardData = {
+          ...cardData,
+          photoUrl: inlinePhoto || cardData.photoUrl || null,
+          fallbackPhotoUrl: inlinePhoto ? null : cardData.fallbackPhotoUrl || null,
+        };
+      }
+      const base64Png = await renderEpicGoldPngBase64Native(preparedCardData);
       if (base64Png && FileSystem.cacheDirectory) {
         const safeFileName = String(fileName || 'olho-na-via-podio.png').replace(
           /[^a-zA-Z0-9._-]/g,
