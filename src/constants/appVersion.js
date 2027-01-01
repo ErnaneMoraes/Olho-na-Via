@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.36';
-export const APP_BUILD_TAG = '2027.01.01-clean-swipe-and-double-tap-stack';
+export const APP_VERSION = '1.9.37';
+export const APP_BUILD_TAG = '2027.01.01-unified-modal-card-and-full-swipe-preview';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.37',
+    date: '01/01/2027',
+    title: 'Modal Unificado (Web e App) e Prévia Completa na Transição Lateral',
+    highlights: [
+      'O modal do relato agora utiliza o mesmo cartão flutuante com cantos arredondados e altura delimitada no Web e no App Android/iOS, corrigindo o corte da parte inferior no Expo Go.',
+      'A prévia do relato adjacente durante o arraste lateral agora exibe exatamente o mesmo cabeçalho, foto, pills de tipo/gravidade, endereço, confirmações, abas e autor do relato real.',
+    ],
+  },
   {
     version: '1.9.36',
     date: '01/01/2027',

@@ -1936,6 +1936,342 @@ export function PotholeDetailModal({
   const heroPreviewUri = pothole.thumbUri || pothole.fullUri || null;
   const hasAnyPhoto = Boolean(heroPreviewUri);
 
+  const safeTopPad = isWeb ? 16 : Math.max(16, insets.top + 10);
+  const safeBottomPad = isWeb ? (isCompactWidth ? 12 : 20) : Math.max(16, insets.bottom + 12);
+  const availableSheetHeight = Math.max(360, windowHeight - safeTopPad - safeBottomPad);
+  const targetSheetHeight = Math.min(Math.round(windowHeight * 0.86), availableSheetHeight);
+
+  const renderAdjacentReportPreview = (adjReport, adjIndex, translateXAnim) => {
+    if (!adjReport || !stackNav) return null;
+    const adjIsFixed = adjReport.status === 'fixed';
+    const adjStatusColor = adjIsFixed ? colors.success : colors.danger;
+    const adjStatusSoft = adjIsFixed ? colors.successSoft : colors.dangerSoft;
+    const adjStatusLabel = adjIsFixed ? 'Problema Resolvido' : 'Problema na Via';
+    const adjStatusIcon = adjIsFixed ? 'circle-check' : 'triangle-exclamation';
+    const adjHeroUri =
+      adjReport.thumbUri || adjReport.fullUri || adjReport.remoteThumbUrl || null;
+    const adjTypeMeta = getProblemTypeMeta(adjReport.problemType);
+    const adjSevMeta = getSeverityMeta(adjReport.severity);
+    const adjSevColor = colors[adjSevMeta.colorKey] || colors.primary;
+    const adjSevBg =
+      adjSevMeta.colorKey === 'success'
+        ? colors.successSoft
+        : adjSevMeta.colorKey === 'danger'
+          ? colors.dangerSoft
+          : colors.accentSoft;
+    const adjVerifications = Array.isArray(adjReport.verifications) ? adjReport.verifications : [];
+    const adjNonInitial = adjVerifications.filter(
+      (entry) =>
+        entry?.id !== adjReport.originalSnapshotUpdateId &&
+        !isInitialSnapshotVerification(entry, adjReport.createdAtIso)
+    );
+    const adjTimelineCount = adjNonInitial.length + 1;
+    const adjCommentsCount = Number(adjReport.commentsCount ?? 0);
+    const adjViewCount = Number(adjReport.viewCount ?? 0);
+    const adjConfirmations = Number(adjReport.confirmations || 1);
+    const adjHideAuthor = Boolean(isDemo || adjReport.isAnonymous);
+
+    return (
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.adjacentPreviewOverlay,
+          {
+            backgroundColor: colors.background,
+            transform: [{ translateX: translateXAnim }],
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.dragZone,
+            {
+              backgroundColor: colors.card,
+              borderBottomColor: colors.dividerColor,
+            },
+          ]}
+        >
+          <View style={[styles.dragHandlePill, { backgroundColor: colors.border }]} />
+
+          <View style={[SharedStyles.contentContainer, styles.header]}>
+            <View style={[styles.statusBadge, { backgroundColor: adjStatusSoft }]}>
+              <FontAwesome6 name={adjStatusIcon} size={13} color={adjStatusColor} />
+              <Text
+                numberOfLines={1}
+                style={[styles.statusBadgeText, { color: adjStatusColor }]}
+              >
+                {adjStatusLabel}
+              </Text>
+            </View>
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={[styles.closeBtn, { backgroundColor: colors.surfaceMuted }]}>
+                <FontAwesome6 name="share-nodes" size={15} color={colors.primary} />
+              </View>
+              <View style={[styles.closeBtn, { backgroundColor: colors.surfaceMuted }]}>
+                <FontAwesome6 name="xmark" size={16} color={colors.text} />
+              </View>
+            </View>
+          </View>
+
+          <View
+            style={[
+              SharedStyles.contentContainer,
+              styles.stackNavBar,
+              { borderTopColor: colors.dividerColor },
+            ]}
+          >
+            <Text
+              style={[
+                styles.stackNavCounter,
+                { color: colors.textSecondary, fontVariant: typography.fontVariant },
+              ]}
+            >
+              {adjIndex + 1} de {stackNav.total} neste trecho
+            </Text>
+          </View>
+        </View>
+
+        <View style={{ flex: 1, overflow: 'hidden' }}>
+          <View style={[SharedStyles.contentContainer, styles.scrollBody, { paddingBottom: 24 }]}>
+            {adjHeroUri ? (
+              <View
+                style={[
+                  styles.heroPhotoCard,
+                  cardShadow,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                    borderWidth,
+                    borderRadius: radiusCard,
+                  },
+                ]}
+              >
+                <View style={[styles.heroImageContainer, { backgroundColor: colors.surfaceMuted }]}>
+                  <Image
+                    source={{ uri: adjHeroUri }}
+                    style={StyleSheet.absoluteFill}
+                    resizeMode="cover"
+                  />
+                  <View style={[styles.zoomHintPill, { backgroundColor: colors.overlay }]}>
+                    <FontAwesome6 name="expand" size={11} color="#FFFFFF" />
+                    <Text style={styles.loadingPhotoText}>Toque para ampliar</Text>
+                  </View>
+                </View>
+              </View>
+            ) : (
+              <View
+                style={[
+                  styles.noPhotoCard,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.border,
+                    borderWidth,
+                    borderRadius: radiusCard,
+                  },
+                ]}
+              >
+                <FontAwesome6 name="camera" size={20} color={colors.textMuted} />
+                <Text style={[styles.noPhotoText, { color: colors.textSecondary }]}>
+                  Ocorrência de exemplo sem foto anexada. Envie uma verificação com foto abaixo!
+                </Text>
+              </View>
+            )}
+
+            <View
+              style={[
+                styles.sectionCard,
+                cardShadow,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                  borderWidth,
+                  borderRadius: radiusCard,
+                },
+              ]}
+            >
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                <View
+                  style={[
+                    styles.authorBadge,
+                    { backgroundColor: colors.surfaceMuted, borderRadius: radiusButton },
+                  ]}
+                >
+                  <FontAwesome6 name={adjTypeMeta.icon} size={12} color={colors.textSecondary} />
+                  <Text style={[styles.authorName, { color: colors.text }]}>
+                    {adjTypeMeta.label}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.authorBadge,
+                    { backgroundColor: adjSevBg, borderRadius: radiusButton },
+                  ]}
+                >
+                  <FontAwesome6 name={adjSevMeta.icon} size={12} color={adjSevColor} />
+                  <Text style={[styles.authorName, { color: adjSevColor }]}>
+                    Gravidade {adjSevMeta.label}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.addressRow}>
+                <FontAwesome6 name="location-dot" size={14} color={colors.primary} />
+                <Text style={[styles.addressText, { color: colors.text }]}>
+                  {adjReport.streetAddress || adjReport.streetHint || 'Localização detectada por GPS'}
+                </Text>
+              </View>
+
+              <View style={[styles.metaFooter, { borderTopColor: colors.dividerColor }]}>
+                <View style={styles.metaStatItem}>
+                  <FontAwesome6 name="users" size={13} color={colors.primary} />
+                  <Text
+                    style={[
+                      styles.confirmationsText,
+                      { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                    ]}
+                  >
+                    {adjConfirmations === 1
+                      ? '1 confirmação'
+                      : `${adjConfirmations} confirmações`}
+                  </Text>
+                </View>
+
+                <View style={styles.metaStatItem}>
+                  <FontAwesome6 name="eye" size={13} color={colors.textSecondary} />
+                  <Text
+                    style={[
+                      styles.confirmationsText,
+                      { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                    ]}
+                  >
+                    {adjViewCount === 1
+                      ? '1 visualização única'
+                      : `${adjViewCount} visualizações únicas`}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            <View
+              style={[
+                styles.tabBar,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                  borderRadius: radiusCard,
+                },
+              ]}
+            >
+              {[
+                { id: 'summary', label: 'Resumo' },
+                { id: 'comments', label: `Comentários (${adjCommentsCount})` },
+                { id: 'history', label: `Histórico (${adjTimelineCount})` },
+              ].map((tab) => {
+                const isActive = tab.id === 'summary';
+                return (
+                  <View
+                    key={tab.id}
+                    style={[
+                      styles.tabItem,
+                      isActive ? cardShadow : null,
+                      {
+                        backgroundColor: isActive ? colors.card : 'transparent',
+                        borderRadius: Math.max(10, radiusCard - 6),
+                      },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.82}
+                      style={[
+                        styles.tabItemText,
+                        {
+                          color: isActive ? colors.primary : colors.textSecondary,
+                          fontWeight: isActive ? '700' : '600',
+                          fontVariant: typography.fontVariant,
+                        },
+                      ]}
+                    >
+                      {tab.label}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+
+            <View
+              style={[
+                styles.sectionCard,
+                cardShadow,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                  borderWidth,
+                  borderRadius: radiusCard,
+                },
+              ]}
+            >
+              <View style={styles.authorRow}>
+                <View
+                  style={[
+                    styles.authorBadge,
+                    {
+                      backgroundColor: adjHideAuthor ? colors.surfaceMuted : colors.accentSoft,
+                      borderRadius: radiusButton,
+                    },
+                  ]}
+                >
+                  <FontAwesome6
+                    name={adjHideAuthor ? 'user-secret' : 'user'}
+                    size={13}
+                    color={adjHideAuthor ? colors.textSecondary : colors.primary}
+                  />
+                  <Text
+                    style={[
+                      styles.authorName,
+                      { color: adjHideAuthor ? colors.text : colors.primary },
+                    ]}
+                  >
+                    {isDemo
+                      ? 'Cidadão (oculto)'
+                      : adjReport.isAnonymous
+                        ? 'Usuário Anônimo'
+                        : adjReport.authorNickname || 'Cidadão'}
+                  </Text>
+                  {!isDemo && adjReport.isAnonymous ? (
+                    <FontAwesome6 name="shield-halved" size={12} color={colors.textMuted} />
+                  ) : null}
+                </View>
+
+                <Text
+                  style={[
+                    styles.dateText,
+                    { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                  ]}
+                >
+                  {adjReport.createdAt}
+                </Text>
+              </View>
+
+              {adjReport.comment?.trim() ? (
+                <Text style={[styles.authorInitialBody, { color: colors.text }]}>
+                  {adjReport.comment.trim()}
+                </Text>
+              ) : (
+                <Text style={[styles.authorInitialFallback, { color: colors.textMuted }]}>
+                  Nenhuma observação adicional informada pelo autor.
+                </Text>
+              )}
+            </View>
+          </View>
+        </View>
+      </Animated.View>
+    );
+  };
+
   return (
     <>
     <Modal
@@ -1948,14 +2284,12 @@ export function PotholeDetailModal({
       <View
         style={[
           styles.overlayRoot,
-          isWeb
-            ? {
-                paddingHorizontal: 16,
-                paddingBottom: isCompactWidth ? 12 : 20,
-                paddingTop: 16,
-                justifyContent: isCompactWidth ? 'flex-end' : 'center',
-              }
-            : null,
+          {
+            paddingHorizontal: 16,
+            paddingTop: safeTopPad,
+            paddingBottom: safeBottomPad,
+            justifyContent: isCompactWidth ? 'flex-end' : 'center',
+          },
         ]}
       >
         {/* Backdrop escuro semitransparente */}
@@ -1990,9 +2324,10 @@ export function PotholeDetailModal({
             {
               backgroundColor: colors.background,
               borderColor: colors.border,
-              maxHeight: isWeb ? '88dvh' : '90%',
-              borderBottomLeftRadius: isWeb ? 24 : 0,
-              borderBottomRightRadius: isWeb ? 24 : 0,
+              borderWidth: 1,
+              borderRadius: 24,
+              height: targetSheetHeight,
+              maxHeight: isWeb ? '88dvh' : availableSheetHeight,
               transform: [{ translateY: sheetTranslateY }],
             },
           ]}
@@ -2101,7 +2436,7 @@ export function PotholeDetailModal({
               contentContainerStyle={[
                 SharedStyles.contentContainer,
                 styles.scrollBody,
-                { paddingBottom: Math.max(24, insets.bottom + 16) },
+                { paddingBottom: 24 },
               ]}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
@@ -3740,159 +4075,29 @@ export function PotholeDetailModal({
           </Animated.View>
           </View>
 
-          {stackNav && stackNav.prevReport ? (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.adjacentPreviewOverlay,
-                {
-                  backgroundColor: colors.background,
-                  transform: [
-                    {
-                      translateX: cardSwipeX.interpolate({
-                        inputRange: [0, Math.max(1, sheetWidth)],
-                        outputRange: [-Math.max(1, sheetWidth), 0],
-                        extrapolate: 'clamp',
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
-              <View style={[styles.dragZone, { backgroundColor: colors.card, borderBottomColor: colors.dividerColor }]}>
-                <View style={[styles.dragHandlePill, { backgroundColor: colors.border }]} />
-                <View style={[SharedStyles.contentContainer, styles.header]}>
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      {
-                        backgroundColor:
-                          stackNav.prevReport.status === 'fixed' ? colors.successSoft : colors.dangerSoft,
-                      },
-                    ]}
-                  >
-                    <FontAwesome6
-                      name={stackNav.prevReport.status === 'fixed' ? 'circle-check' : 'triangle-exclamation'}
-                      size={13}
-                      color={stackNav.prevReport.status === 'fixed' ? colors.success : colors.danger}
-                    />
-                    <Text
-                      style={[
-                        styles.statusBadgeText,
-                        { color: stackNav.prevReport.status === 'fixed' ? colors.success : colors.danger },
-                      ]}
-                    >
-                      {stackNav.prevReport.status === 'fixed' ? 'Resolvido' : 'Problema na Via'}
-                    </Text>
-                  </View>
-                  <Text style={[styles.stackNavCounter, { color: colors.textSecondary }]}>
-                    {stackNav.index} de {stackNav.total}
-                  </Text>
-                </View>
-              </View>
-              <View style={[SharedStyles.contentContainer, styles.adjacentPreviewBody]}>
-                <View style={[styles.heroPhotoFrame, { backgroundColor: colors.surfaceMuted, borderRadius: radiusCard }]}>
-                  {stackNav.prevReport.fullUri || stackNav.prevReport.thumbUri || stackNav.prevReport.remoteThumbUrl ? (
-                    <Image
-                      source={{
-                        uri:
-                          stackNav.prevReport.fullUri ||
-                          stackNav.prevReport.thumbUri ||
-                          stackNav.prevReport.remoteThumbUrl,
-                      }}
-                      style={styles.heroPhoto}
-                      resizeMode="cover"
-                    />
-                  ) : null}
-                </View>
-                <View style={[styles.adjacentMetaCard, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: radiusCard }]}>
-                  <Text numberOfLines={2} style={[styles.addressText, { color: colors.text }]}>
-                    {stackNav.prevReport.streetAddress || stackNav.prevReport.streetHint || 'Localização detectada por GPS'}
-                  </Text>
-                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                    {stackNav.prevReport.authorNickname || 'Cidadão'} • {stackNav.prevReport.confirmations || 1} conf.
-                  </Text>
-                </View>
-              </View>
-            </Animated.View>
-          ) : null}
+          {stackNav && stackNav.prevReport
+            ? renderAdjacentReportPreview(
+                stackNav.prevReport,
+                stackNav.index - 1,
+                cardSwipeX.interpolate({
+                  inputRange: [0, Math.max(1, sheetWidth)],
+                  outputRange: [-Math.max(1, sheetWidth), 0],
+                  extrapolate: 'clamp',
+                })
+              )
+            : null}
 
-          {stackNav && stackNav.nextReport ? (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.adjacentPreviewOverlay,
-                {
-                  backgroundColor: colors.background,
-                  transform: [
-                    {
-                      translateX: cardSwipeX.interpolate({
-                        inputRange: [-Math.max(1, sheetWidth), 0],
-                        outputRange: [0, Math.max(1, sheetWidth)],
-                        extrapolate: 'clamp',
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
-              <View style={[styles.dragZone, { backgroundColor: colors.card, borderBottomColor: colors.dividerColor }]}>
-                <View style={[styles.dragHandlePill, { backgroundColor: colors.border }]} />
-                <View style={[SharedStyles.contentContainer, styles.header]}>
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      {
-                        backgroundColor:
-                          stackNav.nextReport.status === 'fixed' ? colors.successSoft : colors.dangerSoft,
-                      },
-                    ]}
-                  >
-                    <FontAwesome6
-                      name={stackNav.nextReport.status === 'fixed' ? 'circle-check' : 'triangle-exclamation'}
-                      size={13}
-                      color={stackNav.nextReport.status === 'fixed' ? colors.success : colors.danger}
-                    />
-                    <Text
-                      style={[
-                        styles.statusBadgeText,
-                        { color: stackNav.nextReport.status === 'fixed' ? colors.success : colors.danger },
-                      ]}
-                    >
-                      {stackNav.nextReport.status === 'fixed' ? 'Resolvido' : 'Problema na Via'}
-                    </Text>
-                  </View>
-                  <Text style={[styles.stackNavCounter, { color: colors.textSecondary }]}>
-                    {stackNav.index + 2} de {stackNav.total}
-                  </Text>
-                </View>
-              </View>
-              <View style={[SharedStyles.contentContainer, styles.adjacentPreviewBody]}>
-                <View style={[styles.heroPhotoFrame, { backgroundColor: colors.surfaceMuted, borderRadius: radiusCard }]}>
-                  {stackNav.nextReport.fullUri || stackNav.nextReport.thumbUri || stackNav.nextReport.remoteThumbUrl ? (
-                    <Image
-                      source={{
-                        uri:
-                          stackNav.nextReport.fullUri ||
-                          stackNav.nextReport.thumbUri ||
-                          stackNav.nextReport.remoteThumbUrl,
-                      }}
-                      style={styles.heroPhoto}
-                      resizeMode="cover"
-                    />
-                  ) : null}
-                </View>
-                <View style={[styles.adjacentMetaCard, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: radiusCard }]}>
-                  <Text numberOfLines={2} style={[styles.addressText, { color: colors.text }]}>
-                    {stackNav.nextReport.streetAddress || stackNav.nextReport.streetHint || 'Localização detectada por GPS'}
-                  </Text>
-                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
-                    {stackNav.nextReport.authorNickname || 'Cidadão'} • {stackNav.nextReport.confirmations || 1} conf.
-                  </Text>
-                </View>
-              </View>
-            </Animated.View>
-          ) : null}
+          {stackNav && stackNav.nextReport
+            ? renderAdjacentReportPreview(
+                stackNav.nextReport,
+                stackNav.index + 1,
+                cardSwipeX.interpolate({
+                  inputRange: [-Math.max(1, sheetWidth), 0],
+                  outputRange: [0, Math.max(1, sheetWidth)],
+                  extrapolate: 'clamp',
+                })
+              )
+            : null}
 
           {!isWeb && stackNav && stackNav.total > 1 && stackNav.onPrev ? (
             <View
@@ -4145,22 +4350,18 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 520,
     alignSelf: 'center',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderRadius: 24,
     overflow: 'hidden',
   },
   sheetInner: {
-    flexShrink: 1,
-    flexGrow: 0,
+    flex: 1,
   },
   sheetSwipeHost: {
-    flexShrink: 1,
-    flexGrow: 0,
+    flex: 1,
     width: '100%',
   },
   sheetSwipeContent: {
-    flexShrink: 1,
-    flexGrow: 0,
+    flex: 1,
     width: '100%',
   },
   edgeSwipeStrip: {
@@ -4204,19 +4405,8 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 12,
   },
-  adjacentPreviewBody: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    gap: 12,
-  },
-  adjacentMetaCard: {
-    padding: 14,
-    borderWidth: 1,
-    gap: 6,
-  },
   sheetScroll: {
-    flexGrow: 0,
-    flexShrink: 1,
+    flex: 1,
   },
   flexOne: {
     flex: 1,
