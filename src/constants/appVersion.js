@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.41';
-export const APP_BUILD_TAG = '2027.01.01-report-share-card-image';
+export const APP_VERSION = '1.9.42';
+export const APP_BUILD_TAG = '2027.01.01-report-share-card-9x16-instagram-pin';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.42',
+    date: '01/01/2027',
+    title: 'Cartão de Compartilhamento 9:16 (Instagram Stories) e Novo Pino',
+    highlights: [
+      'Formato otimizado para 1080×1920 (9:16), preenchendo toda a tela do Instagram Stories e Status do WhatsApp sem faixas cinzas, respeitando áreas seguras dos botões laterais e inferiores.',
+      'Pino do mapa redesenhado em formato gota geométrica com gradiente, borda branca espessa, sombra de contato, halo de radar GPS e ícone vetorial centralizado exatamente na coordenada real.',
+    ],
+  },
   {
     version: '1.9.41',
     date: '01/01/2027',

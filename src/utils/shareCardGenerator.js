@@ -629,14 +629,90 @@ function drawImageCover(ctx, img, x, y, w, h) {
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
+function drawMapPinMarker(ctx, tipX, tipY, palette) {
+  const headR = 38;
+  const headCY = tipY - 64;
+
+  // Radar / halo GPS centrado exatamente na ponta do pino (coordenada real)
+  ctx.fillStyle = palette.haloSoft || palette.halo;
+  ctx.beginPath();
+  ctx.arc(tipX, tipY, 64, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = palette.halo;
+  ctx.beginPath();
+  ctx.arc(tipX, tipY, 34, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Sombra de contato no chão
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(tipX, tipY + 2, 22, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Corpo gota moderno (arco circular verdadeiro + ponta precisa)
+  const angle = Math.asin(headR / (tipY - headCY));
+  const startAngle = Math.PI - angle;
+  const endAngle = angle;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.30)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  ctx.beginPath();
+  ctx.arc(tipX, headCY, headR, startAngle, endAngle, false);
+  ctx.lineTo(tipX, tipY);
+  ctx.closePath();
+
+  const grad = ctx.createLinearGradient(tipX, headCY - headR, tipX, tipY);
+  grad.addColorStop(0, palette.pinTop || palette.pin);
+  grad.addColorStop(1, palette.pin);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.restore();
+
+  // Miolo circular branco com ícone vetorial centralizado
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(tipX, headCY, 20, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = palette.pin;
+  ctx.fillStyle = palette.pin;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (palette.symbol === '✓') {
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(tipX - 9, headCY + 1);
+    ctx.lineTo(tipX - 2, headCY + 8);
+    ctx.lineTo(tipX + 10, headCY - 6);
+    ctx.stroke();
+  } else {
+    // Exclamação vetorial sem desalinhamento de fonte
+    drawRoundedRect(ctx, tipX - 3.2, headCY - 12, 6.4, 15, 3.2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(tipX, headCY + 8.5, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 /**
- * Gera PNG 1080x1350 (4:5) no navegador para Opção 1 — Cartão Dividido Clássico (50/50 Limpo).
+ * Gera PNG 1080x1920 (9:16 — otimizado para Instagram Stories / WhatsApp Status)
+ * no navegador para Opção 1 — Cartão Dividido Clássico.
  */
 export async function generateReportShareCardPngBlobWeb(reportData) {
   if (typeof document === 'undefined') return null;
   const W = 1080;
-  const H = 1350;
-  const mapH = 560;
+  const H = 1920;
+  const mapH = 850;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -645,6 +721,19 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
 
   const data = reportData || {};
   const palette = getReportStatusPalette(data.statusKey);
+  palette.pinTop =
+    data.statusKey === 'fixed'
+      ? '#22C55E'
+      : data.statusKey === 'pending_review'
+        ? '#F59E0B'
+        : '#EF4444';
+  palette.haloSoft =
+    data.statusKey === 'fixed'
+      ? 'rgba(22, 163, 74, 0.14)'
+      : data.statusKey === 'pending_review'
+        ? 'rgba(217, 119, 6, 0.14)'
+        : 'rgba(220, 38, 38, 0.14)';
+
   const statusLabel = String(data.statusLabel || palette.defaultLabel);
   const lat = Number(data.latitude);
   const lng = Number(data.longitude);
@@ -665,7 +754,7 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, W, H);
 
-  // Metade superior: Mapa fallback
+  // Metade superior: Mapa edge-to-edge (9:16 Instagram)
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, W, mapH);
@@ -679,18 +768,19 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
   for (let gx = 90; gx < W; gx += 180) {
     ctx.beginPath();
     ctx.moveTo(gx, 0);
-    ctx.lineTo(gx - 28, mapH);
+    ctx.lineTo(gx - 34, mapH);
     ctx.stroke();
   }
-  for (let gy = 80; gy < mapH; gy += 140) {
+  for (let gy = 90; gy < mapH; gy += 150) {
     ctx.beginPath();
     ctx.moveTo(0, gy);
-    ctx.lineTo(W, gy - 22);
+    ctx.lineTo(W, gy - 26);
     ctx.stroke();
   }
 
+  // Ponta do pino posicionada no centro visual seguro do mapa
   const pinX = W / 2;
-  const pinY = mapH / 2 + 18;
+  const pinY = Math.round(mapH * 0.62);
 
   // Tiles reais OpenStreetMap zoom 17
   if (hasCoords) {
@@ -702,11 +792,11 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
       ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
     const baseTileX = Math.floor(exactX);
     const baseTileY = Math.floor(exactY);
-    const tileDraw = 320;
+    const tileDraw = 340;
     const jobs = [];
 
     for (let dx = -2; dx <= 2; dx += 1) {
-      for (let dy = -1; dy <= 1; dy += 1) {
+      for (let dy = -2; dy <= 2; dy += 1) {
         const tx = ((baseTileX + dx) % n + n) % n;
         const ty = baseTileY + dy;
         if (ty < 0 || ty >= n) continue;
@@ -732,81 +822,64 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
     }
   }
 
-  // Halo + Pino no ponto exato
-  ctx.fillStyle = palette.halo;
-  ctx.beginPath();
-  ctx.arc(pinX, pinY, 54, 0, Math.PI * 2);
-  ctx.fill();
+  // Degradê suave no topo (contraste com a interface superior do Instagram)
+  const topScrim = ctx.createLinearGradient(0, 0, 0, 220);
+  topScrim.addColorStop(0, 'rgba(15, 23, 42, 0.24)');
+  topScrim.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  ctx.fillStyle = topScrim;
+  ctx.fillRect(0, 0, W, 220);
 
-  ctx.save();
-  ctx.shadowColor = 'rgba(15, 23, 42, 0.28)';
-  ctx.shadowBlur = 16;
-  ctx.shadowOffsetY = 6;
-  ctx.fillStyle = palette.pin;
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(pinX, pinY + 34);
-  ctx.bezierCurveTo(pinX - 38, pinY + 2, pinX - 36, pinY - 46, pinX, pinY - 46);
-  ctx.bezierCurveTo(pinX + 36, pinY - 46, pinX + 38, pinY + 2, pinX, pinY + 34);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
+  // Pino moderno ancorado exatamente na coordenada real
+  drawMapPinMarker(ctx, pinX, pinY, palette);
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `800 32px ${fontFamily}`;
-  ctx.fillText(palette.symbol, pinX, pinY - 12);
-
-  // Pill de status no canto superior esquerdo (Em Aberto / Revisão Solicitada / Resolvido)
+  // Safe zone Instagram Stories: status pill no canto superior esquerdo (abaixo da seta de voltar)
+  const padX = 44;
+  const pillH = 62;
   const pillDisplay = `${palette.prefix}${statusLabel}`;
-  ctx.font = `800 26px ${fontFamily}`;
-  const statusPillW = Math.min(540, ctx.measureText(pillDisplay).width + 48);
-  const pillH = 58;
+  ctx.font = `800 28px ${fontFamily}`;
+  const statusPillW = Math.min(540, ctx.measureText(pillDisplay).width + 52);
   ctx.save();
-  ctx.shadowColor = 'rgba(15, 23, 42, 0.16)';
-  ctx.shadowBlur = 14;
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+  ctx.shadowBlur = 16;
   ctx.shadowOffsetY = 4;
-  drawRoundedRect(ctx, 32, 32, statusPillW, pillH, 29);
+  drawRoundedRect(ctx, padX, 206, statusPillW, pillH, 31);
   ctx.fillStyle = palette.pillBg;
   ctx.fill();
   ctx.restore();
   ctx.fillStyle = palette.pillText;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(fitText(ctx, pillDisplay, statusPillW - 40), 56, 32 + pillH / 2 + 1);
+  ctx.fillText(fitText(ctx, pillDisplay, statusPillW - 44), padX + 26, 206 + pillH / 2 + 1);
 
-  // Pill da marca no canto superior direito
+  // Selo Olho na Via na base esquerda do mapa (livre dos ícones direitos do Instagram)
   const brandLabel = 'Olho na Via';
-  ctx.font = `800 25px ${fontFamily}`;
-  const brandW = ctx.measureText(brandLabel).width + 80;
-  const brandX = W - 32 - brandW;
+  ctx.font = `800 26px ${fontFamily}`;
+  const brandH = 56;
+  const brandW = ctx.measureText(brandLabel).width + 82;
+  const brandY = mapH - brandH - 26;
   ctx.save();
-  ctx.shadowColor = 'rgba(15, 23, 42, 0.16)';
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
   ctx.shadowBlur = 14;
   ctx.shadowOffsetY = 4;
-  drawRoundedRect(ctx, brandX, 32, brandW, pillH, 29);
+  drawRoundedRect(ctx, padX, brandY, brandW, brandH, 28);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
   ctx.fill();
   ctx.restore();
-  drawSmallPinIcon(ctx, brandX + 34, 32 + pillH / 2, 28, '#1A73E8');
+  drawSmallPinIcon(ctx, padX + 34, brandY + brandH / 2, 28, '#1A73E8');
   ctx.fillStyle = '#0F172A';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(brandLabel, brandX + 58, 32 + pillH / 2 + 1);
+  ctx.fillText(brandLabel, padX + 58, brandY + brandH / 2 + 1);
   ctx.restore();
 
-  // Divisor fino
+  // Divisor limpo
   ctx.fillStyle = '#E2E8F0';
-  ctx.fillRect(0, mapH, W, 4);
+  ctx.fillRect(0, mapH, W, 6);
 
   // Metade inferior: Foto em alta qualidade
-  const padX = 36;
   const contentW = W - padX * 2;
-  const photoY = mapH + 34;
-  const photoH = hasComment ? 404 : 528;
+  const photoY = mapH + 40;
+  const photoH = hasComment ? 496 : 610;
 
   let photoImg = null;
   if (data.photoUrl) {
@@ -817,7 +890,7 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
   }
 
   ctx.save();
-  drawRoundedRect(ctx, padX, photoY, contentW, photoH, 28);
+  drawRoundedRect(ctx, padX, photoY, contentW, photoH, 32);
   ctx.clip();
   if (photoImg) {
     drawImageCover(ctx, photoImg, padX, photoY, contentW, photoH);
@@ -827,56 +900,56 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
     ctx.fillStyle = '#64748B';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `600 28px ${fontFamily}`;
+    ctx.font = `600 30px ${fontFamily}`;
     ctx.fillText('Foto indisponível', W / 2, photoY + photoH / 2);
   }
 
   // Pill de categoria + gravidade dentro da foto
   const catText = `${categoryLabel} • ${severityLabel}`;
-  ctx.font = `700 22px ${fontFamily}`;
-  const catPillW = Math.min(contentW - 44, ctx.measureText(catText).width + 40);
-  const catPillH = 46;
-  const catPillX = padX + 20;
-  const catPillY = photoY + photoH - 20 - catPillH;
-  drawRoundedRect(ctx, catPillX, catPillY, catPillW, catPillH, 23);
+  ctx.font = `700 25px ${fontFamily}`;
+  const catPillW = Math.min(contentW - 48, ctx.measureText(catText).width + 44);
+  const catPillH = 52;
+  const catPillX = padX + 22;
+  const catPillY = photoY + photoH - 22 - catPillH;
+  drawRoundedRect(ctx, catPillX, catPillY, catPillW, catPillH, 26);
   ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
   ctx.fill();
   ctx.fillStyle = '#FFFFFF';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(fitText(ctx, catText, catPillW - 32), catPillX + 20, catPillY + catPillH / 2 + 1);
+  ctx.fillText(fitText(ctx, catText, catPillW - 36), catPillX + 22, catPillY + catPillH / 2 + 1);
   ctx.restore();
 
   // Borda arredondada da foto
-  drawRoundedRect(ctx, padX, photoY, contentW, photoH, 28);
+  drawRoundedRect(ctx, padX, photoY, contentW, photoH, 32);
   ctx.strokeStyle = '#E2E8F0';
   ctx.lineWidth = 2;
   ctx.stroke();
 
   // Endereço geolocalizado
-  let cursorY = photoY + photoH + 34;
-  drawSmallPinIcon(ctx, padX + 14, cursorY + 14, 28, '#1A73E8');
+  let cursorY = photoY + photoH + 38;
+  drawSmallPinIcon(ctx, padX + 16, cursorY + 18, 32, '#1A73E8');
   ctx.fillStyle = '#0F172A';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.font = `700 29px ${fontFamily}`;
-  const addrLines = wrapTextLines(ctx, address, contentW - 42, 2);
+  ctx.font = `700 34px ${fontFamily}`;
+  const addrLines = wrapTextLines(ctx, address, contentW - 48, 2);
   for (let a = 0; a < addrLines.length; a += 1) {
-    ctx.fillText(addrLines[a], padX + 38, cursorY + a * 37);
+    ctx.fillText(addrLines[a], padX + 44, cursorY + a * 44);
   }
-  cursorY += Math.max(1, addrLines.length) * 37 + 16;
+  cursorY += Math.max(1, addrLines.length) * 44 + 20;
 
   // Comentário opcional do autor ou linha simples de metadados
   const metaText = dateLabel ? `${authorLabel} • ${dateLabel}` : authorLabel;
   if (hasComment) {
-    ctx.font = `500 24px ${fontFamily}`;
-    const maxQuoteW = contentW - 44;
+    ctx.font = `500 27px ${fontFamily}`;
+    const maxQuoteW = contentW - 48;
     const quoteLines = wrapTextLines(ctx, `“${comment}”`, maxQuoteW, 3);
-    const boxH = 18 + quoteLines.length * 32 + 12 + 24 + 18;
-    const maxBoxH = Math.max(88, 1244 - cursorY);
+    const boxH = 22 + quoteLines.length * 36 + 14 + 28 + 20;
+    const maxBoxH = Math.max(100, 1630 - cursorY);
     const finalBoxH = Math.min(boxH, maxBoxH);
 
-    drawRoundedRect(ctx, padX, cursorY, contentW, finalBoxH, 20);
+    drawRoundedRect(ctx, padX, cursorY, contentW, finalBoxH, 24);
     ctx.fillStyle = '#F8FAFC';
     ctx.fill();
     ctx.strokeStyle = '#E2E8F0';
@@ -884,40 +957,41 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
     ctx.stroke();
 
     ctx.fillStyle = '#334155';
-    ctx.font = `500 24px ${fontFamily}`;
+    ctx.font = `500 27px ${fontFamily}`;
     ctx.textBaseline = 'top';
-    let qy = cursorY + 16;
+    let qy = cursorY + 20;
     for (let q = 0; q < quoteLines.length; q += 1) {
-      if (qy + 30 > cursorY + finalBoxH - 34) break;
-      ctx.fillText(quoteLines[q], padX + 22, qy);
-      qy += 32;
+      if (qy + 34 > cursorY + finalBoxH - 40) break;
+      ctx.fillText(quoteLines[q], padX + 24, qy);
+      qy += 36;
     }
 
     ctx.fillStyle = '#64748B';
-    ctx.font = `600 21px ${fontFamily}`;
+    ctx.font = `600 23px ${fontFamily}`;
     ctx.textBaseline = 'bottom';
-    ctx.fillText(fitText(ctx, `— ${metaText}`, maxQuoteW), padX + 22, cursorY + finalBoxH - 15);
+    ctx.fillText(fitText(ctx, `— ${metaText}`, maxQuoteW), padX + 24, cursorY + finalBoxH - 18);
   } else {
     ctx.fillStyle = '#64748B';
-    ctx.font = `600 23px ${fontFamily}`;
+    ctx.font = `600 26px ${fontFamily}`;
     ctx.textBaseline = 'top';
-    ctx.fillText(fitText(ctx, metaText, contentW - 42), padX + 38, cursorY);
+    ctx.fillText(fitText(ctx, metaText, contentW - 48), padX + 44, cursorY);
   }
 
-  // Rodapé fixo
-  ctx.fillStyle = '#F1F5F9';
-  ctx.fillRect(padX, 1264, contentW, 2);
+  // Rodapé na safe zone superior aos botões do Instagram Stories
+  const footerLineY = 1650;
+  ctx.fillStyle = '#E2E8F0';
+  ctx.fillRect(padX, footerLineY, contentW, 2);
 
   ctx.textBaseline = 'middle';
-  ctx.font = `600 23px ${fontFamily}`;
+  ctx.font = `600 25px ${fontFamily}`;
   ctx.fillStyle = '#64748B';
   ctx.textAlign = 'left';
-  ctx.fillText(confText, padX, 1306);
+  ctx.fillText(confText, padX, footerLineY + 46);
 
-  ctx.font = `700 23px ${fontFamily}`;
+  ctx.font = `700 25px ${fontFamily}`;
   ctx.fillStyle = '#1A73E8';
   ctx.textAlign = 'right';
-  ctx.fillText(footerUrl, W - padX, 1306);
+  ctx.fillText(footerUrl, W - padX, footerLineY + 46);
 
   try {
     return await new Promise((resolve) => {
@@ -930,7 +1004,7 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
 
 /**
  * Gera HTML autossuficiente (sem depender de Function.toString no Hermes) para renderizar
- * o cartão de relato Opção 1 (1080x1350) em Canvas 2D dentro do WebView nativo.
+ * o cartão de relato Opção 1 (1080x1920 — 9:16 Instagram Stories) dentro do WebView nativo.
  */
 export function buildReportShareCardHtml(reportData) {
   const safeJson = JSON.stringify(reportData || {}).replace(/</g, '\\u003c');
@@ -938,7 +1012,7 @@ export function buildReportShareCardHtml(reportData) {
 <html>
 <head><meta charset="utf-8" /></head>
 <body style="margin:0;padding:0;background:transparent;">
-  <canvas id="c" width="1080" height="1350"></canvas>
+  <canvas id="c" width="1080" height="1920"></canvas>
   <script>
     (function () {
       function postResult(val) {
@@ -1013,6 +1087,76 @@ export function buildReportShareCardHtml(reportData) {
         ctx.restore();
       }
 
+      function drawMapPinMarker(ctx, tipX, tipY, palette) {
+        var headR = 38;
+        var headCY = tipY - 64;
+
+        ctx.fillStyle = palette.haloSoft;
+        ctx.beginPath();
+        ctx.arc(tipX, tipY, 64, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = palette.halo;
+        ctx.beginPath();
+        ctx.arc(tipX, tipY, 34, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(tipX, tipY + 2, 22, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        var angle = Math.asin(headR / (tipY - headCY));
+        var startAngle = Math.PI - angle;
+        var endAngle = angle;
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(15, 23, 42, 0.30)';
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 6;
+        ctx.beginPath();
+        ctx.arc(tipX, headCY, headR, startAngle, endAngle, false);
+        ctx.lineTo(tipX, tipY);
+        ctx.closePath();
+
+        var grad = ctx.createLinearGradient(tipX, headCY - headR, tipX, tipY);
+        grad.addColorStop(0, palette.pinTop);
+        grad.addColorStop(1, palette.pin);
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(tipX, headCY, 20, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = palette.pin;
+        ctx.fillStyle = palette.pin;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if (palette.symbol === '✓') {
+          ctx.lineWidth = 5.5;
+          ctx.beginPath();
+          ctx.moveTo(tipX - 9, headCY + 1);
+          ctx.lineTo(tipX - 2, headCY + 8);
+          ctx.lineTo(tipX + 10, headCY - 6);
+          ctx.stroke();
+        } else {
+          drawRoundedRect(ctx, tipX - 3.2, headCY - 12, 6.4, 15, 3.2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(tipX, headCY + 8.5, 3.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
       function loadImage(src, timeoutMs) {
         return new Promise(function (resolve) {
           if (!src) { resolve(null); return; }
@@ -1053,20 +1197,23 @@ export function buildReportShareCardHtml(reportData) {
       function getPalette(statusKey) {
         if (statusKey === 'fixed') {
           return {
-            pin: '#16A34A', halo: 'rgba(22, 163, 74, 0.28)',
+            pin: '#16A34A', pinTop: '#22C55E',
+            halo: 'rgba(22, 163, 74, 0.28)', haloSoft: 'rgba(22, 163, 74, 0.14)',
             pillBg: '#DCFCE7', pillText: '#15803D',
             symbol: '✓', prefix: '✓ ', defaultLabel: 'Resolvido'
           };
         }
         if (statusKey === 'pending_review') {
           return {
-            pin: '#D97706', halo: 'rgba(217, 119, 6, 0.28)',
+            pin: '#D97706', pinTop: '#F59E0B',
+            halo: 'rgba(217, 119, 6, 0.28)', haloSoft: 'rgba(217, 119, 6, 0.14)',
             pillBg: '#FEF3C7', pillText: '#92400E',
             symbol: '!', prefix: '⚠ ', defaultLabel: 'Revisão Solicitada'
           };
         }
         return {
-          pin: '#DC2626', halo: 'rgba(220, 38, 38, 0.28)',
+          pin: '#DC2626', pinTop: '#EF4444',
+          halo: 'rgba(220, 38, 38, 0.28)', haloSoft: 'rgba(220, 38, 38, 0.14)',
           pillBg: '#FEE2E2', pillText: '#B91C1C',
           symbol: '!', prefix: '⚠ ', defaultLabel: 'Em Aberto'
         };
@@ -1076,8 +1223,8 @@ export function buildReportShareCardHtml(reportData) {
         try {
           var data = ${safeJson};
           var W = 1080;
-          var H = 1350;
-          var mapH = 560;
+          var H = 1920;
+          var mapH = 850;
           var canvas = document.getElementById('c');
           var ctx = canvas.getContext('2d');
           var palette = getPalette(data.statusKey);
@@ -1112,18 +1259,18 @@ export function buildReportShareCardHtml(reportData) {
           for (var gx = 90; gx < W; gx += 180) {
             ctx.beginPath();
             ctx.moveTo(gx, 0);
-            ctx.lineTo(gx - 28, mapH);
+            ctx.lineTo(gx - 34, mapH);
             ctx.stroke();
           }
-          for (var gy = 80; gy < mapH; gy += 140) {
+          for (var gy = 90; gy < mapH; gy += 150) {
             ctx.beginPath();
             ctx.moveTo(0, gy);
-            ctx.lineTo(W, gy - 22);
+            ctx.lineTo(W, gy - 26);
             ctx.stroke();
           }
 
           var pinX = W / 2;
-          var pinY = mapH / 2 + 18;
+          var pinY = Math.round(mapH * 0.62);
 
           if (hasCoords) {
             var zoom = 17;
@@ -1133,11 +1280,11 @@ export function buildReportShareCardHtml(reportData) {
             var exactY = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
             var baseTileX = Math.floor(exactX);
             var baseTileY = Math.floor(exactY);
-            var tileDraw = 320;
+            var tileDraw = 340;
             var jobs = [];
 
             for (var dx = -2; dx <= 2; dx++) {
-              for (var dy = -1; dy <= 1; dy++) {
+              for (var dy = -2; dy <= 2; dy++) {
                 var tx = ((baseTileX + dx) % n + n) % n;
                 var ty = baseTileY + dy;
                 if (ty < 0 || ty >= n) continue;
@@ -1165,76 +1312,58 @@ export function buildReportShareCardHtml(reportData) {
             }
           }
 
-          ctx.fillStyle = palette.halo;
-          ctx.beginPath();
-          ctx.arc(pinX, pinY, 54, 0, Math.PI * 2);
-          ctx.fill();
+          var topScrim = ctx.createLinearGradient(0, 0, 0, 220);
+          topScrim.addColorStop(0, 'rgba(15, 23, 42, 0.24)');
+          topScrim.addColorStop(1, 'rgba(15, 23, 42, 0)');
+          ctx.fillStyle = topScrim;
+          ctx.fillRect(0, 0, W, 220);
 
-          ctx.save();
-          ctx.shadowColor = 'rgba(15, 23, 42, 0.28)';
-          ctx.shadowBlur = 16;
-          ctx.shadowOffsetY = 6;
-          ctx.fillStyle = palette.pin;
-          ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 6;
-          ctx.beginPath();
-          ctx.moveTo(pinX, pinY + 34);
-          ctx.bezierCurveTo(pinX - 38, pinY + 2, pinX - 36, pinY - 46, pinX, pinY - 46);
-          ctx.bezierCurveTo(pinX + 36, pinY - 46, pinX + 38, pinY + 2, pinX, pinY + 34);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
+          drawMapPinMarker(ctx, pinX, pinY, palette);
 
-          ctx.fillStyle = '#FFFFFF';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.font = '800 32px ' + fontFamily;
-          ctx.fillText(palette.symbol, pinX, pinY - 12);
-
+          var padX = 44;
+          var pillH = 62;
           var pillDisplay = palette.prefix + statusLabel;
-          ctx.font = '800 26px ' + fontFamily;
-          var statusPillW = Math.min(540, ctx.measureText(pillDisplay).width + 48);
-          var pillH = 58;
+          ctx.font = '800 28px ' + fontFamily;
+          var statusPillW = Math.min(540, ctx.measureText(pillDisplay).width + 52);
           ctx.save();
-          ctx.shadowColor = 'rgba(15, 23, 42, 0.16)';
-          ctx.shadowBlur = 14;
+          ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+          ctx.shadowBlur = 16;
           ctx.shadowOffsetY = 4;
-          drawRoundedRect(ctx, 32, 32, statusPillW, pillH, 29);
+          drawRoundedRect(ctx, padX, 206, statusPillW, pillH, 31);
           ctx.fillStyle = palette.pillBg;
           ctx.fill();
           ctx.restore();
           ctx.fillStyle = palette.pillText;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(fitText(ctx, pillDisplay, statusPillW - 40), 56, 32 + pillH / 2 + 1);
+          ctx.fillText(fitText(ctx, pillDisplay, statusPillW - 44), padX + 26, 206 + pillH / 2 + 1);
 
           var brandLabel = 'Olho na Via';
-          ctx.font = '800 25px ' + fontFamily;
-          var brandW = ctx.measureText(brandLabel).width + 80;
-          var brandX = W - 32 - brandW;
+          ctx.font = '800 26px ' + fontFamily;
+          var brandH = 56;
+          var brandW = ctx.measureText(brandLabel).width + 82;
+          var brandY = mapH - brandH - 26;
           ctx.save();
-          ctx.shadowColor = 'rgba(15, 23, 42, 0.16)';
+          ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
           ctx.shadowBlur = 14;
           ctx.shadowOffsetY = 4;
-          drawRoundedRect(ctx, brandX, 32, brandW, pillH, 29);
+          drawRoundedRect(ctx, padX, brandY, brandW, brandH, 28);
           ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
           ctx.fill();
           ctx.restore();
-          drawSmallPinIcon(ctx, brandX + 34, 32 + pillH / 2, 28, '#1A73E8');
+          drawSmallPinIcon(ctx, padX + 34, brandY + brandH / 2, 28, '#1A73E8');
           ctx.fillStyle = '#0F172A';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(brandLabel, brandX + 58, 32 + pillH / 2 + 1);
+          ctx.fillText(brandLabel, padX + 58, brandY + brandH / 2 + 1);
           ctx.restore();
 
           ctx.fillStyle = '#E2E8F0';
-          ctx.fillRect(0, mapH, W, 4);
+          ctx.fillRect(0, mapH, W, 6);
 
-          var padX = 36;
           var contentW = W - padX * 2;
-          var photoY = mapH + 34;
-          var photoH = hasComment ? 404 : 528;
+          var photoY = mapH + 40;
+          var photoH = hasComment ? 496 : 610;
 
           var photoImg = data.photoUrl ? await loadImage(data.photoUrl, 5000) : null;
           if (!photoImg && data.fallbackPhotoUrl && data.fallbackPhotoUrl !== data.photoUrl) {
@@ -1242,7 +1371,7 @@ export function buildReportShareCardHtml(reportData) {
           }
 
           ctx.save();
-          drawRoundedRect(ctx, padX, photoY, contentW, photoH, 28);
+          drawRoundedRect(ctx, padX, photoY, contentW, photoH, 32);
           ctx.clip();
           if (photoImg) {
             drawImageCover(ctx, photoImg, padX, photoY, contentW, photoH);
@@ -1252,52 +1381,52 @@ export function buildReportShareCardHtml(reportData) {
             ctx.fillStyle = '#64748B';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.font = '600 28px ' + fontFamily;
+            ctx.font = '600 30px ' + fontFamily;
             ctx.fillText('Foto indisponível', W / 2, photoY + photoH / 2);
           }
 
           var catText = categoryLabel + ' • ' + severityLabel;
-          ctx.font = '700 22px ' + fontFamily;
-          var catPillW = Math.min(contentW - 44, ctx.measureText(catText).width + 40);
-          var catPillH = 46;
-          var catPillX = padX + 20;
-          var catPillY = photoY + photoH - 20 - catPillH;
-          drawRoundedRect(ctx, catPillX, catPillY, catPillW, catPillH, 23);
+          ctx.font = '700 25px ' + fontFamily;
+          var catPillW = Math.min(contentW - 48, ctx.measureText(catText).width + 44);
+          var catPillH = 52;
+          var catPillX = padX + 22;
+          var catPillY = photoY + photoH - 22 - catPillH;
+          drawRoundedRect(ctx, catPillX, catPillY, catPillW, catPillH, 26);
           ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
           ctx.fill();
           ctx.fillStyle = '#FFFFFF';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(fitText(ctx, catText, catPillW - 32), catPillX + 20, catPillY + catPillH / 2 + 1);
+          ctx.fillText(fitText(ctx, catText, catPillW - 36), catPillX + 22, catPillY + catPillH / 2 + 1);
           ctx.restore();
 
-          drawRoundedRect(ctx, padX, photoY, contentW, photoH, 28);
+          drawRoundedRect(ctx, padX, photoY, contentW, photoH, 32);
           ctx.strokeStyle = '#E2E8F0';
           ctx.lineWidth = 2;
           ctx.stroke();
 
-          var cursorY = photoY + photoH + 34;
-          drawSmallPinIcon(ctx, padX + 14, cursorY + 14, 28, '#1A73E8');
+          var cursorY = photoY + photoH + 38;
+          drawSmallPinIcon(ctx, padX + 16, cursorY + 18, 32, '#1A73E8');
           ctx.fillStyle = '#0F172A';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'top';
-          ctx.font = '700 29px ' + fontFamily;
-          var addrLines = wrapTextLines(ctx, address, contentW - 42, 2);
+          ctx.font = '700 34px ' + fontFamily;
+          var addrLines = wrapTextLines(ctx, address, contentW - 48, 2);
           for (var a = 0; a < addrLines.length; a++) {
-            ctx.fillText(addrLines[a], padX + 38, cursorY + a * 37);
+            ctx.fillText(addrLines[a], padX + 44, cursorY + a * 44);
           }
-          cursorY += Math.max(1, addrLines.length) * 37 + 16;
+          cursorY += Math.max(1, addrLines.length) * 44 + 20;
 
           var metaText = dateLabel ? authorLabel + ' • ' + dateLabel : authorLabel;
           if (hasComment) {
-            ctx.font = '500 24px ' + fontFamily;
-            var maxQuoteW = contentW - 44;
+            ctx.font = '500 27px ' + fontFamily;
+            var maxQuoteW = contentW - 48;
             var quoteLines = wrapTextLines(ctx, '“' + comment + '”', maxQuoteW, 3);
-            var boxH = 18 + quoteLines.length * 32 + 12 + 24 + 18;
-            var maxBoxH = Math.max(88, 1244 - cursorY);
+            var boxH = 22 + quoteLines.length * 36 + 14 + 28 + 20;
+            var maxBoxH = Math.max(100, 1630 - cursorY);
             var finalBoxH = Math.min(boxH, maxBoxH);
 
-            drawRoundedRect(ctx, padX, cursorY, contentW, finalBoxH, 20);
+            drawRoundedRect(ctx, padX, cursorY, contentW, finalBoxH, 24);
             ctx.fillStyle = '#F8FAFC';
             ctx.fill();
             ctx.strokeStyle = '#E2E8F0';
@@ -1305,39 +1434,40 @@ export function buildReportShareCardHtml(reportData) {
             ctx.stroke();
 
             ctx.fillStyle = '#334155';
-            ctx.font = '500 24px ' + fontFamily;
+            ctx.font = '500 27px ' + fontFamily;
             ctx.textBaseline = 'top';
-            var qy = cursorY + 16;
+            var qy = cursorY + 20;
             for (var q = 0; q < quoteLines.length; q++) {
-              if (qy + 30 > cursorY + finalBoxH - 34) break;
-              ctx.fillText(quoteLines[q], padX + 22, qy);
-              qy += 32;
+              if (qy + 34 > cursorY + finalBoxH - 40) break;
+              ctx.fillText(quoteLines[q], padX + 24, qy);
+              qy += 36;
             }
 
             ctx.fillStyle = '#64748B';
-            ctx.font = '600 21px ' + fontFamily;
+            ctx.font = '600 23px ' + fontFamily;
             ctx.textBaseline = 'bottom';
-            ctx.fillText(fitText(ctx, '— ' + metaText, maxQuoteW), padX + 22, cursorY + finalBoxH - 15);
+            ctx.fillText(fitText(ctx, '— ' + metaText, maxQuoteW), padX + 24, cursorY + finalBoxH - 18);
           } else {
             ctx.fillStyle = '#64748B';
-            ctx.font = '600 23px ' + fontFamily;
+            ctx.font = '600 26px ' + fontFamily;
             ctx.textBaseline = 'top';
-            ctx.fillText(fitText(ctx, metaText, contentW - 42), padX + 38, cursorY);
+            ctx.fillText(fitText(ctx, metaText, contentW - 48), padX + 44, cursorY);
           }
 
-          ctx.fillStyle = '#F1F5F9';
-          ctx.fillRect(padX, 1264, contentW, 2);
+          var footerLineY = 1650;
+          ctx.fillStyle = '#E2E8F0';
+          ctx.fillRect(padX, footerLineY, contentW, 2);
 
           ctx.textBaseline = 'middle';
-          ctx.font = '600 23px ' + fontFamily;
+          ctx.font = '600 25px ' + fontFamily;
           ctx.fillStyle = '#64748B';
           ctx.textAlign = 'left';
-          ctx.fillText(confText, padX, 1306);
+          ctx.fillText(confText, padX, footerLineY + 46);
 
-          ctx.font = '700 23px ' + fontFamily;
+          ctx.font = '700 25px ' + fontFamily;
           ctx.fillStyle = '#1A73E8';
           ctx.textAlign = 'right';
-          ctx.fillText(footerUrl, W - padX, 1306);
+          ctx.fillText(footerUrl, W - padX, footerLineY + 46);
 
           postResult(canvas.toDataURL('image/png', 1.0));
         } catch (e) {
