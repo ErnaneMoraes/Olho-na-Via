@@ -1,6 +1,6 @@
 {
   "name": "olho-na-via",
-  "version": "1.9.35",
+  "version": "1.9.36",
   "main": "index.js",
   "private": true,
   "scripts": {

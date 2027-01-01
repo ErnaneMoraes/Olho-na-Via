@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.35';
-export const APP_BUILD_TAG = '2027.01.01-round-translucent-tabs-and-preloaded-swipe';
+export const APP_VERSION = '1.9.36';
+export const APP_BUILD_TAG = '2027.01.01-clean-swipe-and-double-tap-stack';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.36',
+    date: '01/01/2027',
+    title: 'Navegação Limpa, Arraste Lateral Corrigido e Abertura Rápida da Pilha',
+    highlights: [
+      'Removidos os botões duplicados "Anterior" e "Próximo" do cabeçalho do relato; agora apenas o contador "X de N neste trecho" fica visível junto aos botões circulares translúcidos e ao arraste lateral.',
+      'Corrigido o clique/arraste lateral fora dos botões no Web PC, Web Celular e App Android (via eventos nativos de ponteiro no Web e faixas laterais dedicadas no Android/iOS).',
+      'Tocar novamente em uma pilha já aberta na gaveta agora abre imediatamente o primeiro relato do trecho.',
+    ],
+  },
   {
     version: '1.9.35',
     date: '01/01/2027',

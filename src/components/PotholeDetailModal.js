@@ -146,6 +146,8 @@ export function PotholeDetailModal({
 }) {
   const detailScrollRef = useRef(null);
   const sheetContainerRef = useRef(null);
+  const webSwipeHostRef = useRef(null);
+  const lastWebSwipeAtRef = useRef(0);
   const cardSwipeX = useRef(new Animated.Value(0)).current;
   const edgeTabOpacity = useRef(new Animated.Value(0.95)).current;
   const edgeTabScale = useRef(new Animated.Value(1)).current;
@@ -232,30 +234,33 @@ export function PotholeDetailModal({
     [cardSwipeX, reducedMotionForSwipe]
   );
 
+  const shouldClaimEdgeGesture = (gs) => {
+    const nav = stackNavRef.current;
+    if (!nav || nav.total <= 1 || isStackAnimatingRef.current) return false;
+    const absDx = Math.abs(gs.dx);
+    const absDy = Math.abs(gs.dy);
+    if (absDx < 6 || absDx <= absDy * 1.15) return false;
+    const w = Math.max(280, sheetWidthRef.current || 360);
+    const startRelX = gs.x0 - sheetLeftXRef.current;
+    const edgeZone = Math.min(140, Math.max(96, Math.round(w * 0.32)));
+    const nearRightEdge = startRelX >= w - edgeZone && gs.dx < -6 && Boolean(nav.onNext);
+    const nearLeftEdge = startRelX <= edgeZone && gs.dx > 6 && Boolean(nav.onPrev);
+    const strongSwipeAnywhere =
+      absDx >= 16 &&
+      absDx > absDy * 1.4 &&
+      ((gs.dx < 0 && Boolean(nav.onNext)) || (gs.dx > 0 && Boolean(nav.onPrev)));
+    if (nearRightEdge || nearLeftEdge || strongSwipeAnywhere) {
+      edgeTabOpacity.setValue(0.88);
+      return true;
+    }
+    return false;
+  };
+
   const edgeGesturePanResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponderCapture: (_evt, gs) => {
-        const nav = stackNavRef.current;
-        if (!nav || nav.total <= 1 || isStackAnimatingRef.current) return false;
-        const absDx = Math.abs(gs.dx);
-        const absDy = Math.abs(gs.dy);
-        if (absDx < 8 || absDx <= absDy * 1.15) return false;
-        const w = Math.max(280, sheetWidthRef.current || 360);
-        const startRelX = gs.x0 - sheetLeftXRef.current;
-        const edgeZone = Math.min(130, Math.max(92, Math.round(w * 0.28)));
-        const nearRightEdge = startRelX >= w - edgeZone && gs.dx < -8 && Boolean(nav.onNext);
-        const nearLeftEdge = startRelX <= edgeZone && gs.dx > 8 && Boolean(nav.onPrev);
-        const strongSwipeAnywhere =
-          absDx > 22 &&
-          absDx > absDy * 1.65 &&
-          ((gs.dx < 0 && Boolean(nav.onNext)) || (gs.dx > 0 && Boolean(nav.onPrev)));
-        if (nearRightEdge || nearLeftEdge || strongSwipeAnywhere) {
-          edgeTabOpacity.setValue(0.88);
-          return true;
-        }
-        return false;
-      },
+      onMoveShouldSetPanResponderCapture: (_evt, gs) => shouldClaimEdgeGesture(gs),
+      onMoveShouldSetPanResponder: (_evt, gs) => shouldClaimEdgeGesture(gs),
       onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_evt, gs) => {
         const nav = stackNavRef.current;
@@ -273,6 +278,98 @@ export function PotholeDetailModal({
         if ((gs.dx <= -threshold || gs.vx < -0.5) && nav?.onNext) {
           triggerStackNavigate('next');
         } else if ((gs.dx >= threshold || gs.vx > 0.5) && nav?.onPrev) {
+          triggerStackNavigate('prev');
+        } else {
+          Animated.spring(cardSwipeX, {
+            toValue: 0,
+            bounciness: 4,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }).start();
+        }
+        pulseEdgeTabs(350);
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(cardSwipeX, {
+          toValue: 0,
+          bounciness: 4,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }).start();
+        pulseEdgeTabs(250);
+      },
+    })
+  ).current;
+
+  const rightEdgeStripPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponderCapture: (_evt, gs) =>
+        Boolean(stackNavRef.current?.onNext) &&
+        !isStackAnimatingRef.current &&
+        gs.dx < -5 &&
+        Math.abs(gs.dx) > Math.abs(gs.dy) * 1.1,
+      onMoveShouldSetPanResponder: (_evt, gs) =>
+        Boolean(stackNavRef.current?.onNext) &&
+        !isStackAnimatingRef.current &&
+        gs.dx < -5 &&
+        Math.abs(gs.dx) > Math.abs(gs.dy) * 1.1,
+      onPanResponderGrant: () => {
+        edgeTabOpacity.setValue(0.88);
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        cardSwipeX.setValue(Math.min(0, Math.max(-w, gs.dx)));
+      },
+      onPanResponderRelease: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        const threshold = Math.min(92, Math.max(54, Math.round(w * 0.2)));
+        if (gs.dx <= -threshold || gs.vx < -0.45) {
+          triggerStackNavigate('next');
+        } else {
+          Animated.spring(cardSwipeX, {
+            toValue: 0,
+            bounciness: 4,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }).start();
+        }
+        pulseEdgeTabs(350);
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(cardSwipeX, {
+          toValue: 0,
+          bounciness: 4,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }).start();
+        pulseEdgeTabs(250);
+      },
+    })
+  ).current;
+
+  const leftEdgeStripPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponderCapture: (_evt, gs) =>
+        Boolean(stackNavRef.current?.onPrev) &&
+        !isStackAnimatingRef.current &&
+        gs.dx > 5 &&
+        Math.abs(gs.dx) > Math.abs(gs.dy) * 1.1,
+      onMoveShouldSetPanResponder: (_evt, gs) =>
+        Boolean(stackNavRef.current?.onPrev) &&
+        !isStackAnimatingRef.current &&
+        gs.dx > 5 &&
+        Math.abs(gs.dx) > Math.abs(gs.dy) * 1.1,
+      onPanResponderGrant: () => {
+        edgeTabOpacity.setValue(0.88);
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        cardSwipeX.setValue(Math.max(0, Math.min(w, gs.dx)));
+      },
+      onPanResponderRelease: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        const threshold = Math.min(92, Math.max(54, Math.round(w * 0.2)));
+        if (gs.dx >= threshold || gs.vx > 0.45) {
           triggerStackNavigate('prev');
         } else {
           Animated.spring(cardSwipeX, {
@@ -395,6 +492,149 @@ export function PotholeDetailModal({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [visible, stackNav, triggerStackNavigate]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !visible || !stackNav || stackNav.total <= 1) return undefined;
+    if (typeof window === 'undefined') return undefined;
+    const hostEl = webSwipeHostRef.current;
+    if (!hostEl || typeof hostEl.addEventListener !== 'function') return undefined;
+
+    let activeCleanup = null;
+
+    const onDragStart = (ev) => {
+      ev.preventDefault();
+    };
+
+    const onCaptureClick = (ev) => {
+      if (Date.now() - lastWebSwipeAtRef.current < 280) {
+        ev.stopPropagation();
+        ev.preventDefault();
+      }
+    };
+
+    const onPointerDown = (ev) => {
+      if (isStackAnimatingRef.current) return;
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      if (
+        ev.target &&
+        typeof ev.target.closest === 'function' &&
+        ev.target.closest('[data-edge-tab="true"], input, textarea, [contenteditable="true"]')
+      ) {
+        return;
+      }
+
+      if (activeCleanup) {
+        activeCleanup();
+        activeCleanup = null;
+      }
+
+      const rect = hostEl.getBoundingClientRect();
+      if (rect.width > 0) {
+        sheetLeftXRef.current = rect.left;
+        sheetWidthRef.current = rect.width;
+      }
+      const w = Math.max(280, rect.width || sheetWidthRef.current || 360);
+      const pointerId = ev.pointerId;
+      const startX = ev.clientX;
+      const startY = ev.clientY;
+      const startT = Date.now();
+      let mode = 'undecided';
+      let lastDx = 0;
+
+      const detachWindowListeners = () => {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerEnd);
+        window.removeEventListener('pointercancel', onPointerEnd);
+        activeCleanup = null;
+      };
+
+      const onPointerMove = (moveEv) => {
+        if (moveEv.pointerId !== pointerId) return;
+        const nav = stackNavRef.current;
+        if (!nav || nav.total <= 1 || isStackAnimatingRef.current) {
+          detachWindowListeners();
+          return;
+        }
+        const dx = moveEv.clientX - startX;
+        const dy = moveEv.clientY - startY;
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
+        lastDx = dx;
+
+        if (mode === 'undecided') {
+          if (absDy > 10 && absDy > absDx * 1.15) {
+            mode = 'vertical';
+            detachWindowListeners();
+            return;
+          }
+          const startRelX = startX - rect.left;
+          const edgeZone = Math.min(150, Math.max(96, Math.round(w * 0.34)));
+          const nearRightEdge = startRelX >= w - edgeZone && dx < -6 && Boolean(nav.onNext);
+          const nearLeftEdge = startRelX <= edgeZone && dx > 6 && Boolean(nav.onPrev);
+          const strongSwipeAnywhere =
+            absDx >= 14 &&
+            absDx > absDy * 1.3 &&
+            ((dx < 0 && Boolean(nav.onNext)) || (dx > 0 && Boolean(nav.onPrev)));
+          if (nearRightEdge || nearLeftEdge || strongSwipeAnywhere) {
+            mode = 'horizontal';
+            edgeTabOpacity.setValue(0.88);
+            window.getSelection?.()?.removeAllRanges?.();
+          } else {
+            return;
+          }
+        }
+
+        if (mode === 'horizontal') {
+          if (moveEv.cancelable) moveEv.preventDefault();
+          let effectiveDx = dx;
+          if (effectiveDx < 0 && !nav.onNext) effectiveDx = effectiveDx * 0.12;
+          if (effectiveDx > 0 && !nav.onPrev) effectiveDx = effectiveDx * 0.12;
+          const clamped = Math.max(-w, Math.min(w, effectiveDx));
+          cardSwipeX.setValue(clamped);
+        }
+      };
+
+      const onPointerEnd = (endEv) => {
+        if (endEv.pointerId !== pointerId) return;
+        detachWindowListeners();
+        if (mode === 'horizontal') {
+          lastWebSwipeAtRef.current = Date.now();
+          const nav = stackNavRef.current;
+          const dx = lastDx;
+          const vx = dx / Math.max(1, Date.now() - startT);
+          const threshold = Math.min(92, Math.max(54, Math.round(w * 0.2)));
+          if (endEv.type === 'pointerup' && (dx <= -threshold || vx < -0.45) && nav?.onNext) {
+            triggerStackNavigate('next');
+          } else if (endEv.type === 'pointerup' && (dx >= threshold || vx > 0.45) && nav?.onPrev) {
+            triggerStackNavigate('prev');
+          } else {
+            Animated.spring(cardSwipeX, {
+              toValue: 0,
+              bounciness: 4,
+              useNativeDriver: USE_NATIVE_DRIVER,
+            }).start();
+          }
+          pulseEdgeTabs(350);
+        }
+      };
+
+      activeCleanup = detachWindowListeners;
+      window.addEventListener('pointermove', onPointerMove, { passive: false });
+      window.addEventListener('pointerup', onPointerEnd);
+      window.addEventListener('pointercancel', onPointerEnd);
+    };
+
+    hostEl.addEventListener('dragstart', onDragStart);
+    hostEl.addEventListener('click', onCaptureClick, true);
+    hostEl.addEventListener('pointerdown', onPointerDown);
+
+    return () => {
+      if (activeCleanup) activeCleanup();
+      hostEl.removeEventListener('dragstart', onDragStart);
+      hostEl.removeEventListener('click', onCaptureClick, true);
+      hostEl.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [visible, stackNav?.total, triggerStackNavigate, pulseEdgeTabs, cardSwipeX, edgeTabOpacity]);
   const insets = useSafeAreaInsets();
   const {
     colors,
@@ -1757,13 +1997,20 @@ export function PotholeDetailModal({
             },
           ]}
         >
-          <Animated.View
-            {...edgeGesturePanResponder.panHandlers}
+          <View
+            ref={webSwipeHostRef}
             style={[
-              styles.sheetSwipeContent,
-              { transform: [{ translateX: cardSwipeX }] },
+              styles.sheetSwipeHost,
+              isWeb && stackNav && stackNav.total > 1 ? { touchAction: 'pan-y' } : null,
             ]}
           >
+            <Animated.View
+              {...(isWeb ? {} : edgeGesturePanResponder.panHandlers)}
+              style={[
+                styles.sheetSwipeContent,
+                { transform: [{ translateX: cardSwipeX }] },
+              ]}
+            >
             <KeyboardAvoidingView
               style={styles.sheetInner}
               behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -1836,24 +2083,6 @@ export function PotholeDetailModal({
                     { borderTopColor: colors.dividerColor },
                   ]}
                 >
-                  <Pressable
-                    onPress={() => triggerStackNavigate('prev')}
-                    disabled={!stackNav.onPrev}
-                    accessibilityRole="button"
-                    accessibilityLabel="Relato anterior da pilha"
-                    style={({ pressed }) => [
-                      styles.stackNavBtn,
-                      Platform.OS === 'web' ? { cursor: stackNav.onPrev ? 'pointer' : 'default' } : null,
-                      {
-                        backgroundColor: colors.surfaceMuted,
-                        opacity: !stackNav.onPrev ? 0.4 : pressed ? 0.78 : 1,
-                      },
-                    ]}
-                  >
-                    <FontAwesome6 name="chevron-left" size={12} color={colors.primary} />
-                    <Text style={[styles.stackNavBtnText, { color: colors.text }]}>Anterior</Text>
-                  </Pressable>
-
                   <Text
                     style={[
                       styles.stackNavCounter,
@@ -1862,24 +2091,6 @@ export function PotholeDetailModal({
                   >
                     {stackNav.index + 1} de {stackNav.total} neste trecho
                   </Text>
-
-                  <Pressable
-                    onPress={() => triggerStackNavigate('next')}
-                    disabled={!stackNav.onNext}
-                    accessibilityRole="button"
-                    accessibilityLabel="Próximo relato da pilha"
-                    style={({ pressed }) => [
-                      styles.stackNavBtn,
-                      Platform.OS === 'web' ? { cursor: stackNav.onNext ? 'pointer' : 'default' } : null,
-                      {
-                        backgroundColor: colors.surfaceMuted,
-                        opacity: !stackNav.onNext ? 0.4 : pressed ? 0.78 : 1,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.stackNavBtnText, { color: colors.text }]}>Próximo</Text>
-                    <FontAwesome6 name="chevron-right" size={12} color={colors.primary} />
-                  </Pressable>
                 </View>
               ) : null}
             </View>
@@ -3527,6 +3738,7 @@ export function PotholeDetailModal({
             </ScrollView>
           </KeyboardAvoidingView>
           </Animated.View>
+          </View>
 
           {stackNav && stackNav.prevReport ? (
             <Animated.View
@@ -3682,8 +3894,23 @@ export function PotholeDetailModal({
             </Animated.View>
           ) : null}
 
+          {!isWeb && stackNav && stackNav.total > 1 && stackNav.onPrev ? (
+            <View
+              {...leftEdgeStripPanResponder.panHandlers}
+              style={[styles.edgeSwipeStrip, styles.edgeSwipeStripLeft]}
+            />
+          ) : null}
+
+          {!isWeb && stackNav && stackNav.total > 1 && stackNav.onNext ? (
+            <View
+              {...rightEdgeStripPanResponder.panHandlers}
+              style={[styles.edgeSwipeStrip, styles.edgeSwipeStripRight]}
+            />
+          ) : null}
+
           {stackNav && stackNav.total > 1 && stackNav.onPrev ? (
             <Animated.View
+              dataSet={isWeb ? { edgeTab: 'true' } : undefined}
               {...leftTabPanResponder.panHandlers}
               accessibilityRole="button"
               accessibilityLabel="Arraste ou toque para relato anterior"
@@ -3706,6 +3933,7 @@ export function PotholeDetailModal({
 
           {stackNav && stackNav.total > 1 && stackNav.onNext ? (
             <Animated.View
+              dataSet={isWeb ? { edgeTab: 'true' } : undefined}
               {...rightTabPanResponder.panHandlers}
               accessibilityRole="button"
               accessibilityLabel="Arraste ou toque para próximo relato"
@@ -3925,10 +4153,28 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     flexGrow: 0,
   },
+  sheetSwipeHost: {
+    flexShrink: 1,
+    flexGrow: 0,
+    width: '100%',
+  },
   sheetSwipeContent: {
     flexShrink: 1,
     flexGrow: 0,
     width: '100%',
+  },
+  edgeSwipeStrip: {
+    position: 'absolute',
+    top: 76,
+    bottom: 0,
+    width: 28,
+    zIndex: 25,
+  },
+  edgeSwipeStripLeft: {
+    left: 0,
+  },
+  edgeSwipeStripRight: {
+    right: 0,
   },
   edgePullTab: {
     position: 'absolute',
@@ -4702,23 +4948,11 @@ const styles = StyleSheet.create({
   stackNavBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     gap: 8,
-    paddingTop: 8,
-    marginTop: 4,
+    paddingTop: 6,
+    marginTop: 2,
     borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  stackNavBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 36,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-  },
-  stackNavBtnText: {
-    fontSize: 12.5,
-    fontWeight: '700',
   },
   stackNavCounter: {
     fontSize: 12,

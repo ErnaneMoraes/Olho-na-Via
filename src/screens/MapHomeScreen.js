@@ -1515,10 +1515,30 @@ export function MapHomeScreen({
     };
   }, [detailFromStack, detailModalVisible, selectedPothole, activeStackItems, handleMarkerPressById]);
 
-  const handleStackPress = useCallback((payload) => {
-    hapticSelection();
-    setActiveStackIds(Array.isArray(payload?.ids) && payload.ids.length > 0 ? payload.ids : null);
-  }, []);
+  const handleStackPress = useCallback(
+    (payload) => {
+      hapticSelection();
+      const nextIds = Array.isArray(payload?.ids) ? payload.ids.filter(Boolean) : [];
+      if (nextIds.length === 0) {
+        setActiveStackIds(null);
+        return;
+      }
+      const currentIds = Array.isArray(activeStackIds) ? activeStackIds : [];
+      const isSameStack =
+        currentIds.length > 0 &&
+        currentIds.length === nextIds.length &&
+        nextIds.every((id) => currentIds.includes(id));
+      if (isSameStack && !detailModalVisible) {
+        const firstId = activeStackItems[0]?.id || nextIds[0];
+        if (firstId) {
+          handleMarkerPressById(firstId, { fromStack: true });
+          return;
+        }
+      }
+      setActiveStackIds(nextIds);
+    },
+    [activeStackIds, activeStackItems, detailModalVisible, handleMarkerPressById]
+  );
 
   const handleMapEmptyPress = useCallback(() => {
     setActiveStackIds(null);
