@@ -242,6 +242,41 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       line-height: 1.1;
       pointer-events: none;
     }
+    .olho-cluster-pin-hotspot {
+      box-shadow: 0 0 0 7px rgba(220, 38, 38, 0.24), 0 4px 12px rgba(15, 23, 42, 0.34);
+    }
+    .olho-cluster-pin-hotspot-fixed {
+      box-shadow: 0 0 0 7px rgba(22, 163, 74, 0.24), 0 4px 12px rgba(15, 23, 42, 0.34);
+    }
+    .olho-heatmap-canvas {
+      pointer-events: none;
+      transition: opacity 0.16s ease;
+    }
+    .olho-heat-legend {
+      position: fixed;
+      left: 12px;
+      bottom: 40px;
+      z-index: 900;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid #DADCE0;
+      font-size: 10px;
+      font-weight: 700;
+      color: #334155;
+      pointer-events: none;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+    }
+    .olho-heat-swatch {
+      width: 28px;
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #FACC15, #F97316, #DC2626);
+      flex-shrink: 0;
+    }
     .olho-attribution {
       position: fixed;
       left: 12px;
@@ -269,6 +304,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
 <body>
   <div id="map"></div>
   <div class="olho-attribution">© OpenStreetMap</div>
+  <div id="heatLegend" class="olho-heat-legend"><span class="olho-heat-swatch"></span><span>Mapa de calor • Aproxime para detalhes</span></div>
 
   <script>
     (function () {
@@ -283,17 +319,103 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       var map = null;
       var spiderfyLayer = null;
       var markerLayer = null;
+      var heatCanvas = null;
+      var heatCtx = null;
+      var heatLegendEl = document.getElementById('heatLegend');
       var markerInstances = {};
       var userMarker = null;
       var currentMarkers = [];
       var moveTimer = null;
       var lastIsCloseZoom = null;
+      var lastModeTier = null;
       var lastZoom = null;
+      var HEATMAP_MAX_ZOOM = 13;
+      var HEATMAP_HOTSPOT_RADIUS_PX = 96;
+      var HEATMAP_MAX_HOTSPOTS = 5;
+      var INTERMEDIATE_CLUSTER_RADIUS_PX = 56;
+      var CLOSE_CLUSTER_RADIUS_PX = 40;
       var STREET_DETAIL_ZOOM = 17;
-      var CLUSTER_RADIUS_PX = 38;
       var SPIDERFY_COLLISION_PX = 44;
       var SPIDERFY_BASE_RADIUS_PX = 52;
       var SPIDERFY_SPIRAL_SEPARATION_PX = 60;
+
+      function initHeatmapCanvas() {
+        if (!map || !window.L || heatCanvas) return;
+        heatCanvas = document.createElement('canvas');
+        heatCanvas.className = 'olho-heatmap-canvas';
+        heatCanvas.style.position = 'absolute';
+        heatCanvas.style.top = '0';
+        heatCanvas.style.left = '0';
+        heatCanvas.style.zIndex = '250';
+        heatCanvas.style.display = 'none';
+        var pane = map.getPanes && map.getPanes().overlayPane;
+        if (pane) {
+          pane.appendChild(heatCanvas);
+          heatCtx = heatCanvas.getContext('2d');
+        }
+      }
+
+      function drawHeatmapLayer() {
+        if (!map || !heatCanvas || !heatCtx) return;
+        var zoom = map.getZoom();
+        if (zoom > HEATMAP_MAX_ZOOM || !currentMarkers || currentMarkers.length === 0) {
+          heatCtx.clearRect(0, 0, heatCanvas.width, heatCanvas.height);
+          heatCanvas.style.display = 'none';
+          if (heatLegendEl) heatLegendEl.style.display = 'none';
+          return;
+        }
+
+        var size = map.getSize();
+        var dpr = Math.min(2, window.devicePixelRatio || 1);
+        var topLeft = map.containerPointToLayerPoint([0, 0]);
+        window.L.DomUtil.setPosition(heatCanvas, topLeft);
+
+        var targetW = Math.round(size.x * dpr);
+        var targetH = Math.round(size.y * dpr);
+        if (heatCanvas.width !== targetW || heatCanvas.height !== targetH) {
+          heatCanvas.width = targetW;
+          heatCanvas.height = targetH;
+        }
+        heatCanvas.style.width = size.x + 'px';
+        heatCanvas.style.height = size.y + 'px';
+        heatCanvas.style.display = 'block';
+        heatCanvas.style.opacity = '1';
+
+        heatCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        heatCtx.clearRect(0, 0, size.x, size.y);
+
+        var totalPts = currentMarkers.length;
+        var baseRadius = totalPts > 600 ? 30 : totalPts > 180 ? 36 : 42;
+        var alphaBase = totalPts > 600 ? 0.09 : totalPts > 180 ? 0.16 : totalPts > 40 ? 0.26 : 0.36;
+
+        for (var i = 0; i < totalPts; i++) {
+          var m = currentMarkers[i];
+          var pt = map.latLngToContainerPoint([m.latitude, m.longitude]);
+          if (pt.x < -60 || pt.x > size.x + 60 || pt.y < -60 || pt.y > size.y + 60) continue;
+
+          var sev = m.severity || 'medium';
+          var weight = sev === 'high' ? 1.3 : sev === 'low' ? 0.75 : 1.0;
+          var r = baseRadius * (m.status === 'fixed' ? 0.72 : 1.0);
+          var a = Math.min(0.65, alphaBase * weight);
+          var g = heatCtx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, r);
+          if (m.status === 'fixed') {
+            g.addColorStop(0, 'rgba(22, 163, 74, ' + (a * 0.72).toFixed(3) + ')');
+            g.addColorStop(0.55, 'rgba(74, 222, 128, ' + (a * 0.28).toFixed(3) + ')');
+            g.addColorStop(1, 'rgba(74, 222, 128, 0)');
+          } else {
+            g.addColorStop(0, 'rgba(220, 38, 38, ' + a.toFixed(3) + ')');
+            g.addColorStop(0.48, 'rgba(249, 115, 22, ' + (a * 0.62).toFixed(3) + ')');
+            g.addColorStop(0.82, 'rgba(250, 204, 21, ' + (a * 0.22).toFixed(3) + ')');
+            g.addColorStop(1, 'rgba(250, 204, 21, 0)');
+          }
+          heatCtx.fillStyle = g;
+          heatCtx.beginPath();
+          heatCtx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+          heatCtx.fill();
+        }
+
+        if (heatLegendEl) heatLegendEl.style.display = 'inline-flex';
+      }
 
       function postToNative(payload) {
         try {
@@ -368,6 +490,9 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var count = cluster.items.length;
         var wrapCls = count >= 10 ? 'olho-cluster-wrap olho-cluster-wrap-lg' : 'olho-cluster-wrap';
         var sizeCls = count >= 10 ? 'olho-cluster-pin olho-cluster-pin-lg' : 'olho-cluster-pin';
+        if (cluster.isHeatmapHotspot) {
+          sizeCls += openCount === 0 ? ' olho-cluster-pin-hotspot-fixed' : ' olho-cluster-pin-hotspot';
+        }
         var commentBadge = hasComments
           ? '<div class="olho-comment-badge olho-comment-badge-cluster">' + COMMENT_BUBBLE_SVG + '</div>'
           : '';
@@ -525,20 +650,49 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         return directEntries;
       }
 
-      function computeDisplayEntries(markersList, zoom) {
-        if (!Array.isArray(markersList) || markersList.length === 0) {
-          return [];
-        }
-
-        // Modo Rua (zoom >= 17): 100% dos marcadores como miniaturas individuais com spiderfy em colisões (< 44px)
-        if (zoom >= STREET_DETAIL_ZOOM) {
-          return computeSpiderfyEntries(markersList, zoom);
-        }
-
-        // Modo Visão Geral / Bairro (zoom < 17): 100% dos marcadores como círculos (clusters numerados ou '!'/check isolado)
-        // Agrupamento aglomerativo pelo par mais próximo (independente da ordem dos pontos)
-        var maxRadiusSq = CLUSTER_RADIUS_PX * CLUSTER_RADIUS_PX;
+      function buildClustersForRadius(markersList, zoom, radiusPx, gridThreshold) {
         var clusters = [];
+        if (markersList.length > gridThreshold) {
+          var cellSize = Math.max(24, radiusPx);
+          var buckets = {};
+          for (var gIdx = 0; gIdx < markersList.length; gIdx++) {
+            var gm = markersList[gIdx];
+            var gpt = map.project([gm.latitude, gm.longitude], zoom);
+            var gx = Math.floor(gpt.x / cellSize);
+            var gy = Math.floor(gpt.y / cellSize);
+            var bKey = gx + ',' + gy;
+            if (!buckets[bKey]) {
+              buckets[bKey] = {
+                active: true,
+                items: [],
+                x: 0,
+                y: 0,
+                lat: 0,
+                lng: 0,
+              };
+            }
+            var bk = buckets[bKey];
+            bk.items.push(gm);
+            bk.x += gpt.x;
+            bk.y += gpt.y;
+            bk.lat += gm.latitude;
+            bk.lng += gm.longitude;
+          }
+          var bucketKeys = Object.keys(buckets);
+          for (var bkIdx = 0; bkIdx < bucketKeys.length; bkIdx++) {
+            var grp = buckets[bucketKeys[bkIdx]];
+            var cnt = grp.items.length;
+            grp.x /= cnt;
+            grp.y /= cnt;
+            grp.lat /= cnt;
+            grp.lng /= cnt;
+            clusters.push(grp);
+          }
+          return clusters;
+        }
+
+        // Agrupamento aglomerativo pelo par mais próximo (independente da ordem dos pontos)
+        var maxRadiusSq = radiusPx * radiusPx;
         for (var i = 0; i < markersList.length; i++) {
           var m = markersList[i];
           var pt = map.project([m.latitude, m.longitude], zoom);
@@ -641,6 +795,69 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
             }
           }
         }
+        return clusters;
+      }
+
+      function decorateGroupComments(group) {
+        var totalCommentsCount = 0;
+        var groupHasComments = false;
+        for (var cIdx = 0; cIdx < group.items.length; cIdx++) {
+          var gItem = group.items[cIdx];
+          var itemComments = Number(gItem.commentsCount || gItem.comments_count || 0) || 0;
+          totalCommentsCount += itemComments;
+          if (Boolean(gItem.hasComments) || itemComments > 0) {
+            groupHasComments = true;
+          }
+        }
+        group.hasComments = groupHasComments;
+        group.totalCommentsCount = totalCommentsCount;
+      }
+
+      function computeDisplayEntries(markersList, zoom) {
+        if (!Array.isArray(markersList) || markersList.length === 0) {
+          return [];
+        }
+
+        // Tier 1 — Modo Rua (zoom >= 17): 100% miniaturas individuais com spiderfy em colisões (< 44px)
+        if (zoom >= STREET_DETAIL_ZOOM) {
+          return computeSpiderfyEntries(markersList, zoom);
+        }
+
+        // Tier 2 — Modo Mapa de Calor (zoom <= 13): até 5 principais polos clicáveis sobre o heatmap
+        if (zoom <= HEATMAP_MAX_ZOOM) {
+          var macroRaw = buildClustersForRadius(
+            markersList,
+            zoom,
+            HEATMAP_HOTSPOT_RADIUS_PX,
+            250
+          );
+          var macroActive = [];
+          for (var mIdx = 0; mIdx < macroRaw.length; mIdx++) {
+            if (macroRaw[mIdx].active) {
+              macroActive.push(macroRaw[mIdx]);
+            }
+          }
+          macroActive.sort(function (a, b) {
+            return b.items.length - a.items.length;
+          });
+          var hotspotLimit = Math.min(HEATMAP_MAX_HOTSPOTS, macroActive.length);
+          var hotspotEntries = [];
+          for (var hIdx = 0; hIdx < hotspotLimit; hIdx++) {
+            var hg = macroActive[hIdx];
+            hg.isHeatmapHotspot = true;
+            if (hg.items.length === 1) {
+              hotspotEntries.push({ type: 'single', marker: hg.items[0] });
+            } else {
+              decorateGroupComments(hg);
+              hotspotEntries.push({ type: 'cluster', cluster: hg });
+            }
+          }
+          return hotspotEntries;
+        }
+
+        // Tier 3 — Modo Bairro Progressivo (zoom 14..16): clusters amplos (56px em 14-15, 40px em 16)
+        var tierRadiusPx = zoom <= 15 ? INTERMEDIATE_CLUSTER_RADIUS_PX : CLOSE_CLUSTER_RADIUS_PX;
+        var clusters = buildClustersForRadius(markersList, zoom, tierRadiusPx, 350);
 
         var entries = [];
         for (var k = 0; k < clusters.length; k++) {
@@ -649,18 +866,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           if (group.items.length === 1) {
             entries.push({ type: 'single', marker: group.items[0] });
           } else {
-            var totalCommentsCount = 0;
-            var groupHasComments = false;
-            for (var cIdx = 0; cIdx < group.items.length; cIdx++) {
-              var gItem = group.items[cIdx];
-              var itemComments = Number(gItem.commentsCount || gItem.comments_count || 0) || 0;
-              totalCommentsCount += itemComments;
-              if (Boolean(gItem.hasComments) || itemComments > 0) {
-                groupHasComments = true;
-              }
-            }
-            group.hasComments = groupHasComments;
-            group.totalCommentsCount = totalCommentsCount;
+            decorateGroupComments(group);
             entries.push({ type: 'cluster', cluster: group });
           }
         }
@@ -702,15 +908,23 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         }
 
         if (firstSplitZoom !== null) {
+          var minCascade = currentZoom <= HEATMAP_MAX_ZOOM ? HEATMAP_MAX_ZOOM + 1 : firstSplitZoom;
           var cascadeZoom = Math.min(
             STREET_DETAIL_ZOOM - 1,
-            Math.max(firstSplitZoom, Math.min(Math.floor(currentZoom) + 2, fitZoom))
+            Math.max(minCascade, firstSplitZoom, Math.min(Math.floor(currentZoom) + 2, fitZoom))
           );
           if (fitZoom > currentZoom && fitZoom <= cascadeZoom) {
             map.flyToBounds(padded, { maxZoom: cascadeZoom, duration: 0.35 });
           } else {
             map.flyTo([cluster.lat, cluster.lng], cascadeZoom, { duration: 0.35 });
           }
+          return;
+        }
+
+        if (currentZoom <= HEATMAP_MAX_ZOOM) {
+          map.flyTo([cluster.lat, cluster.lng], Math.min(STREET_DETAIL_ZOOM - 1, HEATMAP_MAX_ZOOM + 1), {
+            duration: 0.35,
+          });
           return;
         }
 
@@ -730,10 +944,14 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         }
         var zoom = map.getZoom();
         var isClose = zoom >= STREET_DETAIL_ZOOM;
-        var tierChanged = lastIsCloseZoom !== isClose;
+        var modeTier = isClose ? 'street' : zoom <= HEATMAP_MAX_ZOOM ? 'heatmap' : 'cluster';
+        var tierChanged = lastModeTier !== modeTier || lastIsCloseZoom !== isClose;
         var zoomChanged = lastZoom !== zoom;
         lastIsCloseZoom = isClose;
+        lastModeTier = modeTier;
         lastZoom = zoom;
+
+        drawHeatmapLayer();
 
         var size = isClose ? [48, 48] : [26, 26];
         var anchor = isClose ? [24, 24] : [13, 13];
@@ -982,21 +1200,37 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
 
         primaryTiles.addTo(map);
 
+        initHeatmapCanvas();
         spiderfyLayer = window.L.layerGroup().addTo(map);
         markerLayer = window.L.layerGroup().addTo(map);
-        lastIsCloseZoom = map.getZoom() >= STREET_DETAIL_ZOOM;
-        lastZoom = map.getZoom();
+        var initZoom = map.getZoom();
+        lastIsCloseZoom = initZoom >= STREET_DETAIL_ZOOM;
+        lastModeTier = lastIsCloseZoom ? 'street' : initZoom <= HEATMAP_MAX_ZOOM ? 'heatmap' : 'cluster';
+        lastZoom = initZoom;
+
+        map.on('zoomstart', function () {
+          if (heatCanvas) heatCanvas.style.opacity = '0';
+        });
 
         map.on('zoomend', function () {
           var nextZoom = map.getZoom();
           if (nextZoom !== lastZoom) {
             reconcileMarkers(false);
+          } else {
+            drawHeatmapLayer();
           }
         });
 
         map.on('moveend', function () {
+          if (map.getZoom() <= HEATMAP_MAX_ZOOM) {
+            drawHeatmapLayer();
+          }
           if (moveTimer) clearTimeout(moveTimer);
           moveTimer = setTimeout(emitRegionChange, 500);
+        });
+
+        map.on('resize', function () {
+          drawHeatmapLayer();
         });
 
         updateUserLocation(INITIAL_LAT, INITIAL_LNG, false);
@@ -1161,6 +1395,7 @@ export const LeafletMapView = forwardRef(function LeafletMapView(
           latitude: item.latitude,
           longitude: item.longitude,
           status: item.status === 'fixed' ? 'fixed' : 'open',
+          severity: item.severity || 'medium',
           pendingReviewCount: Number(item.pendingReviewCount) || 0,
           isSelected: selectedId === item.id,
           commentsCount,

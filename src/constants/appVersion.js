@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.29';
-export const APP_BUILD_TAG = '2026.12.21-weekly-recap-video-ondemand';
+export const APP_VERSION = '1.9.30';
+export const APP_BUILD_TAG = '2027.01.01-heatmap-and-progressive-clusters';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.30',
+    date: '01/01/2027',
+    title: 'Mapa de Calor e Clusters Progressivos',
+    highlights: [
+      'Visão de cidade (zoom <= 13) agora exibe mapa de calor contínuo ponderado por gravidade com até 5 polos principais clicáveis e legenda discreta.',
+      'Zoom intermediário (14–16) exibe clusters progressivos mais limpos (56px em 14–15 e 40px em 16), otimizados para alto volume de relatos.',
+      'Nível de rua (zoom >= 17) mantém miniaturas individuais com spiderfy automático em colisões.',
+    ],
+  },
   {
     version: '1.9.29',
     date: '21/12/2026',
