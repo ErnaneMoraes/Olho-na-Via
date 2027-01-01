@@ -354,7 +354,7 @@ export function ReportSharePreviewModal({
     const pinY = Math.round(finalPreviewH * 0.27);
     const out = [];
     for (let dx = -2; dx <= 2; dx += 1) {
-      for (let dy = -2; dy <= 3; dy += 1) {
+      for (let dy = -2; dy <= 5; dy += 1) {
         const tx = (((baseTileX + dx) % n) + n) % n;
         const ty = baseTileY + dy;
         if (ty < 0 || ty >= n) continue;
@@ -494,18 +494,22 @@ export function ReportSharePreviewModal({
                 ))}
               </View>
 
-              {/* Balão de convite no topo da imagem (safe zone Stories) */}
-              <View pointerEvents="none" style={styles.previewTopBalloonWrap}>
-                <View style={styles.previewTopBalloon}>
-                  <FontAwesome6 name="location-dot" size={8} color="#1A73E8" />
-                  <Text numberOfLines={1} style={styles.previewTopBalloonText}>
+              {/* Card CTA azul no topo da imagem (alinhado com o modal, safe zone Stories) */}
+              <View pointerEvents="none" style={styles.previewTopCtaCard}>
+                <View style={styles.previewTopCtaIconCircle}>
+                  <FontAwesome6 name="location-dot" size={9} color="#FFFFFF" />
+                </View>
+                <View style={styles.previewTopCtaTexts}>
+                  <Text numberOfLines={1} style={styles.previewTopCtaTitle}>
                     Confira este relato no Olho na Via!
                   </Text>
+                  <Text numberOfLines={1} style={styles.previewTopCtaUrl}>
+                    ernanemoraes.github.io/Olho-na-Via
+                  </Text>
                 </View>
-                <View style={styles.previewTopBalloonTail} />
               </View>
 
-              {/* Status pill no canto superior esquerdo logo abaixo do balão */}
+              {/* Status pill no canto superior esquerdo logo abaixo do card CTA */}
               <View
                 pointerEvents="none"
                 style={[styles.previewStatusPill, { backgroundColor: statusUi.bg }]}
@@ -524,7 +528,7 @@ export function ReportSharePreviewModal({
                 pointerEvents="none"
                 style={[
                   styles.previewPinWrap,
-                  { top: Math.max(60, Math.round(finalPreviewH * 0.24)) },
+                  { top: Math.max(66, Math.round(finalPreviewH * 0.255)) },
                 ]}
               >
                 <View style={[styles.previewPinDot, { backgroundColor: statusUi.pin }]}>
@@ -841,45 +845,46 @@ const styles = StyleSheet.create({
     bottom: 0,
     backgroundColor: '#EFECE6',
   },
-  previewTopBalloonWrap: {
+  previewTopCtaCard: {
     position: 'absolute',
     top: '8.5%',
-    left: 10,
-    right: 10,
-    alignItems: 'center',
-  },
-  previewTopBalloon: {
+    left: 8,
+    right: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#EFF6FF',
-    borderColor: '#BFDBFE',
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    gap: 6,
+    backgroundColor: '#1A73E8',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
   },
-  previewTopBalloonText: {
-    fontSize: 7.8,
+  previewTopCtaIconCircle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255, 255, 255, 0.20)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  previewTopCtaTexts: {
+    flex: 1,
+    minWidth: 0,
+  },
+  previewTopCtaTitle: {
+    fontSize: 7.5,
     fontWeight: '800',
-    color: '#1E3A8A',
-    flexShrink: 1,
+    color: '#FFFFFF',
   },
-  previewTopBalloonTail: {
-    width: 0,
-    height: 0,
-    marginTop: -1,
-    borderLeftWidth: 4,
-    borderRightWidth: 4,
-    borderTopWidth: 5,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderTopColor: '#BFDBFE',
+  previewTopCtaUrl: {
+    fontSize: 6.2,
+    fontWeight: '600',
+    color: '#DBEAFE',
   },
   previewStatusPill: {
     position: 'absolute',
-    top: '15%',
-    left: 10,
+    top: '16.5%',
+    left: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,

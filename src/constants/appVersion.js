@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.45';
-export const APP_BUILD_TAG = '2027.01.01-report-share-top-cta-balloon';
+export const APP_VERSION = '1.9.46';
+export const APP_BUILD_TAG = '2027.01.01-fix-bottom-map-tiles-and-top-cta-card';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.46',
+    date: '01/01/2027',
+    title: 'Cobertura Completa do Mapa Inferior e Card CTA Azul no Topo',
+    highlights: [
+      'Corrigida a área quadriculada abaixo do modal flutuante estendendo o carregamento de tiles OpenStreetMap até a borda inferior (dy = -2..5) no PNG 9:16 e na prévia.',
+      'Substituído o balão com ponteiro por um card azul #1A73E8 fiel à Sugestão 1 das propostas, posicionado na parte superior da imagem e alinhado ao modal com ícone, título e link.',
+    ],
+  },
   {
     version: '1.9.45',
     date: '01/01/2027',
