@@ -1478,23 +1478,40 @@ export function MapHomeScreen({
     [potholes]
   );
 
+  useEffect(() => {
+    if (!Array.isArray(activeStackItems) || activeStackItems.length === 0) return;
+    if (typeof Image?.prefetch !== 'function') return;
+    for (const item of activeStackItems) {
+      const heroUrl = item?.fullUri || item?.thumbUri || item?.remoteThumbUrl;
+      const thumbUrl = item?.thumbUri || item?.remoteThumbUrl;
+      if (heroUrl && typeof heroUrl === 'string' && heroUrl.startsWith('http')) {
+        Image.prefetch(heroUrl).catch(() => {});
+      }
+      if (thumbUrl && thumbUrl !== heroUrl && typeof thumbUrl === 'string' && thumbUrl.startsWith('http')) {
+        Image.prefetch(thumbUrl).catch(() => {});
+      }
+    }
+  }, [activeStackItems]);
+
   const activeStackNav = useMemo(() => {
     if (!detailFromStack || !detailModalVisible || !selectedPothole || activeStackItems.length <= 1) {
       return null;
     }
     const idx = activeStackItems.findIndex((item) => item.id === selectedPothole.id);
     if (idx < 0) return null;
+    const prevReport = idx > 0 ? activeStackItems[idx - 1] : null;
+    const nextReport = idx < activeStackItems.length - 1 ? activeStackItems[idx + 1] : null;
     return {
       index: idx,
       total: activeStackItems.length,
-      onPrev:
-        idx > 0
-          ? () => handleMarkerPressById(activeStackItems[idx - 1].id, { fromStack: true })
-          : null,
-      onNext:
-        idx < activeStackItems.length - 1
-          ? () => handleMarkerPressById(activeStackItems[idx + 1].id, { fromStack: true })
-          : null,
+      prevReport,
+      nextReport,
+      onPrev: prevReport
+        ? () => handleMarkerPressById(prevReport.id, { fromStack: true })
+        : null,
+      onNext: nextReport
+        ? () => handleMarkerPressById(nextReport.id, { fromStack: true })
+        : null,
     };
   }, [detailFromStack, detailModalVisible, selectedPothole, activeStackItems, handleMarkerPressById]);
 

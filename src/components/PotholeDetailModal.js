@@ -145,17 +145,48 @@ export function PotholeDetailModal({
   stackNav = null,
 }) {
   const detailScrollRef = useRef(null);
+  const sheetContainerRef = useRef(null);
   const cardSwipeX = useRef(new Animated.Value(0)).current;
+  const edgeTabOpacity = useRef(new Animated.Value(0.95)).current;
+  const edgeTabScale = useRef(new Animated.Value(1)).current;
+  const hasPulsedForOpenRef = useRef(false);
   const stackNavRef = useRef(stackNav);
   stackNavRef.current = stackNav;
   const sheetWidthRef = useRef(520);
   const sheetLeftXRef = useRef(0);
+  const [sheetWidth, setSheetWidth] = useState(520);
   const isStackAnimatingRef = useRef(false);
+
+  const pulseEdgeTabs = useCallback(
+    (holdMs = 1100) => {
+      edgeTabOpacity.stopAnimation();
+      edgeTabScale.stopAnimation();
+      edgeTabOpacity.setValue(0.94);
+      edgeTabScale.setValue(1.06);
+      Animated.parallel([
+        Animated.timing(edgeTabScale, {
+          toValue: 1,
+          duration: 280,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+        Animated.sequence([
+          Animated.delay(holdMs),
+          Animated.timing(edgeTabOpacity, {
+            toValue: 0.38,
+            duration: 550,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+        ]),
+      ]).start();
+    },
+    [edgeTabOpacity, edgeTabScale]
+  );
 
   useEffect(() => {
     if (!visible) {
       cardSwipeX.setValue(0);
       isStackAnimatingRef.current = false;
+      hasPulsedForOpenRef.current = false;
       return;
     }
     if (pothole?.id) {
@@ -164,7 +195,11 @@ export function PotholeDetailModal({
         cardSwipeX.setValue(0);
       }
     }
-  }, [visible, pothole?.id, cardSwipeX]);
+    if (stackNav && stackNav.total > 1 && !hasPulsedForOpenRef.current) {
+      hasPulsedForOpenRef.current = true;
+      pulseEdgeTabs(1100);
+    }
+  }, [visible, pothole?.id, stackNav?.total, cardSwipeX, pulseEdgeTabs]);
 
   const reducedMotionForSwipe = useReducedMotion();
 
@@ -181,20 +216,15 @@ export function PotholeDetailModal({
       }
       isStackAnimatingRef.current = true;
       const w = Math.max(280, sheetWidthRef.current || 360);
-      const exitX = direction === 'next' ? -Math.round(w * 0.34) : Math.round(w * 0.34);
-      const enterX = direction === 'next' ? Math.round(w * 0.26) : -Math.round(w * 0.26);
+      const targetX = direction === 'next' ? -w : w;
       Animated.timing(cardSwipeX, {
-        toValue: exitX,
-        duration: 115,
+        toValue: targetX,
+        duration: 210,
         useNativeDriver: USE_NATIVE_DRIVER,
       }).start(() => {
         fn();
-        cardSwipeX.setValue(enterX);
-        Animated.timing(cardSwipeX, {
-          toValue: 0,
-          duration: 185,
-          useNativeDriver: USE_NATIVE_DRIVER,
-        }).start(() => {
+        requestAnimationFrame(() => {
+          cardSwipeX.setValue(0);
           isStackAnimatingRef.current = false;
         });
       });
@@ -208,44 +238,58 @@ export function PotholeDetailModal({
       onMoveShouldSetPanResponderCapture: (_evt, gs) => {
         const nav = stackNavRef.current;
         if (!nav || nav.total <= 1 || isStackAnimatingRef.current) return false;
-        if (Math.abs(gs.dx) < 12 || Math.abs(gs.dx) <= Math.abs(gs.dy) * 1.25) return false;
+        const absDx = Math.abs(gs.dx);
+        const absDy = Math.abs(gs.dy);
+        if (absDx < 8 || absDx <= absDy * 1.15) return false;
         const w = Math.max(280, sheetWidthRef.current || 360);
         const startRelX = gs.x0 - sheetLeftXRef.current;
-        const nearRightEdge = startRelX >= w - 46 && gs.dx < -12 && Boolean(nav.onNext);
-        const nearLeftEdge = startRelX <= 46 && gs.dx > 12 && Boolean(nav.onPrev);
-        return nearRightEdge || nearLeftEdge;
+        const edgeZone = Math.min(130, Math.max(92, Math.round(w * 0.28)));
+        const nearRightEdge = startRelX >= w - edgeZone && gs.dx < -8 && Boolean(nav.onNext);
+        const nearLeftEdge = startRelX <= edgeZone && gs.dx > 8 && Boolean(nav.onPrev);
+        const strongSwipeAnywhere =
+          absDx > 22 &&
+          absDx > absDy * 1.65 &&
+          ((gs.dx < 0 && Boolean(nav.onNext)) || (gs.dx > 0 && Boolean(nav.onPrev)));
+        if (nearRightEdge || nearLeftEdge || strongSwipeAnywhere) {
+          edgeTabOpacity.setValue(0.88);
+          return true;
+        }
+        return false;
       },
+      onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_evt, gs) => {
         const nav = stackNavRef.current;
-        const maxDrag = Math.max(280, sheetWidthRef.current || 360) * 0.55;
+        const w = Math.max(280, sheetWidthRef.current || 360);
         let dx = gs.dx;
-        if (dx < 0 && !nav?.onNext) dx = 0;
-        if (dx > 0 && !nav?.onPrev) dx = 0;
-        const clamped = Math.max(-maxDrag, Math.min(maxDrag, dx));
+        if (dx < 0 && !nav?.onNext) dx = dx * 0.12;
+        if (dx > 0 && !nav?.onPrev) dx = dx * 0.12;
+        const clamped = Math.max(-w, Math.min(w, dx));
         cardSwipeX.setValue(clamped);
       },
       onPanResponderRelease: (_evt, gs) => {
         const nav = stackNavRef.current;
         const w = Math.max(280, sheetWidthRef.current || 360);
-        const threshold = Math.min(82, Math.max(54, Math.round(w * 0.22)));
-        if ((gs.dx <= -threshold || gs.vx < -0.55) && nav?.onNext) {
+        const threshold = Math.min(96, Math.max(58, Math.round(w * 0.22)));
+        if ((gs.dx <= -threshold || gs.vx < -0.5) && nav?.onNext) {
           triggerStackNavigate('next');
-        } else if ((gs.dx >= threshold || gs.vx > 0.55) && nav?.onPrev) {
+        } else if ((gs.dx >= threshold || gs.vx > 0.5) && nav?.onPrev) {
           triggerStackNavigate('prev');
         } else {
           Animated.spring(cardSwipeX, {
             toValue: 0,
-            bounciness: 5,
+            bounciness: 4,
             useNativeDriver: USE_NATIVE_DRIVER,
           }).start();
         }
+        pulseEdgeTabs(350);
       },
       onPanResponderTerminate: () => {
         Animated.spring(cardSwipeX, {
           toValue: 0,
-          bounciness: 5,
+          bounciness: 4,
           useNativeDriver: USE_NATIVE_DRIVER,
         }).start();
+        pulseEdgeTabs(250);
       },
     })
   ).current;
@@ -254,34 +298,40 @@ export function PotholeDetailModal({
     PanResponder.create({
       onStartShouldSetPanResponder: () =>
         Boolean(stackNavRef.current?.onNext) && !isStackAnimatingRef.current,
+      onPanResponderGrant: () => {
+        edgeTabOpacity.setValue(0.92);
+      },
       onMoveShouldSetPanResponder: (_evt, gs) =>
         Boolean(stackNavRef.current?.onNext) &&
         !isStackAnimatingRef.current &&
         Math.abs(gs.dx) > 4,
+      onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_evt, gs) => {
-        const maxDrag = Math.max(280, sheetWidthRef.current || 360) * 0.55;
-        cardSwipeX.setValue(Math.min(0, Math.max(-maxDrag, gs.dx)));
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        cardSwipeX.setValue(Math.min(0, Math.max(-w, gs.dx)));
       },
       onPanResponderRelease: (_evt, gs) => {
         const w = Math.max(280, sheetWidthRef.current || 360);
-        const threshold = Math.min(82, Math.max(54, Math.round(w * 0.22)));
+        const threshold = Math.min(96, Math.max(58, Math.round(w * 0.22)));
         const isTap = Math.abs(gs.dx) < 8 && Math.abs(gs.dy) < 8;
-        if (isTap || gs.dx <= -threshold || gs.vx < -0.55) {
+        if (isTap || gs.dx <= -threshold || gs.vx < -0.5) {
           triggerStackNavigate('next');
         } else {
           Animated.spring(cardSwipeX, {
             toValue: 0,
-            bounciness: 5,
+            bounciness: 4,
             useNativeDriver: USE_NATIVE_DRIVER,
           }).start();
         }
+        pulseEdgeTabs(350);
       },
       onPanResponderTerminate: () => {
         Animated.spring(cardSwipeX, {
           toValue: 0,
-          bounciness: 5,
+          bounciness: 4,
           useNativeDriver: USE_NATIVE_DRIVER,
         }).start();
+        pulseEdgeTabs(250);
       },
     })
   ).current;
@@ -290,34 +340,40 @@ export function PotholeDetailModal({
     PanResponder.create({
       onStartShouldSetPanResponder: () =>
         Boolean(stackNavRef.current?.onPrev) && !isStackAnimatingRef.current,
+      onPanResponderGrant: () => {
+        edgeTabOpacity.setValue(0.92);
+      },
       onMoveShouldSetPanResponder: (_evt, gs) =>
         Boolean(stackNavRef.current?.onPrev) &&
         !isStackAnimatingRef.current &&
         Math.abs(gs.dx) > 4,
+      onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_evt, gs) => {
-        const maxDrag = Math.max(280, sheetWidthRef.current || 360) * 0.55;
-        cardSwipeX.setValue(Math.max(0, Math.min(maxDrag, gs.dx)));
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        cardSwipeX.setValue(Math.max(0, Math.min(w, gs.dx)));
       },
       onPanResponderRelease: (_evt, gs) => {
         const w = Math.max(280, sheetWidthRef.current || 360);
-        const threshold = Math.min(82, Math.max(54, Math.round(w * 0.22)));
+        const threshold = Math.min(96, Math.max(58, Math.round(w * 0.22)));
         const isTap = Math.abs(gs.dx) < 8 && Math.abs(gs.dy) < 8;
-        if (isTap || gs.dx >= threshold || gs.vx > 0.55) {
+        if (isTap || gs.dx >= threshold || gs.vx > 0.5) {
           triggerStackNavigate('prev');
         } else {
           Animated.spring(cardSwipeX, {
             toValue: 0,
-            bounciness: 5,
+            bounciness: 4,
             useNativeDriver: USE_NATIVE_DRIVER,
           }).start();
         }
+        pulseEdgeTabs(350);
       },
       onPanResponderTerminate: () => {
         Animated.spring(cardSwipeX, {
           toValue: 0,
-          bounciness: 5,
+          bounciness: 4,
           useNativeDriver: USE_NATIVE_DRIVER,
         }).start();
+        pulseEdgeTabs(250);
       },
     })
   ).current;
@@ -1669,10 +1725,23 @@ export function PotholeDetailModal({
 
         {/* Bottom Sheet / Cartão adaptável ao conteúdo */}
         <Animated.View
+          ref={sheetContainerRef}
           onLayout={(e) => {
-            if (e.nativeEvent.layout.width > 0) {
-              sheetWidthRef.current = e.nativeEvent.layout.width;
+            const w = e.nativeEvent.layout.width;
+            if (w > 0) {
+              sheetWidthRef.current = w;
               sheetLeftXRef.current = e.nativeEvent.layout.x;
+              setSheetWidth(w);
+            }
+            const node = sheetContainerRef.current;
+            if (node && typeof node.measureInWindow === 'function') {
+              node.measureInWindow((mx, _my, mw) => {
+                if (typeof mx === 'number') sheetLeftXRef.current = mx;
+                if (typeof mw === 'number' && mw > 0) {
+                  sheetWidthRef.current = mw;
+                  setSheetWidth(mw);
+                }
+              });
             }
           }}
           style={[
@@ -3459,38 +3528,202 @@ export function PotholeDetailModal({
           </KeyboardAvoidingView>
           </Animated.View>
 
+          {stackNav && stackNav.prevReport ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.adjacentPreviewOverlay,
+                {
+                  backgroundColor: colors.background,
+                  transform: [
+                    {
+                      translateX: cardSwipeX.interpolate({
+                        inputRange: [0, Math.max(1, sheetWidth)],
+                        outputRange: [-Math.max(1, sheetWidth), 0],
+                        extrapolate: 'clamp',
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <View style={[styles.dragZone, { backgroundColor: colors.card, borderBottomColor: colors.dividerColor }]}>
+                <View style={[styles.dragHandlePill, { backgroundColor: colors.border }]} />
+                <View style={[SharedStyles.contentContainer, styles.header]}>
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      {
+                        backgroundColor:
+                          stackNav.prevReport.status === 'fixed' ? colors.successSoft : colors.dangerSoft,
+                      },
+                    ]}
+                  >
+                    <FontAwesome6
+                      name={stackNav.prevReport.status === 'fixed' ? 'circle-check' : 'triangle-exclamation'}
+                      size={13}
+                      color={stackNav.prevReport.status === 'fixed' ? colors.success : colors.danger}
+                    />
+                    <Text
+                      style={[
+                        styles.statusBadgeText,
+                        { color: stackNav.prevReport.status === 'fixed' ? colors.success : colors.danger },
+                      ]}
+                    >
+                      {stackNav.prevReport.status === 'fixed' ? 'Resolvido' : 'Problema na Via'}
+                    </Text>
+                  </View>
+                  <Text style={[styles.stackNavCounter, { color: colors.textSecondary }]}>
+                    {stackNav.index} de {stackNav.total}
+                  </Text>
+                </View>
+              </View>
+              <View style={[SharedStyles.contentContainer, styles.adjacentPreviewBody]}>
+                <View style={[styles.heroPhotoFrame, { backgroundColor: colors.surfaceMuted, borderRadius: radiusCard }]}>
+                  {stackNav.prevReport.fullUri || stackNav.prevReport.thumbUri || stackNav.prevReport.remoteThumbUrl ? (
+                    <Image
+                      source={{
+                        uri:
+                          stackNav.prevReport.fullUri ||
+                          stackNav.prevReport.thumbUri ||
+                          stackNav.prevReport.remoteThumbUrl,
+                      }}
+                      style={styles.heroPhoto}
+                      resizeMode="cover"
+                    />
+                  ) : null}
+                </View>
+                <View style={[styles.adjacentMetaCard, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: radiusCard }]}>
+                  <Text numberOfLines={2} style={[styles.addressText, { color: colors.text }]}>
+                    {stackNav.prevReport.streetAddress || stackNav.prevReport.streetHint || 'Localização detectada por GPS'}
+                  </Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
+                    {stackNav.prevReport.authorNickname || 'Cidadão'} • {stackNav.prevReport.confirmations || 1} conf.
+                  </Text>
+                </View>
+              </View>
+            </Animated.View>
+          ) : null}
+
+          {stackNav && stackNav.nextReport ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.adjacentPreviewOverlay,
+                {
+                  backgroundColor: colors.background,
+                  transform: [
+                    {
+                      translateX: cardSwipeX.interpolate({
+                        inputRange: [-Math.max(1, sheetWidth), 0],
+                        outputRange: [0, Math.max(1, sheetWidth)],
+                        extrapolate: 'clamp',
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <View style={[styles.dragZone, { backgroundColor: colors.card, borderBottomColor: colors.dividerColor }]}>
+                <View style={[styles.dragHandlePill, { backgroundColor: colors.border }]} />
+                <View style={[SharedStyles.contentContainer, styles.header]}>
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      {
+                        backgroundColor:
+                          stackNav.nextReport.status === 'fixed' ? colors.successSoft : colors.dangerSoft,
+                      },
+                    ]}
+                  >
+                    <FontAwesome6
+                      name={stackNav.nextReport.status === 'fixed' ? 'circle-check' : 'triangle-exclamation'}
+                      size={13}
+                      color={stackNav.nextReport.status === 'fixed' ? colors.success : colors.danger}
+                    />
+                    <Text
+                      style={[
+                        styles.statusBadgeText,
+                        { color: stackNav.nextReport.status === 'fixed' ? colors.success : colors.danger },
+                      ]}
+                    >
+                      {stackNav.nextReport.status === 'fixed' ? 'Resolvido' : 'Problema na Via'}
+                    </Text>
+                  </View>
+                  <Text style={[styles.stackNavCounter, { color: colors.textSecondary }]}>
+                    {stackNav.index + 2} de {stackNav.total}
+                  </Text>
+                </View>
+              </View>
+              <View style={[SharedStyles.contentContainer, styles.adjacentPreviewBody]}>
+                <View style={[styles.heroPhotoFrame, { backgroundColor: colors.surfaceMuted, borderRadius: radiusCard }]}>
+                  {stackNav.nextReport.fullUri || stackNav.nextReport.thumbUri || stackNav.nextReport.remoteThumbUrl ? (
+                    <Image
+                      source={{
+                        uri:
+                          stackNav.nextReport.fullUri ||
+                          stackNav.nextReport.thumbUri ||
+                          stackNav.nextReport.remoteThumbUrl,
+                      }}
+                      style={styles.heroPhoto}
+                      resizeMode="cover"
+                    />
+                  ) : null}
+                </View>
+                <View style={[styles.adjacentMetaCard, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: radiusCard }]}>
+                  <Text numberOfLines={2} style={[styles.addressText, { color: colors.text }]}>
+                    {stackNav.nextReport.streetAddress || stackNav.nextReport.streetHint || 'Localização detectada por GPS'}
+                  </Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>
+                    {stackNav.nextReport.authorNickname || 'Cidadão'} • {stackNav.nextReport.confirmations || 1} conf.
+                  </Text>
+                </View>
+              </View>
+            </Animated.View>
+          ) : null}
+
           {stackNav && stackNav.total > 1 && stackNav.onPrev ? (
-            <View
+            <Animated.View
               {...leftTabPanResponder.panHandlers}
               accessibilityRole="button"
               accessibilityLabel="Arraste ou toque para relato anterior"
               style={[
                 styles.edgePullTab,
                 styles.edgePullTabLeft,
-                cardShadow,
                 Platform.OS === 'web' ? { cursor: 'pointer' } : null,
-                { backgroundColor: colors.primary },
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(30, 41, 59, 0.78)'
+                    : 'rgba(100, 116, 139, 0.72)',
+                  opacity: edgeTabOpacity,
+                  transform: [{ scale: edgeTabScale }],
+                },
               ]}
             >
-              <FontAwesome6 name="chevron-left" size={14} color={colors.primaryText} />
-            </View>
+              <FontAwesome6 name="chevron-left" size={16} color="#FFFFFF" />
+            </Animated.View>
           ) : null}
 
           {stackNav && stackNav.total > 1 && stackNav.onNext ? (
-            <View
+            <Animated.View
               {...rightTabPanResponder.panHandlers}
               accessibilityRole="button"
               accessibilityLabel="Arraste ou toque para próximo relato"
               style={[
                 styles.edgePullTab,
                 styles.edgePullTabRight,
-                cardShadow,
                 Platform.OS === 'web' ? { cursor: 'pointer' } : null,
-                { backgroundColor: colors.primary },
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(30, 41, 59, 0.78)'
+                    : 'rgba(100, 116, 139, 0.72)',
+                  opacity: edgeTabOpacity,
+                  transform: [{ scale: edgeTabScale }],
+                },
               ]}
             >
-              <FontAwesome6 name="chevron-right" size={14} color={colors.primaryText} />
-            </View>
+              <FontAwesome6 name="chevron-right" size={16} color="#FFFFFF" />
+            </Animated.View>
           ) : null}
         </Animated.View>
 
@@ -3700,23 +3933,40 @@ const styles = StyleSheet.create({
   edgePullTab: {
     position: 'absolute',
     top: '50%',
-    marginTop: -38,
-    width: 28,
-    height: 76,
+    marginTop: -22,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 30,
-    opacity: 0.9,
+    zIndex: 35,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.22,
+    shadowRadius: 6,
+    elevation: 4,
   },
   edgePullTabLeft: {
-    left: 0,
-    borderTopRightRadius: 16,
-    borderBottomRightRadius: 16,
+    left: 10,
   },
   edgePullTabRight: {
-    right: 0,
-    borderTopLeftRadius: 16,
-    borderBottomLeftRadius: 16,
+    right: 10,
+  },
+  adjacentPreviewOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 12,
+  },
+  adjacentPreviewBody: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    gap: 12,
+  },
+  adjacentMetaCard: {
+    padding: 14,
+    borderWidth: 1,
+    gap: 6,
   },
   sheetScroll: {
     flexGrow: 0,

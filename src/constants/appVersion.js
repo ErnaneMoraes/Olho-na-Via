@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.34';
-export const APP_BUILD_TAG = '2027.01.01-modal-edge-swipe-pull-tabs';
+export const APP_VERSION = '1.9.35';
+export const APP_BUILD_TAG = '2027.01.01-round-translucent-tabs-and-preloaded-swipe';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.35',
+    date: '01/01/2027',
+    title: 'Botões Redondos Translúcidos e Troca Pré-Carregada entre Relatos',
+    highlights: [
+      'Os botões laterais (‹ / ›) agora são redondos em cinza translúcido, seguindo o padrão circular do aplicativo, com destaque breve ao abrir o primeiro relato da pilha antes de suavizarem.',
+      'Ampliada a área de arraste lateral para que gestos horizontais nas laterais (e não apenas sobre o botão de seta) troquem de relato com fluidez.',
+      'Os relatos adjacentes da gaveta agora são pré-carregados e deslizados lado a lado, eliminando o espaço em branco durante a transição.',
+    ],
+  },
   {
     version: '1.9.34',
     date: '01/01/2027',
