@@ -1,8 +1,16 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.39';
-export const APP_BUILD_TAG = '2027.01.01-fix-rn088-absolute-fill-and-android-swipe';
+export const APP_VERSION = '1.9.40';
+export const APP_BUILD_TAG = '2027.01.01-remove-weekly-recap-video';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.40',
+    date: '01/01/2027',
+    title: 'Remoção Temporária do Vídeo de Retrospectiva Semanal',
+    highlights: [
+      'Removida temporariamente a geração de vídeo da semana (9:16), trilhas de áudio e arquivos relacionados, mantendo o restante da Retrospectiva Semanal e o compartilhamento de pódio funcionando normalmente.',
+    ],
+  },
   {
     version: '1.9.39',
     date: '01/01/2027',

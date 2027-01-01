@@ -3135,7 +3135,6 @@ export function MapHomeScreen({
         visible={weeklyRecapVisible}
         recap={weeklyRecapData}
         session={session}
-        cityName={selectedCity !== 'all' ? selectedCity : detectedCity}
         onClose={() => {
           setWeeklyRecapVisible(false);
           if (weeklyRecapData?.seenKey) {

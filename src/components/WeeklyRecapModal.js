@@ -18,16 +18,14 @@ import {
 import { hapticSelection } from '../utils/haptics';
 import { useModalScaleIn } from '../utils/motion';
 import { mapUnlockedBadgesToEmojis } from '../utils/shareCardGenerator';
-import { WeeklyRecapVideoModal } from './WeeklyRecapVideoModal';
 
-export function WeeklyRecapModal({ visible, recap, session, cityName = null, onClose }) {
+export function WeeklyRecapModal({ visible, recap, session, onClose }) {
   const isWeb = Platform.OS === 'web';
   const { animatedCardStyle } = useModalScaleIn(visible);
   const { colors, radiusCard, radiusInput, borderWidth, cardShadow, typography } =
     useAppSettings();
   const [shareMsg, setShareMsg] = useState('');
   const [gamificationProfile, setGamificationProfile] = useState(null);
-  const [videoModalVisible, setVideoModalVisible] = useState(false);
 
   useEffect(() => {
     if (!visible || !session?.userId || session?.isDemo) {
@@ -90,14 +88,13 @@ export function WeeklyRecapModal({ visible, recap, session, cityName = null, onC
   };
 
   return (
-    <>
-      <Modal
-        visible={visible && !videoModalVisible}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={onClose}
-      >
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
       <View style={styles.backdrop}>
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -168,16 +165,6 @@ export function WeeklyRecapModal({ visible, recap, session, cityName = null, onC
           ) : null}
 
           <View style={styles.actions}>
-            {!session?.isDemo && session?.userId ? (
-              <SecondaryButton
-                label="Ver Vídeo da Semana (9:16)"
-                icon="film"
-                onPress={() => {
-                  hapticSelection();
-                  setVideoModalVisible(true);
-                }}
-              />
-            ) : null}
             {recap.totalPoints > 0 ? (
               <SecondaryButton
                 label="Compartilhar Resultado"
@@ -190,17 +177,6 @@ export function WeeklyRecapModal({ visible, recap, session, cityName = null, onC
         </Animated.View>
       </View>
     </Modal>
-
-    <WeeklyRecapVideoModal
-      visible={videoModalVisible}
-      userId={session?.userId}
-      initialPeriod="previous"
-      fallbackRecap={recap}
-      displayName={recap?.displayName || session?.nickname || 'Cidadão'}
-      cityName={cityName}
-      onClose={() => setVideoModalVisible(false)}
-    />
-  </>
   );
 }
 
