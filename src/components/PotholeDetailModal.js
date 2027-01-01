@@ -25,6 +25,7 @@ import { hapticSelection, hapticSuccess } from '../utils/haptics';
 import { playReportResolvedSound } from '../services/soundEffectsService';
 import { USE_NATIVE_DRIVER, useReducedMotion } from '../utils/motion';
 import { UndoSnackbar } from './UndoSnackbar';
+import { ReportSharePreviewModal } from './ReportSharePreviewModal';
 import { SharedStyles } from '../../components/StyleSheet/Styles';
 import {
   CancelButton,
@@ -142,7 +143,495 @@ export function PotholeDetailModal({
   onAuthorReviewCompleted,
   onAdminPotholeDeleted,
   onAdminUpdateDeleted,
+  stackNav = null,
 }) {
+  const detailScrollRef = useRef(null);
+  const sheetContainerRef = useRef(null);
+  const webSwipeHostRef = useRef(null);
+  const lastWebSwipeAtRef = useRef(0);
+  const cardSwipeX = useRef(new Animated.Value(0)).current;
+  const edgeTabOpacity = useRef(new Animated.Value(0.95)).current;
+  const edgeTabScale = useRef(new Animated.Value(1)).current;
+  const hasPulsedForOpenRef = useRef(false);
+  const stackNavRef = useRef(stackNav);
+  stackNavRef.current = stackNav;
+  const sheetWidthRef = useRef(520);
+  const sheetLeftXRef = useRef(0);
+  const [sheetWidth, setSheetWidth] = useState(520);
+  const isStackAnimatingRef = useRef(false);
+
+  const pulseEdgeTabs = useCallback(
+    (holdMs = 1100) => {
+      edgeTabOpacity.stopAnimation();
+      edgeTabScale.stopAnimation();
+      edgeTabOpacity.setValue(0.94);
+      edgeTabScale.setValue(1.06);
+      Animated.parallel([
+        Animated.timing(edgeTabScale, {
+          toValue: 1,
+          duration: 280,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+        Animated.sequence([
+          Animated.delay(holdMs),
+          Animated.timing(edgeTabOpacity, {
+            toValue: 0.38,
+            duration: 550,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+        ]),
+      ]).start();
+    },
+    [edgeTabOpacity, edgeTabScale]
+  );
+
+  useEffect(() => {
+    if (!visible) {
+      cardSwipeX.setValue(0);
+      isStackAnimatingRef.current = false;
+      hasPulsedForOpenRef.current = false;
+      setSharePreviewPayload(null);
+      return;
+    }
+    if (pothole?.id) {
+      detailScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+      if (!isStackAnimatingRef.current) {
+        cardSwipeX.setValue(0);
+      }
+    }
+    if (stackNav && stackNav.total > 1 && !hasPulsedForOpenRef.current) {
+      hasPulsedForOpenRef.current = true;
+      pulseEdgeTabs(1100);
+    }
+  }, [visible, pothole?.id, stackNav?.total, cardSwipeX, pulseEdgeTabs]);
+
+  const reducedMotionForSwipe = useReducedMotion();
+
+  const triggerStackNavigate = useCallback(
+    (direction) => {
+      const nav = stackNavRef.current;
+      const fn = direction === 'next' ? nav?.onNext : nav?.onPrev;
+      if (!fn || isStackAnimatingRef.current) return;
+      hapticSelection();
+      if (reducedMotionForSwipe) {
+        cardSwipeX.setValue(0);
+        fn();
+        return;
+      }
+      isStackAnimatingRef.current = true;
+      const w = Math.max(280, sheetWidthRef.current || 360);
+      const targetX = direction === 'next' ? -w : w;
+      Animated.timing(cardSwipeX, {
+        toValue: targetX,
+        duration: 210,
+        useNativeDriver: USE_NATIVE_DRIVER,
+      }).start(() => {
+        fn();
+        requestAnimationFrame(() => {
+          cardSwipeX.setValue(0);
+          isStackAnimatingRef.current = false;
+        });
+      });
+    },
+    [cardSwipeX, reducedMotionForSwipe]
+  );
+
+  const shouldClaimEdgeGesture = (gs) => {
+    const nav = stackNavRef.current;
+    if (!nav || nav.total <= 1 || isStackAnimatingRef.current) return false;
+    const absDx = Math.abs(gs.dx);
+    const absDy = Math.abs(gs.dy);
+    if (absDx < 8 || absDx <= absDy * 1.15) return false;
+    const canGoNext = gs.dx < 0 && Boolean(nav.onNext);
+    const canGoPrev = gs.dx > 0 && Boolean(nav.onPrev);
+    if (!canGoNext && !canGoPrev) return false;
+    edgeTabOpacity.setValue(0.88);
+    return true;
+  };
+
+  const edgeGesturePanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onStartShouldSetPanResponderCapture: () => false,
+      onMoveShouldSetPanResponderCapture: (_evt, gs) => shouldClaimEdgeGesture(gs),
+      onMoveShouldSetPanResponder: (_evt, gs) => shouldClaimEdgeGesture(gs),
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_evt, gs) => {
+        const nav = stackNavRef.current;
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        let dx = gs.dx;
+        if (dx < 0 && !nav?.onNext) dx = dx * 0.12;
+        if (dx > 0 && !nav?.onPrev) dx = dx * 0.12;
+        const clamped = Math.max(-w, Math.min(w, dx));
+        cardSwipeX.setValue(clamped);
+      },
+      onPanResponderRelease: (_evt, gs) => {
+        const nav = stackNavRef.current;
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        const threshold = Math.min(96, Math.max(58, Math.round(w * 0.22)));
+        if ((gs.dx <= -threshold || gs.vx < -0.5) && nav?.onNext) {
+          triggerStackNavigate('next');
+        } else if ((gs.dx >= threshold || gs.vx > 0.5) && nav?.onPrev) {
+          triggerStackNavigate('prev');
+        } else {
+          Animated.spring(cardSwipeX, {
+            toValue: 0,
+            bounciness: 4,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }).start();
+        }
+        pulseEdgeTabs(350);
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(cardSwipeX, {
+          toValue: 0,
+          bounciness: 4,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }).start();
+        pulseEdgeTabs(250);
+      },
+    })
+  ).current;
+
+  const rightEdgeStripPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponderCapture: (_evt, gs) =>
+        Boolean(stackNavRef.current?.onNext) &&
+        !isStackAnimatingRef.current &&
+        gs.dx < -5 &&
+        Math.abs(gs.dx) > Math.abs(gs.dy) * 1.1,
+      onMoveShouldSetPanResponder: (_evt, gs) =>
+        Boolean(stackNavRef.current?.onNext) &&
+        !isStackAnimatingRef.current &&
+        gs.dx < -5 &&
+        Math.abs(gs.dx) > Math.abs(gs.dy) * 1.1,
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderGrant: () => {
+        edgeTabOpacity.setValue(0.88);
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        cardSwipeX.setValue(Math.min(0, Math.max(-w, gs.dx)));
+      },
+      onPanResponderRelease: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        const threshold = Math.min(92, Math.max(54, Math.round(w * 0.2)));
+        if (gs.dx <= -threshold || gs.vx < -0.45) {
+          triggerStackNavigate('next');
+        } else {
+          Animated.spring(cardSwipeX, {
+            toValue: 0,
+            bounciness: 4,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }).start();
+        }
+        pulseEdgeTabs(350);
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(cardSwipeX, {
+          toValue: 0,
+          bounciness: 4,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }).start();
+        pulseEdgeTabs(250);
+      },
+    })
+  ).current;
+
+  const leftEdgeStripPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponderCapture: (_evt, gs) =>
+        Boolean(stackNavRef.current?.onPrev) &&
+        !isStackAnimatingRef.current &&
+        gs.dx > 5 &&
+        Math.abs(gs.dx) > Math.abs(gs.dy) * 1.1,
+      onMoveShouldSetPanResponder: (_evt, gs) =>
+        Boolean(stackNavRef.current?.onPrev) &&
+        !isStackAnimatingRef.current &&
+        gs.dx > 5 &&
+        Math.abs(gs.dx) > Math.abs(gs.dy) * 1.1,
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderGrant: () => {
+        edgeTabOpacity.setValue(0.88);
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        cardSwipeX.setValue(Math.max(0, Math.min(w, gs.dx)));
+      },
+      onPanResponderRelease: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        const threshold = Math.min(92, Math.max(54, Math.round(w * 0.2)));
+        if (gs.dx >= threshold || gs.vx > 0.45) {
+          triggerStackNavigate('prev');
+        } else {
+          Animated.spring(cardSwipeX, {
+            toValue: 0,
+            bounciness: 4,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }).start();
+        }
+        pulseEdgeTabs(350);
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(cardSwipeX, {
+          toValue: 0,
+          bounciness: 4,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }).start();
+        pulseEdgeTabs(250);
+      },
+    })
+  ).current;
+
+  const rightTabPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () =>
+        Boolean(stackNavRef.current?.onNext) && !isStackAnimatingRef.current,
+      onPanResponderGrant: () => {
+        edgeTabOpacity.setValue(0.92);
+      },
+      onMoveShouldSetPanResponder: (_evt, gs) =>
+        Boolean(stackNavRef.current?.onNext) &&
+        !isStackAnimatingRef.current &&
+        Math.abs(gs.dx) > 4,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        cardSwipeX.setValue(Math.min(0, Math.max(-w, gs.dx)));
+      },
+      onPanResponderRelease: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        const threshold = Math.min(96, Math.max(58, Math.round(w * 0.22)));
+        const isTap = Math.abs(gs.dx) < 8 && Math.abs(gs.dy) < 8;
+        if (isTap || gs.dx <= -threshold || gs.vx < -0.5) {
+          triggerStackNavigate('next');
+        } else {
+          Animated.spring(cardSwipeX, {
+            toValue: 0,
+            bounciness: 4,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }).start();
+        }
+        pulseEdgeTabs(350);
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(cardSwipeX, {
+          toValue: 0,
+          bounciness: 4,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }).start();
+        pulseEdgeTabs(250);
+      },
+    })
+  ).current;
+
+  const leftTabPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () =>
+        Boolean(stackNavRef.current?.onPrev) && !isStackAnimatingRef.current,
+      onPanResponderGrant: () => {
+        edgeTabOpacity.setValue(0.92);
+      },
+      onMoveShouldSetPanResponder: (_evt, gs) =>
+        Boolean(stackNavRef.current?.onPrev) &&
+        !isStackAnimatingRef.current &&
+        Math.abs(gs.dx) > 4,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        cardSwipeX.setValue(Math.max(0, Math.min(w, gs.dx)));
+      },
+      onPanResponderRelease: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        const threshold = Math.min(96, Math.max(58, Math.round(w * 0.22)));
+        const isTap = Math.abs(gs.dx) < 8 && Math.abs(gs.dy) < 8;
+        if (isTap || gs.dx >= threshold || gs.vx > 0.5) {
+          triggerStackNavigate('prev');
+        } else {
+          Animated.spring(cardSwipeX, {
+            toValue: 0,
+            bounciness: 4,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }).start();
+        }
+        pulseEdgeTabs(350);
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(cardSwipeX, {
+          toValue: 0,
+          bounciness: 4,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }).start();
+        pulseEdgeTabs(250);
+      },
+    })
+  ).current;
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !visible || !stackNav || stackNav.total <= 1) return undefined;
+    if (typeof window === 'undefined') return undefined;
+    const onKeyDown = (ev) => {
+      const tag = String(ev?.target?.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || ev?.target?.isContentEditable) return;
+      if (ev.key === 'ArrowLeft' && stackNav.onPrev) {
+        ev.preventDefault();
+        triggerStackNavigate('prev');
+      } else if (ev.key === 'ArrowRight' && stackNav.onNext) {
+        ev.preventDefault();
+        triggerStackNavigate('next');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [visible, stackNav, triggerStackNavigate]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !visible || !stackNav || stackNav.total <= 1) return undefined;
+    if (typeof window === 'undefined') return undefined;
+    const hostEl = webSwipeHostRef.current;
+    if (!hostEl || typeof hostEl.addEventListener !== 'function') return undefined;
+
+    let activeCleanup = null;
+
+    const onDragStart = (ev) => {
+      ev.preventDefault();
+    };
+
+    const onCaptureClick = (ev) => {
+      if (Date.now() - lastWebSwipeAtRef.current < 280) {
+        ev.stopPropagation();
+        ev.preventDefault();
+      }
+    };
+
+    const onPointerDown = (ev) => {
+      if (isStackAnimatingRef.current) return;
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      if (
+        ev.target &&
+        typeof ev.target.closest === 'function' &&
+        ev.target.closest('[data-edge-tab="true"], input, textarea, [contenteditable="true"]')
+      ) {
+        return;
+      }
+
+      if (activeCleanup) {
+        activeCleanup();
+        activeCleanup = null;
+      }
+
+      const rect = hostEl.getBoundingClientRect();
+      if (rect.width > 0) {
+        sheetLeftXRef.current = rect.left;
+        sheetWidthRef.current = rect.width;
+      }
+      const w = Math.max(280, rect.width || sheetWidthRef.current || 360);
+      const pointerId = ev.pointerId;
+      const startX = ev.clientX;
+      const startY = ev.clientY;
+      const startT = Date.now();
+      let mode = 'undecided';
+      let lastDx = 0;
+
+      const detachWindowListeners = () => {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerEnd);
+        window.removeEventListener('pointercancel', onPointerEnd);
+        activeCleanup = null;
+      };
+
+      const onPointerMove = (moveEv) => {
+        if (moveEv.pointerId !== pointerId) return;
+        const nav = stackNavRef.current;
+        if (!nav || nav.total <= 1 || isStackAnimatingRef.current) {
+          detachWindowListeners();
+          return;
+        }
+        const dx = moveEv.clientX - startX;
+        const dy = moveEv.clientY - startY;
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
+        lastDx = dx;
+
+        if (mode === 'undecided') {
+          if (absDy > 10 && absDy > absDx * 1.15) {
+            mode = 'vertical';
+            detachWindowListeners();
+            return;
+          }
+          const startRelX = startX - rect.left;
+          const edgeZone = Math.min(150, Math.max(96, Math.round(w * 0.34)));
+          const nearRightEdge = startRelX >= w - edgeZone && dx < -6 && Boolean(nav.onNext);
+          const nearLeftEdge = startRelX <= edgeZone && dx > 6 && Boolean(nav.onPrev);
+          const strongSwipeAnywhere =
+            absDx >= 14 &&
+            absDx > absDy * 1.3 &&
+            ((dx < 0 && Boolean(nav.onNext)) || (dx > 0 && Boolean(nav.onPrev)));
+          if (nearRightEdge || nearLeftEdge || strongSwipeAnywhere) {
+            mode = 'horizontal';
+            edgeTabOpacity.setValue(0.88);
+            window.getSelection?.()?.removeAllRanges?.();
+          } else {
+            return;
+          }
+        }
+
+        if (mode === 'horizontal') {
+          if (moveEv.cancelable) moveEv.preventDefault();
+          let effectiveDx = dx;
+          if (effectiveDx < 0 && !nav.onNext) effectiveDx = effectiveDx * 0.12;
+          if (effectiveDx > 0 && !nav.onPrev) effectiveDx = effectiveDx * 0.12;
+          const clamped = Math.max(-w, Math.min(w, effectiveDx));
+          cardSwipeX.setValue(clamped);
+        }
+      };
+
+      const onPointerEnd = (endEv) => {
+        if (endEv.pointerId !== pointerId) return;
+        detachWindowListeners();
+        if (mode === 'horizontal') {
+          lastWebSwipeAtRef.current = Date.now();
+          const nav = stackNavRef.current;
+          const dx = lastDx;
+          const vx = dx / Math.max(1, Date.now() - startT);
+          const threshold = Math.min(92, Math.max(54, Math.round(w * 0.2)));
+          if (endEv.type === 'pointerup' && (dx <= -threshold || vx < -0.45) && nav?.onNext) {
+            triggerStackNavigate('next');
+          } else if (endEv.type === 'pointerup' && (dx >= threshold || vx > 0.45) && nav?.onPrev) {
+            triggerStackNavigate('prev');
+          } else {
+            Animated.spring(cardSwipeX, {
+              toValue: 0,
+              bounciness: 4,
+              useNativeDriver: USE_NATIVE_DRIVER,
+            }).start();
+          }
+          pulseEdgeTabs(350);
+        }
+      };
+
+      activeCleanup = detachWindowListeners;
+      window.addEventListener('pointermove', onPointerMove, { passive: false });
+      window.addEventListener('pointerup', onPointerEnd);
+      window.addEventListener('pointercancel', onPointerEnd);
+    };
+
+    hostEl.addEventListener('dragstart', onDragStart);
+    hostEl.addEventListener('click', onCaptureClick, true);
+    hostEl.addEventListener('pointerdown', onPointerDown);
+
+    return () => {
+      if (activeCleanup) activeCleanup();
+      hostEl.removeEventListener('dragstart', onDragStart);
+      hostEl.removeEventListener('click', onCaptureClick, true);
+      hostEl.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [visible, stackNav?.total, triggerStackNavigate, pulseEdgeTabs, cardSwipeX, edgeTabOpacity]);
   const insets = useSafeAreaInsets();
   const {
     colors,
@@ -200,6 +689,8 @@ export function PotholeDetailModal({
   const [quickConfirming, setQuickConfirming] = useState(false);
   const [quickConfirmMsg, setQuickConfirmMsg] = useState('');
   const [shareFeedback, setShareFeedback] = useState('');
+  const [sharingReport, setSharingReport] = useState(false);
+  const [sharePreviewPayload, setSharePreviewPayload] = useState(null);
   const [submittingAuthorReview, setSubmittingAuthorReview] = useState(false);
   const [submittingReviewId, setSubmittingReviewId] = useState(null);
   const [authorReviewFeedback, setAuthorReviewFeedback] = useState('');
@@ -1101,23 +1592,83 @@ export function PotholeDetailModal({
     }
   };
 
-  const handleShareReport = async () => {
-    if (!pothole) return;
+  const handleShareReport = () => {
+    if (!pothole || sharingReport) return;
     hapticSelection();
     const typeMeta = getProblemTypeMeta(pothole.problemType);
     const sevMeta = getSeverityMeta(pothole.severity);
     const addr = resolvedAddress || pothole.streetAddress || pothole.streetHint || 'Via pública';
+    const hasPendingShare =
+      !isFixed &&
+      (Boolean(activePendingReview) ||
+        pendingReviews.length > 0 ||
+        (Number(pothole?.pendingReviewCount) || 0) > 0);
+    const statusKey = isFixed
+      ? 'fixed'
+      : hasPendingShare
+        ? 'pending_review'
+        : 'open';
+    const statusLabel = isFixed
+      ? 'Resolvido'
+      : hasPendingShare
+        ? 'Revisão Solicitada'
+        : 'Em Aberto';
+    const authorLabel = isDemo
+      ? 'Cidadão'
+      : pothole.isAnonymous
+        ? 'Usuário Anônimo'
+        : pothole.authorNickname || 'Cidadão';
     const text = isFixed
       ? `✅ Problema resolvido no Olho na Via!\n${typeMeta.label} em ${addr} foi confirmado como resolvido pela comunidade.`
       : `⚠️ Alerta no Olho na Via (${sevMeta.label}): ${typeMeta.label} em ${addr}.\nConfira a localização e ajude a monitorar a via!`;
+
+    setSharePreviewPayload({
+      title: `Olho na Via — ${statusLabel}`,
+      message: text,
+      fileName: 'olho-na-via-relato.png',
+      cardData: {
+        kind: 'report',
+        statusKey,
+        statusLabel,
+        latitude: Number(pothole.latitude),
+        longitude: Number(pothole.longitude),
+        photoUrl: pothole.fullUri || pothole.thumbUri || pothole.remoteThumbUrl || null,
+        fallbackPhotoUrl: pothole.thumbUri || pothole.remoteThumbUrl || null,
+        address: addr,
+        comment: pothole.comment?.trim() || '',
+        categoryLabel: typeMeta.label,
+        severityKey: isFixed ? 'fixed' : pothole.severity || 'medium',
+        severityLabel: isFixed ? 'Reparo Confirmado' : `Gravidade ${sevMeta.label}`,
+        authorLabel,
+        dateLabel: pothole.createdAt || '',
+        confirmations: Number(pothole.confirmations || 1),
+      },
+    });
+  };
+
+  const handleConfirmShareReport = async (photoTransform) => {
+    if (!sharePreviewPayload || sharingReport) return;
+    setSharingReport(true);
     try {
-      const res = await shareAppContent({ title: 'Olho na Via', message: text });
-      if (res?.method === 'clipboard') {
+      const res = await shareAppContent({
+        ...sharePreviewPayload,
+        cardData: {
+          ...sharePreviewPayload.cardData,
+          photoTransform: photoTransform || { zoom: 1, panNormX: 0, panNormY: 0 },
+        },
+      });
+      setSharePreviewPayload(null);
+      if (res?.method === 'image-download') {
+        setShareFeedback('Imagem do relato salva! Pronta para compartilhar.');
+        setTimeout(() => setShareFeedback(''), 3000);
+      } else if (res?.method === 'clipboard') {
         setShareFeedback('Link copiado para compartilhar!');
         setTimeout(() => setShareFeedback(''), 2500);
       }
     } catch {
       // Usuário cancelou compartilhamento
+    } finally {
+      setSharingReport(false);
     }
   };
 
@@ -1444,6 +1995,342 @@ export function PotholeDetailModal({
   const heroPreviewUri = pothole.thumbUri || pothole.fullUri || null;
   const hasAnyPhoto = Boolean(heroPreviewUri);
 
+  const safeTopPad = isWeb ? 16 : Math.max(16, insets.top + 10);
+  const safeBottomPad = isWeb ? (isCompactWidth ? 12 : 20) : Math.max(16, insets.bottom + 12);
+  const availableSheetHeight = Math.max(360, windowHeight - safeTopPad - safeBottomPad);
+  const targetSheetHeight = Math.min(Math.round(windowHeight * 0.86), availableSheetHeight);
+
+  const renderAdjacentReportPreview = (adjReport, adjIndex, translateXAnim) => {
+    if (!adjReport || !stackNav) return null;
+    const adjIsFixed = adjReport.status === 'fixed';
+    const adjStatusColor = adjIsFixed ? colors.success : colors.danger;
+    const adjStatusSoft = adjIsFixed ? colors.successSoft : colors.dangerSoft;
+    const adjStatusLabel = adjIsFixed ? 'Problema Resolvido' : 'Problema na Via';
+    const adjStatusIcon = adjIsFixed ? 'circle-check' : 'triangle-exclamation';
+    const adjHeroUri =
+      adjReport.thumbUri || adjReport.fullUri || adjReport.remoteThumbUrl || null;
+    const adjTypeMeta = getProblemTypeMeta(adjReport.problemType);
+    const adjSevMeta = getSeverityMeta(adjReport.severity);
+    const adjSevColor = colors[adjSevMeta.colorKey] || colors.primary;
+    const adjSevBg =
+      adjSevMeta.colorKey === 'success'
+        ? colors.successSoft
+        : adjSevMeta.colorKey === 'danger'
+          ? colors.dangerSoft
+          : colors.accentSoft;
+    const adjVerifications = Array.isArray(adjReport.verifications) ? adjReport.verifications : [];
+    const adjNonInitial = adjVerifications.filter(
+      (entry) =>
+        entry?.id !== adjReport.originalSnapshotUpdateId &&
+        !isInitialSnapshotVerification(entry, adjReport.createdAtIso)
+    );
+    const adjTimelineCount = adjNonInitial.length + 1;
+    const adjCommentsCount = Number(adjReport.commentsCount ?? 0);
+    const adjViewCount = Number(adjReport.viewCount ?? 0);
+    const adjConfirmations = Number(adjReport.confirmations || 1);
+    const adjHideAuthor = Boolean(isDemo || adjReport.isAnonymous);
+
+    return (
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.adjacentPreviewOverlay,
+          {
+            backgroundColor: colors.background,
+            transform: [{ translateX: translateXAnim }],
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.dragZone,
+            {
+              backgroundColor: colors.card,
+              borderBottomColor: colors.dividerColor,
+            },
+          ]}
+        >
+          <View style={[styles.dragHandlePill, { backgroundColor: colors.border }]} />
+
+          <View style={[SharedStyles.contentContainer, styles.header]}>
+            <View style={[styles.statusBadge, { backgroundColor: adjStatusSoft }]}>
+              <FontAwesome6 name={adjStatusIcon} size={13} color={adjStatusColor} />
+              <Text
+                numberOfLines={1}
+                style={[styles.statusBadgeText, { color: adjStatusColor }]}
+              >
+                {adjStatusLabel}
+              </Text>
+            </View>
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={[styles.closeBtn, { backgroundColor: colors.surfaceMuted }]}>
+                <FontAwesome6 name="share-nodes" size={15} color={colors.primary} />
+              </View>
+              <View style={[styles.closeBtn, { backgroundColor: colors.surfaceMuted }]}>
+                <FontAwesome6 name="xmark" size={16} color={colors.text} />
+              </View>
+            </View>
+          </View>
+
+          <View
+            style={[
+              SharedStyles.contentContainer,
+              styles.stackNavBar,
+              { borderTopColor: colors.dividerColor },
+            ]}
+          >
+            <Text
+              style={[
+                styles.stackNavCounter,
+                { color: colors.textSecondary, fontVariant: typography.fontVariant },
+              ]}
+            >
+              {adjIndex + 1} de {stackNav.total} neste trecho
+            </Text>
+          </View>
+        </View>
+
+        <View style={{ flex: 1, overflow: 'hidden' }}>
+          <View style={[SharedStyles.contentContainer, styles.scrollBody, { paddingBottom: 24 }]}>
+            {adjHeroUri ? (
+              <View
+                style={[
+                  styles.heroPhotoCard,
+                  isWeb ? cardShadow : null,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                    borderWidth,
+                    borderRadius: radiusCard,
+                  },
+                ]}
+              >
+                <View style={[styles.heroImageContainer, { backgroundColor: colors.surfaceMuted }]}>
+                  <Image
+                    source={{ uri: adjHeroUri }}
+                    style={StyleSheet.absoluteFill}
+                    resizeMode="cover"
+                  />
+                  <View style={[styles.zoomHintPill, { backgroundColor: colors.overlay }]}>
+                    <FontAwesome6 name="expand" size={11} color="#FFFFFF" />
+                    <Text style={styles.loadingPhotoText}>Toque para ampliar</Text>
+                  </View>
+                </View>
+              </View>
+            ) : (
+              <View
+                style={[
+                  styles.noPhotoCard,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.border,
+                    borderWidth,
+                    borderRadius: radiusCard,
+                  },
+                ]}
+              >
+                <FontAwesome6 name="camera" size={20} color={colors.textMuted} />
+                <Text style={[styles.noPhotoText, { color: colors.textSecondary }]}>
+                  Ocorrência de exemplo sem foto anexada. Envie uma verificação com foto abaixo!
+                </Text>
+              </View>
+            )}
+
+            <View
+              style={[
+                styles.sectionCard,
+                isWeb ? cardShadow : null,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                  borderWidth,
+                  borderRadius: radiusCard,
+                },
+              ]}
+            >
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                <View
+                  style={[
+                    styles.authorBadge,
+                    { backgroundColor: colors.surfaceMuted, borderRadius: radiusButton },
+                  ]}
+                >
+                  <FontAwesome6 name={adjTypeMeta.icon} size={12} color={colors.textSecondary} />
+                  <Text style={[styles.authorName, { color: colors.text }]}>
+                    {adjTypeMeta.label}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.authorBadge,
+                    { backgroundColor: adjSevBg, borderRadius: radiusButton },
+                  ]}
+                >
+                  <FontAwesome6 name={adjSevMeta.icon} size={12} color={adjSevColor} />
+                  <Text style={[styles.authorName, { color: adjSevColor }]}>
+                    Gravidade {adjSevMeta.label}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.addressRow}>
+                <FontAwesome6 name="location-dot" size={14} color={colors.primary} />
+                <Text style={[styles.addressText, { color: colors.text }]}>
+                  {adjReport.streetAddress || adjReport.streetHint || 'Localização detectada por GPS'}
+                </Text>
+              </View>
+
+              <View style={[styles.metaFooter, { borderTopColor: colors.dividerColor }]}>
+                <View style={styles.metaStatItem}>
+                  <FontAwesome6 name="users" size={13} color={colors.primary} />
+                  <Text
+                    style={[
+                      styles.confirmationsText,
+                      { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                    ]}
+                  >
+                    {adjConfirmations === 1
+                      ? '1 confirmação'
+                      : `${adjConfirmations} confirmações`}
+                  </Text>
+                </View>
+
+                <View style={styles.metaStatItem}>
+                  <FontAwesome6 name="eye" size={13} color={colors.textSecondary} />
+                  <Text
+                    style={[
+                      styles.confirmationsText,
+                      { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                    ]}
+                  >
+                    {adjViewCount === 1
+                      ? '1 visualização única'
+                      : `${adjViewCount} visualizações únicas`}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            <View
+              style={[
+                styles.tabBar,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                  borderRadius: radiusCard,
+                },
+              ]}
+            >
+              {[
+                { id: 'summary', label: 'Resumo' },
+                { id: 'comments', label: `Comentários (${adjCommentsCount})` },
+                { id: 'history', label: `Histórico (${adjTimelineCount})` },
+              ].map((tab) => {
+                const isActive = tab.id === 'summary';
+                return (
+                  <View
+                    key={tab.id}
+                    style={[
+                      styles.tabItem,
+                      isActive && isWeb ? cardShadow : null,
+                      {
+                        backgroundColor: isActive ? colors.card : 'transparent',
+                        borderRadius: Math.max(10, radiusCard - 6),
+                      },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.82}
+                      style={[
+                        styles.tabItemText,
+                        {
+                          color: isActive ? colors.primary : colors.textSecondary,
+                          fontWeight: isActive ? '700' : '600',
+                          fontVariant: typography.fontVariant,
+                        },
+                      ]}
+                    >
+                      {tab.label}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+
+            <View
+              style={[
+                styles.sectionCard,
+                isWeb ? cardShadow : null,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                  borderWidth,
+                  borderRadius: radiusCard,
+                },
+              ]}
+            >
+              <View style={styles.authorRow}>
+                <View
+                  style={[
+                    styles.authorBadge,
+                    {
+                      backgroundColor: adjHideAuthor ? colors.surfaceMuted : colors.accentSoft,
+                      borderRadius: radiusButton,
+                    },
+                  ]}
+                >
+                  <FontAwesome6
+                    name={adjHideAuthor ? 'user-secret' : 'user'}
+                    size={13}
+                    color={adjHideAuthor ? colors.textSecondary : colors.primary}
+                  />
+                  <Text
+                    style={[
+                      styles.authorName,
+                      { color: adjHideAuthor ? colors.text : colors.primary },
+                    ]}
+                  >
+                    {isDemo
+                      ? 'Cidadão (oculto)'
+                      : adjReport.isAnonymous
+                        ? 'Usuário Anônimo'
+                        : adjReport.authorNickname || 'Cidadão'}
+                  </Text>
+                  {!isDemo && adjReport.isAnonymous ? (
+                    <FontAwesome6 name="shield-halved" size={12} color={colors.textMuted} />
+                  ) : null}
+                </View>
+
+                <Text
+                  style={[
+                    styles.dateText,
+                    { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                  ]}
+                >
+                  {adjReport.createdAt}
+                </Text>
+              </View>
+
+              {adjReport.comment?.trim() ? (
+                <Text style={[styles.authorInitialBody, { color: colors.text }]}>
+                  {adjReport.comment.trim()}
+                </Text>
+              ) : (
+                <Text style={[styles.authorInitialFallback, { color: colors.textMuted }]}>
+                  Nenhuma observação adicional informada pelo autor.
+                </Text>
+              )}
+            </View>
+          </View>
+        </View>
+      </Animated.View>
+    );
+  };
+
   return (
     <>
     <Modal
@@ -1456,14 +2343,12 @@ export function PotholeDetailModal({
       <View
         style={[
           styles.overlayRoot,
-          isWeb
-            ? {
-                paddingHorizontal: 16,
-                paddingBottom: isCompactWidth ? 12 : 20,
-                paddingTop: 16,
-                justifyContent: isCompactWidth ? 'flex-end' : 'center',
-              }
-            : null,
+          {
+            paddingHorizontal: 16,
+            paddingTop: safeTopPad,
+            paddingBottom: safeBottomPad,
+            justifyContent: isCompactWidth ? 'flex-end' : 'center',
+          },
         ]}
       >
         {/* Backdrop escuro semitransparente */}
@@ -1473,23 +2358,57 @@ export function PotholeDetailModal({
 
         {/* Bottom Sheet / Cartão adaptável ao conteúdo */}
         <Animated.View
+          ref={sheetContainerRef}
+          onLayout={(e) => {
+            const w = e.nativeEvent.layout.width;
+            if (w > 0) {
+              sheetWidthRef.current = w;
+              sheetLeftXRef.current = e.nativeEvent.layout.x;
+              setSheetWidth(w);
+            }
+            const node = sheetContainerRef.current;
+            if (node && typeof node.measureInWindow === 'function') {
+              node.measureInWindow((mx, _my, mw) => {
+                if (typeof mx === 'number') sheetLeftXRef.current = mx;
+                if (typeof mw === 'number' && mw > 0) {
+                  sheetWidthRef.current = mw;
+                  setSheetWidth(mw);
+                }
+              });
+            }
+          }}
           style={[
             styles.sheetContainer,
-            cardShadow,
+            isWeb ? cardShadow : null,
             {
               backgroundColor: colors.background,
               borderColor: colors.border,
-              maxHeight: isWeb ? '88dvh' : '90%',
-              borderBottomLeftRadius: isWeb ? 24 : 0,
-              borderBottomRightRadius: isWeb ? 24 : 0,
+              borderWidth: 1,
+              borderRadius: 24,
+              height: targetSheetHeight,
+              maxHeight: isWeb ? '88dvh' : availableSheetHeight,
               transform: [{ translateY: sheetTranslateY }],
             },
           ]}
         >
-          <KeyboardAvoidingView
-            style={styles.sheetInner}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          <View
+            ref={webSwipeHostRef}
+            style={[
+              styles.sheetSwipeHost,
+              isWeb && stackNav && stackNav.total > 1 ? { touchAction: 'pan-y' } : null,
+            ]}
           >
+            <Animated.View
+              {...(isWeb ? {} : edgeGesturePanResponder.panHandlers)}
+              style={[
+                styles.sheetSwipeContent,
+                { transform: [{ translateX: cardSwipeX }] },
+              ]}
+            >
+            <KeyboardAvoidingView
+              style={styles.sheetInner}
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            >
             {/* Zona exclusiva de arraste no topo (alça + cabeçalho) */}
             <View
               {...sheetPanResponder.panHandlers}
@@ -1532,11 +2451,19 @@ export function PotholeDetailModal({
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Pressable
                     onPress={handleShareReport}
+                    disabled={sharingReport}
                     hitSlop={8}
                     accessibilityLabel="Compartilhar relato"
-                    style={[styles.closeBtn, { backgroundColor: colors.surfaceMuted }]}
+                    style={[
+                      styles.closeBtn,
+                      { backgroundColor: colors.surfaceMuted, opacity: sharingReport ? 0.72 : 1 },
+                    ]}
                   >
-                    <FontAwesome6 name="share-nodes" size={15} color={colors.primary} />
+                    {sharingReport ? (
+                      <ActivityIndicator size="small" color={colors.primary} />
+                    ) : (
+                      <FontAwesome6 name="share-nodes" size={15} color={colors.primary} />
+                    )}
                   </Pressable>
                   <Pressable
                     onPress={handleRequestClose}
@@ -1549,14 +2476,36 @@ export function PotholeDetailModal({
                   </Pressable>
                 </View>
               </View>
+
+              {stackNav && stackNav.total > 1 ? (
+                <View
+                  style={[
+                    SharedStyles.contentContainer,
+                    styles.stackNavBar,
+                    { borderTopColor: colors.dividerColor },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.stackNavCounter,
+                      { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                    ]}
+                  >
+                    {stackNav.index + 1} de {stackNav.total} neste trecho
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
             <ScrollView
+              ref={detailScrollRef}
               style={styles.sheetScroll}
+              removeClippedSubviews={false}
+              overScrollMode={Platform.OS === 'android' ? 'never' : undefined}
               contentContainerStyle={[
                 SharedStyles.contentContainer,
                 styles.scrollBody,
-                { paddingBottom: Math.max(24, insets.bottom + 16) },
+                { paddingBottom: 24 },
               ]}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
@@ -3192,6 +4141,92 @@ export function PotholeDetailModal({
               ) : null}
             </ScrollView>
           </KeyboardAvoidingView>
+          </Animated.View>
+          </View>
+
+          {stackNav && stackNav.prevReport
+            ? renderAdjacentReportPreview(
+                stackNav.prevReport,
+                stackNav.index - 1,
+                cardSwipeX.interpolate({
+                  inputRange: [0, Math.max(1, sheetWidth)],
+                  outputRange: [-Math.max(1, sheetWidth), 0],
+                  extrapolate: 'clamp',
+                })
+              )
+            : null}
+
+          {stackNav && stackNav.nextReport
+            ? renderAdjacentReportPreview(
+                stackNav.nextReport,
+                stackNav.index + 1,
+                cardSwipeX.interpolate({
+                  inputRange: [-Math.max(1, sheetWidth), 0],
+                  outputRange: [0, Math.max(1, sheetWidth)],
+                  extrapolate: 'clamp',
+                })
+              )
+            : null}
+
+          {!isWeb && stackNav && stackNav.total > 1 && stackNav.onPrev ? (
+            <View
+              {...leftEdgeStripPanResponder.panHandlers}
+              style={[styles.edgeSwipeStrip, styles.edgeSwipeStripLeft]}
+            />
+          ) : null}
+
+          {!isWeb && stackNav && stackNav.total > 1 && stackNav.onNext ? (
+            <View
+              {...rightEdgeStripPanResponder.panHandlers}
+              style={[styles.edgeSwipeStrip, styles.edgeSwipeStripRight]}
+            />
+          ) : null}
+
+          {stackNav && stackNav.total > 1 && stackNav.onPrev ? (
+            <Animated.View
+              dataSet={isWeb ? { edgeTab: 'true' } : undefined}
+              {...leftTabPanResponder.panHandlers}
+              accessibilityRole="button"
+              accessibilityLabel="Arraste ou toque para relato anterior"
+              style={[
+                styles.edgePullTab,
+                styles.edgePullTabLeft,
+                Platform.OS === 'web' ? { cursor: 'pointer' } : null,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(30, 41, 59, 0.78)'
+                    : 'rgba(100, 116, 139, 0.72)',
+                  opacity: edgeTabOpacity,
+                  transform: [{ scale: edgeTabScale }],
+                },
+              ]}
+            >
+              <FontAwesome6 name="chevron-left" size={16} color="#FFFFFF" />
+            </Animated.View>
+          ) : null}
+
+          {stackNav && stackNav.total > 1 && stackNav.onNext ? (
+            <Animated.View
+              dataSet={isWeb ? { edgeTab: 'true' } : undefined}
+              {...rightTabPanResponder.panHandlers}
+              accessibilityRole="button"
+              accessibilityLabel="Arraste ou toque para próximo relato"
+              style={[
+                styles.edgePullTab,
+                styles.edgePullTabRight,
+                Platform.OS === 'web' ? { cursor: 'pointer' } : null,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(30, 41, 59, 0.78)'
+                    : 'rgba(100, 116, 139, 0.72)',
+                  opacity: edgeTabOpacity,
+                  transform: [{ scale: edgeTabScale }],
+                },
+              ]}
+            >
+              <FontAwesome6 name="chevron-right" size={16} color="#FFFFFF" />
+            </Animated.View>
+          ) : null}
         </Animated.View>
 
         <UndoSnackbar
@@ -3366,6 +4401,16 @@ export function PotholeDetailModal({
         ) : null}
       </View>
     </Modal>
+
+    <ReportSharePreviewModal
+      visible={Boolean(sharePreviewPayload)}
+      reportCardData={sharePreviewPayload?.cardData || null}
+      sharing={sharingReport}
+      onClose={() => {
+        if (!sharingReport) setSharePreviewPayload(null);
+      }}
+      onConfirmShare={handleConfirmShareReport}
+    />
     </>
   );
 }
@@ -3377,24 +4422,82 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
     backgroundColor: 'rgba(0, 0, 0, 0.45)',
   },
   sheetContainer: {
     width: '100%',
     maxWidth: 520,
     alignSelf: 'center',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderRadius: 24,
     overflow: 'hidden',
   },
   sheetInner: {
-    flexShrink: 1,
-    flexGrow: 0,
+    flex: 1,
+  },
+  sheetSwipeHost: {
+    flex: 1,
+    width: '100%',
+  },
+  sheetSwipeContent: {
+    flex: 1,
+    width: '100%',
+  },
+  edgeSwipeStrip: {
+    position: 'absolute',
+    top: 76,
+    bottom: 0,
+    width: 36,
+    zIndex: 25,
+  },
+  edgeSwipeStripLeft: {
+    left: 0,
+  },
+  edgeSwipeStripRight: {
+    right: 0,
+  },
+  edgePullTab: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -22,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 35,
+    ...Platform.select({
+      android: {},
+      default: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.22,
+        shadowRadius: 6,
+      },
+    }),
+  },
+  edgePullTabLeft: {
+    left: 10,
+  },
+  edgePullTabRight: {
+    right: 10,
+  },
+  adjacentPreviewOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    zIndex: 12,
   },
   sheetScroll: {
-    flexGrow: 0,
-    flexShrink: 1,
+    flex: 1,
   },
   flexOne: {
     flex: 1,
@@ -4122,6 +5225,21 @@ const styles = StyleSheet.create({
   tabItemText: {
     fontSize: 12.5,
     textAlign: 'center',
+  },
+  stackNavBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingTop: 6,
+    marginTop: 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  stackNavCounter: {
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
+    flexShrink: 1,
   },
 });
 

@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   Animated,
   AppState,
+  Image,
   Linking,
   Modal,
   Platform,
@@ -239,6 +240,14 @@ export function MapHomeScreen({
   const [selectedPothole, setSelectedPothole] = useState(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [expandCommentsOnOpen, setExpandCommentsOnOpen] = useState(false);
+  const [activeStackIds, setActiveStackIds] = useState(null);
+  const [stackDrawerOpen, setStackDrawerOpen] = useState(false);
+  const [detailFromStack, setDetailFromStack] = useState(false);
+  const stackScrollRef = useRef(null);
+  const stackScrollXRef = useRef(0);
+  const stackContentWRef = useRef(0);
+  const stackLayoutWRef = useRef(0);
+  const [stackScrollBounds, setStackScrollBounds] = useState({ canLeft: false, canRight: false });
 
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [recentReportsVisible, setRecentReportsVisible] = useState(false);
@@ -728,6 +737,8 @@ export function MapHomeScreen({
       setCityMenuOpen(false);
       setCitySearchQuery('');
       setCitySearchResults([]);
+      setStackDrawerOpen(false);
+      setActiveStackIds(null);
       if (autoGps && detectedCity) {
         isAutoCityRef.current = true;
         setIsAutoCity(true);
@@ -1399,10 +1410,73 @@ export function MapHomeScreen({
     [commitPendingMarkAllRead, commitPendingDeleteNotif]
   );
 
+  const updateStackScrollBounds = useCallback(() => {
+    const maxScroll = Math.max(0, stackContentWRef.current - stackLayoutWRef.current);
+    const x = stackScrollXRef.current;
+    const canLeft = x > 4;
+    const canRight = maxScroll - x > 4;
+    setStackScrollBounds((prev) =>
+      prev.canLeft === canLeft && prev.canRight === canRight ? prev : { canLeft, canRight }
+    );
+  }, []);
+
+  const scrollStackBy = useCallback((deltaX) => {
+    const node = stackScrollRef.current;
+    if (!node) return;
+    const maxScroll = Math.max(0, stackContentWRef.current - stackLayoutWRef.current);
+    const nextX = Math.max(0, Math.min(maxScroll, stackScrollXRef.current + deltaX));
+    stackScrollXRef.current = nextX;
+    if (typeof node.scrollTo === 'function') {
+      node.scrollTo({ x: nextX, animated: true });
+    } else if (typeof node.scrollLeft === 'number') {
+      node.scrollLeft = nextX;
+    }
+    updateStackScrollBounds();
+  }, [updateStackScrollBounds]);
+
+  const activeStackItems = useMemo(() => {
+    if (!Array.isArray(activeStackIds) || activeStackIds.length === 0) return [];
+    const byId = new Map(filteredPotholes.map((item) => [item.id, item]));
+    return activeStackIds.map((id) => byId.get(id)).filter(Boolean);
+  }, [activeStackIds, filteredPotholes]);
+
+  useEffect(() => {
+    stackScrollXRef.current = 0;
+    if (activeStackItems.length === 0) {
+      setStackScrollBounds({ canLeft: false, canRight: false });
+      return undefined;
+    }
+    if (stackScrollRef.current?.scrollTo) {
+      stackScrollRef.current.scrollTo({ x: 0, animated: false });
+    }
+    if (Platform.OS !== 'web') return undefined;
+    const scrollNode = stackScrollRef.current?.getScrollableNode?.();
+    if (!scrollNode || typeof scrollNode.addEventListener !== 'function') return undefined;
+
+    const handleWheel = (ev) => {
+      if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) {
+        ev.preventDefault();
+        scrollNode.scrollLeft += ev.deltaY;
+        stackScrollXRef.current = scrollNode.scrollLeft;
+        updateStackScrollBounds();
+      }
+    };
+    scrollNode.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      scrollNode.removeEventListener('wheel', handleWheel);
+    };
+  }, [activeStackItems, updateStackScrollBounds]);
+
   const handleMarkerPressById = useCallback(
-    (markerId) => {
+    (markerId, options = null) => {
       const found = potholes.find((item) => item.id === markerId);
       if (!found) return;
+      const fromStack = Boolean(options?.fromStack);
+      setStackDrawerOpen(false);
+      if (!fromStack) {
+        setActiveStackIds(null);
+      }
+      setDetailFromStack(fromStack);
       setSelectedPothole(found);
       setPendingVerificationDraft(null);
       setExpandCommentsOnOpen(false);
@@ -1410,6 +1484,86 @@ export function MapHomeScreen({
     },
     [potholes]
   );
+
+  useEffect(() => {
+    if (!Array.isArray(activeStackItems) || activeStackItems.length === 0) return;
+    if (typeof Image?.prefetch !== 'function') return;
+    for (const item of activeStackItems) {
+      const heroUrl = item?.fullUri || item?.thumbUri || item?.remoteThumbUrl;
+      const thumbUrl = item?.thumbUri || item?.remoteThumbUrl;
+      if (heroUrl && typeof heroUrl === 'string' && heroUrl.startsWith('http')) {
+        Image.prefetch(heroUrl).catch(() => {});
+      }
+      if (thumbUrl && thumbUrl !== heroUrl && typeof thumbUrl === 'string' && thumbUrl.startsWith('http')) {
+        Image.prefetch(thumbUrl).catch(() => {});
+      }
+    }
+  }, [activeStackItems]);
+
+  const activeStackNav = useMemo(() => {
+    if (!detailFromStack || !detailModalVisible || !selectedPothole || activeStackItems.length <= 1) {
+      return null;
+    }
+    const idx = activeStackItems.findIndex((item) => item.id === selectedPothole.id);
+    if (idx < 0) return null;
+    const prevReport = idx > 0 ? activeStackItems[idx - 1] : null;
+    const nextReport = idx < activeStackItems.length - 1 ? activeStackItems[idx + 1] : null;
+    return {
+      index: idx,
+      total: activeStackItems.length,
+      prevReport,
+      nextReport,
+      onPrev: prevReport
+        ? () => handleMarkerPressById(prevReport.id, { fromStack: true })
+        : null,
+      onNext: nextReport
+        ? () => handleMarkerPressById(nextReport.id, { fromStack: true })
+        : null,
+    };
+  }, [detailFromStack, detailModalVisible, selectedPothole, activeStackItems, handleMarkerPressById]);
+
+  const closeStackDrawer = useCallback(() => {
+    setStackDrawerOpen(false);
+    setActiveStackIds(null);
+  }, []);
+
+  const handleStackPress = useCallback(
+    (payload) => {
+      hapticSelection();
+      const nextIds = Array.isArray(payload?.ids) ? payload.ids.filter(Boolean) : [];
+      if (nextIds.length === 0) {
+        closeStackDrawer();
+        return;
+      }
+      const currentIds = Array.isArray(activeStackIds) ? activeStackIds : [];
+      const isSameStack =
+        currentIds.length > 0 &&
+        currentIds.length === nextIds.length &&
+        nextIds.every((id) => currentIds.includes(id));
+      if (stackDrawerOpen && isSameStack && !detailModalVisible) {
+        const firstId = activeStackItems[0]?.id || nextIds[0];
+        if (firstId) {
+          setStackDrawerOpen(false);
+          handleMarkerPressById(firstId, { fromStack: true });
+          return;
+        }
+      }
+      setActiveStackIds(nextIds);
+      setStackDrawerOpen(true);
+    },
+    [
+      activeStackIds,
+      activeStackItems,
+      closeStackDrawer,
+      detailModalVisible,
+      handleMarkerPressById,
+      stackDrawerOpen,
+    ]
+  );
+
+  const handleMapEmptyPress = useCallback(() => {
+    closeStackDrawer();
+  }, [closeStackDrawer]);
 
   const handleOpenReportCamera = useCallback(() => {
     if (isDemoRef.current) return;
@@ -2242,6 +2396,7 @@ export function MapHomeScreen({
               onPress={() => {
                 if (statusFilter !== opt.id) hapticSelection();
                 setStatusFilter(opt.id);
+                closeStackDrawer();
               }}
               style={({ pressed, hovered }) => [
                 styles.filterPill,
@@ -2539,6 +2694,8 @@ export function MapHomeScreen({
         markers={filteredPotholes}
         selectedId={detailModalVisible ? selectedPothole?.id : null}
         onMarkerPress={handleMarkerPressById}
+        onStackPress={handleStackPress}
+        onMapEmptyPress={handleMapEmptyPress}
         onRegionChange={handleRegionChange}
       />
 
@@ -2550,6 +2707,7 @@ export function MapHomeScreen({
       )}
 
       {/* Controles flutuantes inferiores direitos: Recarregar Mapa + Minha Localização */}
+      {isDesktopWeb || activeStackItems.length === 0 ? (
       <View
         pointerEvents="box-none"
         style={[
@@ -2619,9 +2777,10 @@ export function MapHomeScreen({
           )}
         </Pressable>
       </View>
+      ) : null}
 
       {/* Rodapé principal: Modo Demo somente leitura ou FAB Reportar Buraco */}
-      {session?.isDemo ? (
+      {!isDesktopWeb && activeStackItems.length > 0 ? null : session?.isDemo ? (
         <View
           pointerEvents="box-none"
           style={[
@@ -2686,6 +2845,234 @@ export function MapHomeScreen({
           </Text>
         </Pressable>
       )}
+
+      {/* Gaveta horizontal de fotos da pilha selecionada */}
+      {stackDrawerOpen && !detailModalVisible && activeStackItems.length > 0 ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.stackDrawerWrap,
+            isDesktopWeb
+              ? styles.stackDrawerWrapDesktop
+              : {
+                  bottom: Math.max(14, insets.bottom + 10),
+                  left: 12,
+                  right: 12,
+                },
+          ]}
+        >
+          <View
+            style={[
+              styles.stackDrawerCard,
+              isDesktopWeb ? styles.stackDrawerCardDesktop : null,
+              cardShadow,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                borderWidth,
+                borderRadius: radiusCard,
+              },
+            ]}
+          >
+            <View style={styles.stackDrawerHeader}>
+              <View style={styles.stackDrawerTitleWrap}>
+                <FontAwesome6 name="images" size={14} color={colors.primary} />
+                <View style={styles.stackDrawerTitleTexts}>
+                  <Text numberOfLines={1} style={[styles.stackDrawerTitle, { color: colors.text }]}>
+                    Trecho com {activeStackItems.length} relatos
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.stackDrawerSubtitle, { color: colors.textSecondary }]}
+                  >
+                    {activeStackItems[0]?.streetAddress || 'Toque em uma foto para abrir detalhes'}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.stackDrawerHeaderActions}>
+                {Platform.OS === 'web' && (stackScrollBounds.canLeft || stackScrollBounds.canRight) ? (
+                  <View style={styles.stackScrollArrowsRow}>
+                    <Pressable
+                      onPress={() => scrollStackBy(-240)}
+                      disabled={!stackScrollBounds.canLeft}
+                      accessibilityRole="button"
+                      accessibilityLabel="Rolar fotos para a esquerda"
+                      style={({ pressed }) => [
+                        styles.stackScrollArrowBtn,
+                        styles.webPointer,
+                        {
+                          backgroundColor: colors.surfaceMuted,
+                          opacity: !stackScrollBounds.canLeft ? 0.38 : pressed ? 0.78 : 1,
+                        },
+                      ]}
+                    >
+                      <FontAwesome6 name="chevron-left" size={13} color={colors.text} />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => scrollStackBy(240)}
+                      disabled={!stackScrollBounds.canRight}
+                      accessibilityRole="button"
+                      accessibilityLabel="Rolar fotos para a direita"
+                      style={({ pressed }) => [
+                        styles.stackScrollArrowBtn,
+                        styles.webPointer,
+                        {
+                          backgroundColor: colors.surfaceMuted,
+                          opacity: !stackScrollBounds.canRight ? 0.38 : pressed ? 0.78 : 1,
+                        },
+                      ]}
+                    >
+                      <FontAwesome6 name="chevron-right" size={13} color={colors.text} />
+                    </Pressable>
+                  </View>
+                ) : null}
+                <Pressable
+                  onPress={() => {
+                    hapticSelection();
+                    closeStackDrawer();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Fechar lista do trecho"
+                  style={({ pressed }) => [
+                    styles.stackDrawerCloseBtn,
+                    Platform.OS === 'web' ? styles.webPointer : null,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      opacity: pressed ? 0.78 : 1,
+                    },
+                  ]}
+                >
+                  <FontAwesome6 name="xmark" size={16} color={colors.text} />
+                </Pressable>
+              </View>
+            </View>
+
+            <ScrollView
+              ref={stackScrollRef}
+              horizontal
+              scrollEventThrottle={16}
+              onScroll={(ev) => {
+                stackScrollXRef.current = ev.nativeEvent.contentOffset.x;
+                updateStackScrollBounds();
+              }}
+              onLayout={(ev) => {
+                stackLayoutWRef.current = ev.nativeEvent.layout.width;
+                updateStackScrollBounds();
+              }}
+              onContentSizeChange={(cw) => {
+                stackContentWRef.current = cw;
+                updateStackScrollBounds();
+              }}
+              showsHorizontalScrollIndicator={Platform.OS === 'web'}
+              contentContainerStyle={styles.stackCardsRow}
+            >
+              {activeStackItems.map((item) => {
+                const isFixed = item.status === 'fixed';
+                const statusColor = isFixed ? colors.success : colors.danger;
+                const statusBg = isFixed ? colors.successSoft : colors.dangerSoft;
+                const thumbSrc = item.thumbUri || item.remoteThumbUrl || null;
+                const confCount = Number(item.confirmations) || 1;
+                const commCount = Number(item.commentsCount ?? item.comments_count ?? 0) || 0;
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => {
+                      hapticSelection();
+                      handleMarkerPressById(item.id, { fromStack: true });
+                    }}
+                    style={({ pressed, hovered }) => [
+                      styles.stackItemCard,
+                      Platform.OS === 'web' ? styles.webPointer : null,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.border,
+                        borderWidth,
+                        borderRadius: radiusButton,
+                        opacity: pressed ? 0.84 : hovered ? 0.94 : 1,
+                      },
+                    ]}
+                  >
+                    {thumbSrc ? (
+                      <Image
+                        source={{ uri: thumbSrc }}
+                        style={[styles.stackItemThumb, { borderColor: statusColor }]}
+                      />
+                    ) : (
+                      <View
+                        style={[
+                          styles.stackItemThumbFallback,
+                          { backgroundColor: statusBg, borderColor: statusColor },
+                        ]}
+                      >
+                        <FontAwesome6
+                          name={isFixed ? 'check' : 'triangle-exclamation'}
+                          size={16}
+                          color={statusColor}
+                        />
+                      </View>
+                    )}
+
+                    <View style={styles.stackItemBody}>
+                      <View style={styles.stackItemBadgesRow}>
+                        <View style={[styles.stackItemStatusBadge, { backgroundColor: statusBg }]}>
+                          <Text style={[styles.stackItemStatusText, { color: statusColor }]}>
+                            {isFixed ? 'Resolvido' : 'Em Aberto'}
+                          </Text>
+                        </View>
+                        {item.severity === 'high' && !isFixed ? (
+                          <View
+                            style={[
+                              styles.stackItemStatusBadge,
+                              { backgroundColor: colors.dangerSoft },
+                            ]}
+                          >
+                            <Text style={[styles.stackItemStatusText, { color: colors.danger }]}>
+                              Alta
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.stackItemAddress, { color: colors.text }]}
+                      >
+                        {item.comment || item.streetAddress || 'Ocorrência na via'}
+                      </Text>
+                      <View style={styles.stackItemMetaRow}>
+                        <Text
+                          style={[
+                            styles.stackItemMetaText,
+                            { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                          ]}
+                        >
+                          {confCount} conf.
+                        </Text>
+                        {commCount > 0 ? (
+                          <View style={styles.stackItemCommentMeta}>
+                            <FontAwesome6
+                              name="comment"
+                              size={10}
+                              color={colors.textSecondary}
+                            />
+                            <Text
+                              style={[
+                                styles.stackItemMetaText,
+                                { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                              ]}
+                            >
+                              {commCount}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      ) : null}
 
       <SettingsModal
         visible={settingsVisible}
@@ -2832,8 +3219,11 @@ export function MapHomeScreen({
         pendingReviewNotification={
           pendingReviewNotifications.find((n) => n.pothole_id === selectedPothole?.id) || null
         }
+        stackNav={activeStackNav}
         onClose={() => {
           setDetailModalVisible(false);
+          setDetailFromStack(false);
+          closeStackDrawer();
           setPendingVerificationDraft(null);
           setExpandCommentsOnOpen(false);
         }}
@@ -3439,6 +3829,142 @@ const styles = StyleSheet.create({
   },
   cityDropdownCount: {
     fontSize: 12,
+    fontWeight: '600',
+  },
+  stackDrawerWrap: {
+    position: 'absolute',
+    zIndex: 45,
+  },
+  stackDrawerWrapDesktop: {
+    bottom: 24,
+    left: 24,
+    right: 220,
+    alignItems: 'center',
+  },
+  stackDrawerCard: {
+    padding: 10,
+    gap: 8,
+  },
+  stackDrawerCardDesktop: {
+    width: '100%',
+    maxWidth: 880,
+  },
+  stackDrawerHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  stackScrollArrowsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  stackScrollArrowBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stackDrawerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  stackDrawerTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
+  },
+  stackDrawerTitleTexts: {
+    flex: 1,
+    minWidth: 0,
+  },
+  stackDrawerTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  stackDrawerSubtitle: {
+    fontSize: 11.5,
+    fontWeight: '500',
+  },
+  stackDrawerCloseBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  stackCardsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingBottom: 2,
+  },
+  stackItemCard: {
+    width: 212,
+    minHeight: 74,
+    padding: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  stackItemThumb: {
+    width: 56,
+    height: 56,
+    borderRadius: 10,
+    borderWidth: 2,
+    flexShrink: 0,
+  },
+  stackItemThumbFallback: {
+    width: 56,
+    height: 56,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  stackItemBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  stackItemBadgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexWrap: 'wrap',
+  },
+  stackItemStatusBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+  },
+  stackItemStatusText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  stackItemAddress: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  stackItemMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stackItemCommentMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  stackItemMetaText: {
+    fontSize: 11,
     fontWeight: '600',
   },
 });

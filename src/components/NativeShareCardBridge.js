@@ -3,6 +3,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import {
   buildEpicGoldCardHtml,
+  buildReportShareCardHtml,
   registerNativeShareCardRenderer,
 } from '../utils/shareCardGenerator';
 
@@ -23,18 +24,21 @@ export function NativeShareCardBridge() {
           clearTimeout(pendingRef.current.timer);
           pendingRef.current.resolve(null);
         }
+        const isReportCard = cardData?.kind === 'report';
         const timer = setTimeout(() => {
           if (pendingRef.current) {
             pendingRef.current.resolve(null);
             pendingRef.current = null;
           }
           setRenderJob(null);
-        }, 6000);
+        }, isReportCard ? 12000 : 6000);
 
         pendingRef.current = { resolve, timer };
         setRenderJob({
           key: `${Date.now()}_${Math.random()}`,
-          html: buildEpicGoldCardHtml(cardData),
+          html: isReportCard
+            ? buildReportShareCardHtml(cardData)
+            : buildEpicGoldCardHtml(cardData),
         });
       });
     });
@@ -57,8 +61,10 @@ export function NativeShareCardBridge() {
       <WebView
         key={renderJob.key}
         originWhitelist={['*']}
-        source={{ html: renderJob.html }}
+        source={{ html: renderJob.html, baseUrl: 'https://olhonavia.app/' }}
         javaScriptEnabled
+        mixedContentMode="compatibility"
+        allowFileAccess
         onMessage={(event) => {
           const raw = String(event?.nativeEvent?.data || '');
           const current = pendingRef.current;

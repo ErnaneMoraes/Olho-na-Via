@@ -1,8 +1,186 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.27';
-export const APP_BUILD_TAG = '2026.12.19-resolved-7d-14d-lifecycle';
+export const APP_VERSION = '1.9.46';
+export const APP_BUILD_TAG = '2027.01.01-fix-bottom-map-tiles-and-top-cta-card';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.46',
+    date: '01/01/2027',
+    title: 'Cobertura Completa do Mapa Inferior e Card CTA Azul no Topo',
+    highlights: [
+      'Corrigida a área quadriculada abaixo do modal flutuante estendendo o carregamento de tiles OpenStreetMap até a borda inferior (dy = -2..5) no PNG 9:16 e na prévia.',
+      'Substituído o balão com ponteiro por um card azul #1A73E8 fiel à Sugestão 1 das propostas, posicionado na parte superior da imagem e alinhado ao modal com ícone, título e link.',
+    ],
+  },
+  {
+    version: '1.9.45',
+    date: '01/01/2027',
+    title: 'Balão "Confira este relato no Olho na Via!" no Topo do Print',
+    highlights: [
+      'Movido o balão "Confira este relato no Olho na Via!" para a parte superior da imagem 9:16 (acima do mapa/pino), mantendo a pílula de status logo abaixo e restaurando a altura maior da foto dentro do modal flutuante.',
+      'Prévia interativa sincronizada com o novo posicionamento do balão.',
+    ],
+  },
+  {
+    version: '1.9.44',
+    date: '01/01/2027',
+    title: 'Prévia Interativa com Enquadramento da Foto e Convite no Topo',
+    highlights: [
+      'Adicionada a faixa "Confira este relato no Olho na Via!" no topo do modal flutuante da imagem de compartilhamento (9:16).',
+      'Antes de compartilhar, agora abre uma prévia ao vivo onde é possível arrastar, dar zoom (pinça, roda do mouse ou botões +/−) e centralizar a foto do buraco exatamente dentro da moldura do modal.',
+    ],
+  },
+  {
+    version: '1.9.43',
+    date: '01/01/2027',
+    title: 'Cartão 9:16 com Mapa Tela Cheia e Modal Flutuante do App',
+    highlights: [
+      'A imagem de compartilhamento agora exibe o mapa OpenStreetMap cobrindo 100% do fundo 9:16 com um modal flutuante idêntico ao Olho na Via (#F1F3F4 com sub-cards brancos, alça superior, foto, pills de tipo e gravidade, endereço, autor/confirmações, comentário opcional e rodapé da marca).',
+      'Pino posicionado dinamicamente no espaço livre entre a pílula de status e o topo do modal, mantendo todas as áreas seguras do Instagram Stories.',
+    ],
+  },
+  {
+    version: '1.9.42',
+    date: '01/01/2027',
+    title: 'Cartão de Compartilhamento 9:16 (Instagram Stories) e Novo Pino',
+    highlights: [
+      'Formato otimizado para 1080×1920 (9:16), preenchendo toda a tela do Instagram Stories e Status do WhatsApp sem faixas cinzas, respeitando áreas seguras dos botões laterais e inferiores.',
+      'Pino do mapa redesenhado em formato gota geométrica com gradiente, borda branca espessa, sombra de contato, halo de radar GPS e ícone vetorial centralizado exatamente na coordenada real.',
+    ],
+  },
+  {
+    version: '1.9.41',
+    date: '01/01/2027',
+    title: 'Compartilhamento de Relato em Imagem (Mapa + Foto)',
+    highlights: [
+      'O botão de compartilhar nos relatos agora gera uma imagem 4:5 (1080×1350) no estilo Cartão Dividido Clássico com o mapa real (OpenStreetMap) e o pino exato na metade superior.',
+      'A pílula no canto superior esquerdo exibe o status real do relato no app ("Em Aberto", "Revisão Solicitada" ou "Resolvido").',
+      'A metade inferior exibe a foto em boa qualidade, endereço geolocalizado, comentário do autor (quando existir), confirmações e assinatura do Olho na Via, funcionando na Web e no App Android/iOS.',
+    ],
+  },
+  {
+    version: '1.9.40',
+    date: '01/01/2027',
+    title: 'Remoção Temporária do Vídeo de Retrospectiva Semanal',
+    highlights: [
+      'Removida temporariamente a geração de vídeo da semana (9:16), trilhas de áudio e arquivos relacionados, mantendo o restante da Retrospectiva Semanal e o compartilhamento de pódio funcionando normalmente.',
+    ],
+  },
+  {
+    version: '1.9.39',
+    date: '01/01/2027',
+    title: 'Correção de Sobreposição no RN 0.88 e Swipe em Toda a Tela no Android',
+    highlights: [
+      'Corrigida a incompatibilidade de StyleSheet.absoluteFillObject (removido no React Native 0.88.1) que posicionava a prévia do próximo relato abaixo do conteúdo no Android e causava a faixa em branco inferior.',
+      'Aplicada a mesma correção preventiva nos overlays de AdminPanelModal, AdminPromoteUpdateModal e PotholeCameraModal.',
+      'Simplificado o gesto horizontal no App Android/iOS para permitir arrastar o dedo para os lados a partir de qualquer área do card do relato (e não apenas no botão circular).',
+    ],
+  },
+  {
+    version: '1.9.38',
+    date: '01/01/2027',
+    title: 'Fechamento Automático da Gaveta e Correção da Área Inferior no Android',
+    highlights: [
+      'A gaveta horizontal de fotos agora fecha automaticamente ao abrir qualquer relato (da própria gaveta ou de um pino isolado no mapa) e não reaparece aberta ao fechar o modal.',
+      'Corrigida a faixa em branco na parte inferior do modal de relato de pilha no Android (Expo Go), removendo camadas com elevação sobrepostas em repouso e mantendo a transição suave durante o arraste lateral.',
+    ],
+  },
+  {
+    version: '1.9.37',
+    date: '01/01/2027',
+    title: 'Modal Unificado (Web e App) e Prévia Completa na Transição Lateral',
+    highlights: [
+      'O modal do relato agora utiliza o mesmo cartão flutuante com cantos arredondados e altura delimitada no Web e no App Android/iOS, corrigindo o corte da parte inferior no Expo Go.',
+      'A prévia do relato adjacente durante o arraste lateral agora exibe exatamente o mesmo cabeçalho, foto, pills de tipo/gravidade, endereço, confirmações, abas e autor do relato real.',
+    ],
+  },
+  {
+    version: '1.9.36',
+    date: '01/01/2027',
+    title: 'Navegação Limpa, Arraste Lateral Corrigido e Abertura Rápida da Pilha',
+    highlights: [
+      'Removidos os botões duplicados "Anterior" e "Próximo" do cabeçalho do relato; agora apenas o contador "X de N neste trecho" fica visível junto aos botões circulares translúcidos e ao arraste lateral.',
+      'Corrigido o clique/arraste lateral fora dos botões no Web PC, Web Celular e App Android (via eventos nativos de ponteiro no Web e faixas laterais dedicadas no Android/iOS).',
+      'Tocar novamente em uma pilha já aberta na gaveta agora abre imediatamente o primeiro relato do trecho.',
+    ],
+  },
+  {
+    version: '1.9.35',
+    date: '01/01/2027',
+    title: 'Botões Redondos Translúcidos e Troca Pré-Carregada entre Relatos',
+    highlights: [
+      'Os botões laterais (‹ / ›) agora são redondos em cinza translúcido, seguindo o padrão circular do aplicativo, com destaque breve ao abrir o primeiro relato da pilha antes de suavizarem.',
+      'Ampliada a área de arraste lateral para que gestos horizontais nas laterais (e não apenas sobre o botão de seta) troquem de relato com fluidez.',
+      'Os relatos adjacentes da gaveta agora são pré-carregados e deslizados lado a lado, eliminando o espaço em branco durante a transição.',
+    ],
+  },
+  {
+    version: '1.9.34',
+    date: '01/01/2027',
+    title: 'Arraste pela Borda e Orelhas Puxáveis no Modal do Relato',
+    highlights: [
+      'Ao abrir um relato a partir de uma pilha de fotos, agora é possível arrastar pela borda direita/esquerda (faixa ativa de 46px) para avançar ou voltar entre os relatos do trecho, mantendo o centro da tela livre para rolagem vertical.',
+      'Adicionadas orelhas laterais discretas (‹ / ›) que podem ser tocadas ou puxadas no Web PC, Web Celular e App Android, com transição suave de slide lateral.',
+    ],
+  },
+  {
+    version: '1.9.33',
+    date: '01/01/2027',
+    title: 'Navegação na Gaveta de Fotos e no Detalhe do Relato',
+    highlights: [
+      'No Web PC, a gaveta de fotos agora fica centralizada na parte inferior (sem encostar no botão "+ Novo Registro") e conta com rolagem pela roda do mouse e botões de seta esquerda/direita.',
+      'Ao abrir um relato a partir da gaveta, o modal de detalhes exibe a barra "Anterior / X de N neste trecho / Próximo" (com suporte também às setas do teclado no PC) para navegar sem voltar ao mapa.',
+    ],
+  },
+  {
+    version: '1.9.32',
+    date: '01/01/2027',
+    title: 'Pilhas de Fotos por Trecho com Gaveta Horizontal',
+    highlights: [
+      'No nível de rua (zoom >= 17), relatos próximos são agrupados em pilhas de fotos com selo de quantidade (×N), mantendo relatos isolados no ponto GPS exato.',
+      'Ao tocar em uma pilha, uma gaveta horizontal exibe as fotos daquele trecho no Web PC, Web Celular e App Android para abrir qualquer relato com um toque.',
+      'Tocar em uma área vazia do mapa, trocar a cidade ou mudar o filtro de status fecha a gaveta automaticamente.',
+    ],
+  },
+  {
+    version: '1.9.31',
+    date: '01/01/2027',
+    title: 'Mapa de Calor Adaptativo e Pinos Limpos no Nível de Rua',
+    highlights: [
+      'Mapa de calor agora acompanha também zooms intermediários (14 a 16) com raio e opacidade adaptativos por nível de zoom.',
+      'Legenda compactada para "Mapa de calor", sem sobrepor o botão "+ Novo Registro" em telas menores.',
+      'Removidas as linhas tracejadas entre fotos no nível de rua (>= 17); relatos próximos agora são separados suavemente sem sobreposição, mantendo os isolados no ponto GPS exato.',
+      'Ajustada a ordem de camadas para que o ponto azul do GPS não cubra números dos clusters.',
+    ],
+  },
+  {
+    version: '1.9.30',
+    date: '01/01/2027',
+    title: 'Mapa de Calor e Clusters Progressivos',
+    highlights: [
+      'Visão de cidade (zoom <= 13) agora exibe mapa de calor contínuo ponderado por gravidade com até 5 polos principais clicáveis e legenda discreta.',
+      'Zoom intermediário (14–16) exibe clusters progressivos mais limpos (56px em 14–15 e 40px em 16), otimizados para alto volume de relatos.',
+      'Nível de rua (zoom >= 17) mantém miniaturas individuais com spiderfy automático em colisões.',
+    ],
+  },
+  {
+    version: '1.9.29',
+    date: '21/12/2026',
+    title: 'Vídeo de Retrospectiva Semanal Sob Demanda (9:16)',
+    highlights: [
+      'Novo botão "Ver Vídeo da Semana (9:16)" na Retrospectiva Semanal com prévia interativa em tempo real usando o mapa real e fotos dos seus relatos.',
+      'Exportação sob demanda do vídeo vertical para Stories/Reels (com seletor de Esta Semana ou Semana Anterior) direto no navegador ou para compartilhamento no Android.',
+    ],
+  },
+  {
+    version: '1.9.28',
+    date: '19/12/2026',
+    title: 'Botões de Som e Flash na Câmera Web',
+    highlights: [
+      'Corrigida a exibição do botão de som da câmera também na versão Web.',
+      'Adicionado suporte ao controle de flash (lanterna) no navegador quando suportado pela câmera do aparelho.',
+    ],
+  },
   {
     version: '1.9.27',
     date: '19/12/2026',
