@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.32';
-export const APP_BUILD_TAG = '2027.01.01-street-photo-stacks-drawer';
+export const APP_VERSION = '1.9.33';
+export const APP_BUILD_TAG = '2027.01.01-stack-drawer-desktop-and-modal-nav';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.33',
+    date: '01/01/2027',
+    title: 'Navegação na Gaveta de Fotos e no Detalhe do Relato',
+    highlights: [
+      'No Web PC, a gaveta de fotos agora fica centralizada na parte inferior (sem encostar no botão "+ Novo Registro") e conta com rolagem pela roda do mouse e botões de seta esquerda/direita.',
+      'Ao abrir um relato a partir da gaveta, o modal de detalhes exibe a barra "Anterior / X de N neste trecho / Próximo" (com suporte também às setas do teclado no PC) para navegar sem voltar ao mapa.',
+    ],
+  },
   {
     version: '1.9.32',
     date: '01/01/2027',

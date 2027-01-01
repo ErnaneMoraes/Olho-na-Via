@@ -241,6 +241,12 @@ export function MapHomeScreen({
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [expandCommentsOnOpen, setExpandCommentsOnOpen] = useState(false);
   const [activeStackIds, setActiveStackIds] = useState(null);
+  const [detailFromStack, setDetailFromStack] = useState(false);
+  const stackScrollRef = useRef(null);
+  const stackScrollXRef = useRef(0);
+  const stackContentWRef = useRef(0);
+  const stackLayoutWRef = useRef(0);
+  const [stackScrollBounds, setStackScrollBounds] = useState({ canLeft: false, canRight: false });
 
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [recentReportsVisible, setRecentReportsVisible] = useState(false);
@@ -1402,16 +1408,68 @@ export function MapHomeScreen({
     [commitPendingMarkAllRead, commitPendingDeleteNotif]
   );
 
+  const updateStackScrollBounds = useCallback(() => {
+    const maxScroll = Math.max(0, stackContentWRef.current - stackLayoutWRef.current);
+    const x = stackScrollXRef.current;
+    const canLeft = x > 4;
+    const canRight = maxScroll - x > 4;
+    setStackScrollBounds((prev) =>
+      prev.canLeft === canLeft && prev.canRight === canRight ? prev : { canLeft, canRight }
+    );
+  }, []);
+
+  const scrollStackBy = useCallback((deltaX) => {
+    const node = stackScrollRef.current;
+    if (!node) return;
+    const maxScroll = Math.max(0, stackContentWRef.current - stackLayoutWRef.current);
+    const nextX = Math.max(0, Math.min(maxScroll, stackScrollXRef.current + deltaX));
+    stackScrollXRef.current = nextX;
+    if (typeof node.scrollTo === 'function') {
+      node.scrollTo({ x: nextX, animated: true });
+    } else if (typeof node.scrollLeft === 'number') {
+      node.scrollLeft = nextX;
+    }
+    updateStackScrollBounds();
+  }, [updateStackScrollBounds]);
+
   const activeStackItems = useMemo(() => {
     if (!Array.isArray(activeStackIds) || activeStackIds.length === 0) return [];
     const byId = new Map(filteredPotholes.map((item) => [item.id, item]));
     return activeStackIds.map((id) => byId.get(id)).filter(Boolean);
   }, [activeStackIds, filteredPotholes]);
 
+  useEffect(() => {
+    stackScrollXRef.current = 0;
+    if (activeStackItems.length === 0) {
+      setStackScrollBounds({ canLeft: false, canRight: false });
+      return undefined;
+    }
+    if (stackScrollRef.current?.scrollTo) {
+      stackScrollRef.current.scrollTo({ x: 0, animated: false });
+    }
+    if (Platform.OS !== 'web') return undefined;
+    const scrollNode = stackScrollRef.current?.getScrollableNode?.();
+    if (!scrollNode || typeof scrollNode.addEventListener !== 'function') return undefined;
+
+    const handleWheel = (ev) => {
+      if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) {
+        ev.preventDefault();
+        scrollNode.scrollLeft += ev.deltaY;
+        stackScrollXRef.current = scrollNode.scrollLeft;
+        updateStackScrollBounds();
+      }
+    };
+    scrollNode.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      scrollNode.removeEventListener('wheel', handleWheel);
+    };
+  }, [activeStackItems, updateStackScrollBounds]);
+
   const handleMarkerPressById = useCallback(
-    (markerId) => {
+    (markerId, options = null) => {
       const found = potholes.find((item) => item.id === markerId);
       if (!found) return;
+      setDetailFromStack(Boolean(options?.fromStack));
       setSelectedPothole(found);
       setPendingVerificationDraft(null);
       setExpandCommentsOnOpen(false);
@@ -1419,6 +1477,26 @@ export function MapHomeScreen({
     },
     [potholes]
   );
+
+  const activeStackNav = useMemo(() => {
+    if (!detailFromStack || !detailModalVisible || !selectedPothole || activeStackItems.length <= 1) {
+      return null;
+    }
+    const idx = activeStackItems.findIndex((item) => item.id === selectedPothole.id);
+    if (idx < 0) return null;
+    return {
+      index: idx,
+      total: activeStackItems.length,
+      onPrev:
+        idx > 0
+          ? () => handleMarkerPressById(activeStackItems[idx - 1].id, { fromStack: true })
+          : null,
+      onNext:
+        idx < activeStackItems.length - 1
+          ? () => handleMarkerPressById(activeStackItems[idx + 1].id, { fromStack: true })
+          : null,
+    };
+  }, [detailFromStack, detailModalVisible, selectedPothole, activeStackItems, handleMarkerPressById]);
 
   const handleStackPress = useCallback((payload) => {
     hapticSelection();
@@ -2728,6 +2806,7 @@ export function MapHomeScreen({
           <View
             style={[
               styles.stackDrawerCard,
+              isDesktopWeb ? styles.stackDrawerCardDesktop : null,
               cardShadow,
               {
                 backgroundColor: colors.card,
@@ -2752,29 +2831,81 @@ export function MapHomeScreen({
                   </Text>
                 </View>
               </View>
-              <Pressable
-                onPress={() => {
-                  hapticSelection();
-                  setActiveStackIds(null);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Fechar lista do trecho"
-                style={({ pressed }) => [
-                  styles.stackDrawerCloseBtn,
-                  Platform.OS === 'web' ? styles.webPointer : null,
-                  {
-                    backgroundColor: colors.surfaceMuted,
-                    opacity: pressed ? 0.78 : 1,
-                  },
-                ]}
-              >
-                <FontAwesome6 name="xmark" size={16} color={colors.text} />
-              </Pressable>
+              <View style={styles.stackDrawerHeaderActions}>
+                {Platform.OS === 'web' && (stackScrollBounds.canLeft || stackScrollBounds.canRight) ? (
+                  <View style={styles.stackScrollArrowsRow}>
+                    <Pressable
+                      onPress={() => scrollStackBy(-240)}
+                      disabled={!stackScrollBounds.canLeft}
+                      accessibilityRole="button"
+                      accessibilityLabel="Rolar fotos para a esquerda"
+                      style={({ pressed }) => [
+                        styles.stackScrollArrowBtn,
+                        styles.webPointer,
+                        {
+                          backgroundColor: colors.surfaceMuted,
+                          opacity: !stackScrollBounds.canLeft ? 0.38 : pressed ? 0.78 : 1,
+                        },
+                      ]}
+                    >
+                      <FontAwesome6 name="chevron-left" size={13} color={colors.text} />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => scrollStackBy(240)}
+                      disabled={!stackScrollBounds.canRight}
+                      accessibilityRole="button"
+                      accessibilityLabel="Rolar fotos para a direita"
+                      style={({ pressed }) => [
+                        styles.stackScrollArrowBtn,
+                        styles.webPointer,
+                        {
+                          backgroundColor: colors.surfaceMuted,
+                          opacity: !stackScrollBounds.canRight ? 0.38 : pressed ? 0.78 : 1,
+                        },
+                      ]}
+                    >
+                      <FontAwesome6 name="chevron-right" size={13} color={colors.text} />
+                    </Pressable>
+                  </View>
+                ) : null}
+                <Pressable
+                  onPress={() => {
+                    hapticSelection();
+                    setActiveStackIds(null);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Fechar lista do trecho"
+                  style={({ pressed }) => [
+                    styles.stackDrawerCloseBtn,
+                    Platform.OS === 'web' ? styles.webPointer : null,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      opacity: pressed ? 0.78 : 1,
+                    },
+                  ]}
+                >
+                  <FontAwesome6 name="xmark" size={16} color={colors.text} />
+                </Pressable>
+              </View>
             </View>
 
             <ScrollView
+              ref={stackScrollRef}
               horizontal
-              showsHorizontalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={(ev) => {
+                stackScrollXRef.current = ev.nativeEvent.contentOffset.x;
+                updateStackScrollBounds();
+              }}
+              onLayout={(ev) => {
+                stackLayoutWRef.current = ev.nativeEvent.layout.width;
+                updateStackScrollBounds();
+              }}
+              onContentSizeChange={(cw) => {
+                stackContentWRef.current = cw;
+                updateStackScrollBounds();
+              }}
+              showsHorizontalScrollIndicator={Platform.OS === 'web'}
               contentContainerStyle={styles.stackCardsRow}
             >
               {activeStackItems.map((item) => {
@@ -2789,7 +2920,7 @@ export function MapHomeScreen({
                     key={item.id}
                     onPress={() => {
                       hapticSelection();
-                      handleMarkerPressById(item.id);
+                      handleMarkerPressById(item.id, { fromStack: true });
                     }}
                     style={({ pressed, hovered }) => [
                       styles.stackItemCard,
@@ -3031,8 +3162,10 @@ export function MapHomeScreen({
         pendingReviewNotification={
           pendingReviewNotifications.find((n) => n.pothole_id === selectedPothole?.id) || null
         }
+        stackNav={activeStackNav}
         onClose={() => {
           setDetailModalVisible(false);
+          setDetailFromStack(false);
           setPendingVerificationDraft(null);
           setExpandCommentsOnOpen(false);
         }}
@@ -3647,12 +3780,34 @@ const styles = StyleSheet.create({
   stackDrawerWrapDesktop: {
     bottom: 24,
     left: 24,
-    maxWidth: 560,
-    width: '58%',
+    right: 220,
+    alignItems: 'center',
   },
   stackDrawerCard: {
     padding: 10,
     gap: 8,
+  },
+  stackDrawerCardDesktop: {
+    width: '100%',
+    maxWidth: 880,
+  },
+  stackDrawerHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  stackScrollArrowsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  stackScrollArrowBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   stackDrawerHeader: {
     flexDirection: 'row',

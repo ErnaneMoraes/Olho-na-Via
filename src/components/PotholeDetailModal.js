@@ -142,7 +142,33 @@ export function PotholeDetailModal({
   onAuthorReviewCompleted,
   onAdminPotholeDeleted,
   onAdminUpdateDeleted,
+  stackNav = null,
 }) {
+  const detailScrollRef = useRef(null);
+
+  useEffect(() => {
+    if (visible && pothole?.id) {
+      detailScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+    }
+  }, [visible, pothole?.id]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !visible || !stackNav || stackNav.total <= 1) return undefined;
+    if (typeof window === 'undefined') return undefined;
+    const onKeyDown = (ev) => {
+      const tag = String(ev?.target?.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || ev?.target?.isContentEditable) return;
+      if (ev.key === 'ArrowLeft' && stackNav.onPrev) {
+        ev.preventDefault();
+        stackNav.onPrev();
+      } else if (ev.key === 'ArrowRight' && stackNav.onNext) {
+        ev.preventDefault();
+        stackNav.onNext();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [visible, stackNav]);
   const insets = useSafeAreaInsets();
   const {
     colors,
@@ -1549,9 +1575,73 @@ export function PotholeDetailModal({
                   </Pressable>
                 </View>
               </View>
+
+              {stackNav && stackNav.total > 1 ? (
+                <View
+                  style={[
+                    SharedStyles.contentContainer,
+                    styles.stackNavBar,
+                    { borderTopColor: colors.dividerColor },
+                  ]}
+                >
+                  <Pressable
+                    onPress={() => {
+                      if (!stackNav.onPrev) return;
+                      hapticSelection();
+                      stackNav.onPrev();
+                    }}
+                    disabled={!stackNav.onPrev}
+                    accessibilityRole="button"
+                    accessibilityLabel="Relato anterior da pilha"
+                    style={({ pressed }) => [
+                      styles.stackNavBtn,
+                      Platform.OS === 'web' ? { cursor: stackNav.onPrev ? 'pointer' : 'default' } : null,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        opacity: !stackNav.onPrev ? 0.4 : pressed ? 0.78 : 1,
+                      },
+                    ]}
+                  >
+                    <FontAwesome6 name="chevron-left" size={12} color={colors.primary} />
+                    <Text style={[styles.stackNavBtnText, { color: colors.text }]}>Anterior</Text>
+                  </Pressable>
+
+                  <Text
+                    style={[
+                      styles.stackNavCounter,
+                      { color: colors.textSecondary, fontVariant: typography.fontVariant },
+                    ]}
+                  >
+                    {stackNav.index + 1} de {stackNav.total} neste trecho
+                  </Text>
+
+                  <Pressable
+                    onPress={() => {
+                      if (!stackNav.onNext) return;
+                      hapticSelection();
+                      stackNav.onNext();
+                    }}
+                    disabled={!stackNav.onNext}
+                    accessibilityRole="button"
+                    accessibilityLabel="Próximo relato da pilha"
+                    style={({ pressed }) => [
+                      styles.stackNavBtn,
+                      Platform.OS === 'web' ? { cursor: stackNav.onNext ? 'pointer' : 'default' } : null,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        opacity: !stackNav.onNext ? 0.4 : pressed ? 0.78 : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.stackNavBtnText, { color: colors.text }]}>Próximo</Text>
+                    <FontAwesome6 name="chevron-right" size={12} color={colors.primary} />
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
 
             <ScrollView
+              ref={detailScrollRef}
               style={styles.sheetScroll}
               contentContainerStyle={[
                 SharedStyles.contentContainer,
@@ -4122,6 +4212,33 @@ const styles = StyleSheet.create({
   tabItemText: {
     fontSize: 12.5,
     textAlign: 'center',
+  },
+  stackNavBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingTop: 8,
+    marginTop: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  stackNavBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+  },
+  stackNavBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  stackNavCounter: {
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
+    flexShrink: 1,
   },
 });
 
