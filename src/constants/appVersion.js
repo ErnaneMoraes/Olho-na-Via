@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.43';
-export const APP_BUILD_TAG = '2027.01.01-report-share-card-floating-modal';
+export const APP_VERSION = '1.9.44';
+export const APP_BUILD_TAG = '2027.01.01-report-share-preview-and-cta';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.44',
+    date: '01/01/2027',
+    title: 'Prévia Interativa com Enquadramento da Foto e Convite no Topo',
+    highlights: [
+      'Adicionada a faixa "Confira este relato no Olho na Via!" no topo do modal flutuante da imagem de compartilhamento (9:16).',
+      'Antes de compartilhar, agora abre uma prévia ao vivo onde é possível arrastar, dar zoom (pinça, roda do mouse ou botões +/−) e centralizar a foto do buraco exatamente dentro da moldura do modal.',
+    ],
+  },
   {
     version: '1.9.43',
     date: '01/01/2027',

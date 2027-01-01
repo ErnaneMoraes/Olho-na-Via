@@ -610,23 +610,35 @@ function loadImageWithTimeoutWeb(src, timeoutMs) {
   });
 }
 
-function drawImageCover(ctx, img, x, y, w, h) {
+export const REPORT_CARD_PHOTO_ASPECT_WITH_COMMENT = 952 / 364;
+export const REPORT_CARD_PHOTO_ASPECT_NO_COMMENT = 952 / 436;
+
+function drawImageCover(ctx, img, x, y, w, h, photoTransform) {
   const iw = img.naturalWidth || img.width || 1;
   const ih = img.naturalHeight || img.height || 1;
-  const targetRatio = w / h;
   const imgRatio = iw / ih;
-  let sx = 0;
-  let sy = 0;
-  let sw = iw;
-  let sh = ih;
+  const targetRatio = w / h;
+  let baseW;
+  let baseH;
   if (imgRatio > targetRatio) {
-    sw = ih * targetRatio;
-    sx = (iw - sw) / 2;
+    baseH = h;
+    baseW = h * imgRatio;
   } else {
-    sh = iw / targetRatio;
-    sy = (ih - sh) / 2;
+    baseW = w;
+    baseH = w / imgRatio;
   }
-  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  const zoom = Math.max(1, Math.min(3, Number(photoTransform?.zoom) || 1));
+  const panNormX = Number(photoTransform?.panNormX) || 0;
+  const panNormY = Number(photoTransform?.panNormY) || 0;
+  const scaledW = baseW * zoom;
+  const scaledH = baseH * zoom;
+  const maxPanX = Math.max(0, (scaledW - w) / 2);
+  const maxPanY = Math.max(0, (scaledH - h) / 2);
+  const tx = Math.max(-maxPanX, Math.min(maxPanX, panNormX * w));
+  const ty = Math.max(-maxPanY, Math.min(maxPanY, panNormY * h));
+  const drawX = x + (w - scaledW) / 2 + tx;
+  const drawY = y + (h - scaledH) / 2 + ty;
+  ctx.drawImage(img, drawX, drawY, scaledW, scaledH);
 }
 
 function drawMapPinMarker(ctx, tipX, tipY, palette) {
@@ -768,7 +780,9 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
   const cardGap = 18;
   const modalBottom = 1680;
   const handleBlockH = 44;
-  const photoH = hasComment ? 404 : 476;
+  const ctaBannerH = 60;
+  const ctaGap = 16;
+  const photoH = hasComment ? 364 : 436;
 
   ctx.font = `700 31px ${fontFamily}`;
   const addrLines = wrapTextLines(ctx, address, innerW - 86, 2);
@@ -786,6 +800,8 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
   const brandCardH = 76;
   const modalH =
     handleBlockH +
+    ctaBannerH +
+    ctaGap +
     photoH +
     cardGap +
     metaCardH +
@@ -793,11 +809,11 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
     cardGap +
     brandCardH +
     modalPad;
-  const modalY = Math.max(580, modalBottom - modalH);
+  const modalY = Math.max(540, modalBottom - modalH);
 
   // Ponta do pino centralizada opticamente entre a pill de status e o topo do modal
   const pinX = W / 2;
-  const pinY = Math.round(Math.max(430, Math.min(550, (274 + modalY) / 2 + 30)));
+  const pinY = Math.round(Math.max(415, Math.min(540, (274 + modalY) / 2 + 28)));
 
   // Fundo mapa em tela cheia (0, 0, W, H)
   ctx.fillStyle = '#EFECE6';
@@ -914,6 +930,27 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
   const innerX = modalX + modalPad;
   let cy = modalY + handleBlockH;
 
+  // 1b. Faixa de convite no topo do modal (Sugestão 2)
+  drawRoundedRect(ctx, innerX, cy, innerW, ctaBannerH, 22);
+  ctx.fillStyle = '#EFF6FF';
+  ctx.fill();
+  ctx.strokeStyle = '#BFDBFE';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  drawSmallPinIcon(ctx, innerX + 34, cy + ctaBannerH / 2, 26, '#1A73E8');
+  ctx.fillStyle = '#1E3A8A';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 24px ${fontFamily}`;
+  ctx.fillText(
+    fitText(ctx, 'Confira este relato no Olho na Via!', innerW - 84),
+    innerX + 58,
+    cy + ctaBannerH / 2 + 1
+  );
+
+  cy += ctaBannerH + ctaGap;
+
   // 2. Sub-card da Foto
   let photoImg = null;
   if (data.photoUrl) {
@@ -927,7 +964,7 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
   drawRoundedRect(ctx, innerX, cy, innerW, photoH, 28);
   ctx.clip();
   if (photoImg) {
-    drawImageCover(ctx, photoImg, innerX, cy, innerW, photoH);
+    drawImageCover(ctx, photoImg, innerX, cy, innerW, photoH, data.photoTransform);
   } else {
     ctx.fillStyle = '#E8EAED';
     ctx.fillRect(innerX, cy, innerW, photoH);
@@ -1234,20 +1271,32 @@ export function buildReportShareCardHtml(reportData) {
         });
       }
 
-      function drawImageCover(ctx, img, x, y, w, h) {
+      function drawImageCover(ctx, img, x, y, w, h, photoTransform) {
         var iw = img.naturalWidth || img.width || 1;
         var ih = img.naturalHeight || img.height || 1;
-        var targetRatio = w / h;
         var imgRatio = iw / ih;
-        var sx = 0, sy = 0, sw = iw, sh = ih;
+        var targetRatio = w / h;
+        var baseW, baseH;
         if (imgRatio > targetRatio) {
-          sw = ih * targetRatio;
-          sx = (iw - sw) / 2;
+          baseH = h;
+          baseW = h * imgRatio;
         } else {
-          sh = iw / targetRatio;
-          sy = (ih - sh) / 2;
+          baseW = w;
+          baseH = w / imgRatio;
         }
-        ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+        var pt = photoTransform || {};
+        var zoom = Math.max(1, Math.min(3, Number(pt.zoom) || 1));
+        var panNormX = Number(pt.panNormX) || 0;
+        var panNormY = Number(pt.panNormY) || 0;
+        var scaledW = baseW * zoom;
+        var scaledH = baseH * zoom;
+        var maxPanX = Math.max(0, (scaledW - w) / 2);
+        var maxPanY = Math.max(0, (scaledH - h) / 2);
+        var tx = Math.max(-maxPanX, Math.min(maxPanX, panNormX * w));
+        var ty = Math.max(-maxPanY, Math.min(maxPanY, panNormY * h));
+        var drawX = x + (w - scaledW) / 2 + tx;
+        var drawY = y + (h - scaledH) / 2 + ty;
+        ctx.drawImage(img, drawX, drawY, scaledW, scaledH);
       }
 
       function getPalette(statusKey) {
@@ -1317,7 +1366,9 @@ export function buildReportShareCardHtml(reportData) {
           var cardGap = 18;
           var modalBottom = 1680;
           var handleBlockH = 44;
-          var photoH = hasComment ? 404 : 476;
+          var ctaBannerH = 60;
+          var ctaGap = 16;
+          var photoH = hasComment ? 364 : 436;
 
           ctx.font = '700 31px ' + fontFamily;
           var addrLines = wrapTextLines(ctx, address, innerW - 86, 2);
@@ -1335,6 +1386,8 @@ export function buildReportShareCardHtml(reportData) {
           var brandCardH = 76;
           var modalH =
             handleBlockH +
+            ctaBannerH +
+            ctaGap +
             photoH +
             cardGap +
             metaCardH +
@@ -1342,10 +1395,10 @@ export function buildReportShareCardHtml(reportData) {
             cardGap +
             brandCardH +
             modalPad;
-          var modalY = Math.max(580, modalBottom - modalH);
+          var modalY = Math.max(540, modalBottom - modalH);
 
           var pinX = W / 2;
-          var pinY = Math.round(Math.max(430, Math.min(550, (274 + modalY) / 2 + 30)));
+          var pinY = Math.round(Math.max(415, Math.min(540, (274 + modalY) / 2 + 28)));
 
           ctx.fillStyle = '#EFECE6';
           ctx.fillRect(0, 0, W, H);
@@ -1456,6 +1509,26 @@ export function buildReportShareCardHtml(reportData) {
           var innerX = modalX + modalPad;
           var cy = modalY + handleBlockH;
 
+          drawRoundedRect(ctx, innerX, cy, innerW, ctaBannerH, 22);
+          ctx.fillStyle = '#EFF6FF';
+          ctx.fill();
+          ctx.strokeStyle = '#BFDBFE';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          drawSmallPinIcon(ctx, innerX + 34, cy + ctaBannerH / 2, 26, '#1A73E8');
+          ctx.fillStyle = '#1E3A8A';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.font = '800 24px ' + fontFamily;
+          ctx.fillText(
+            fitText(ctx, 'Confira este relato no Olho na Via!', innerW - 84),
+            innerX + 58,
+            cy + ctaBannerH / 2 + 1
+          );
+
+          cy += ctaBannerH + ctaGap;
+
           var photoImg = data.photoUrl ? await loadImage(data.photoUrl, 5000) : null;
           if (!photoImg && data.fallbackPhotoUrl && data.fallbackPhotoUrl !== data.photoUrl) {
             photoImg = await loadImage(data.fallbackPhotoUrl, 4000);
@@ -1465,7 +1538,7 @@ export function buildReportShareCardHtml(reportData) {
           drawRoundedRect(ctx, innerX, cy, innerW, photoH, 28);
           ctx.clip();
           if (photoImg) {
-            drawImageCover(ctx, photoImg, innerX, cy, innerW, photoH);
+            drawImageCover(ctx, photoImg, innerX, cy, innerW, photoH, data.photoTransform);
           } else {
             ctx.fillStyle = '#E8EAED';
             ctx.fillRect(innerX, cy, innerW, photoH);

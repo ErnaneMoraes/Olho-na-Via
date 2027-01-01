@@ -25,6 +25,7 @@ import { hapticSelection, hapticSuccess } from '../utils/haptics';
 import { playReportResolvedSound } from '../services/soundEffectsService';
 import { USE_NATIVE_DRIVER, useReducedMotion } from '../utils/motion';
 import { UndoSnackbar } from './UndoSnackbar';
+import { ReportSharePreviewModal } from './ReportSharePreviewModal';
 import { SharedStyles } from '../../components/StyleSheet/Styles';
 import {
   CancelButton,
@@ -189,6 +190,7 @@ export function PotholeDetailModal({
       cardSwipeX.setValue(0);
       isStackAnimatingRef.current = false;
       hasPulsedForOpenRef.current = false;
+      setSharePreviewPayload(null);
       return;
     }
     if (pothole?.id) {
@@ -688,6 +690,7 @@ export function PotholeDetailModal({
   const [quickConfirmMsg, setQuickConfirmMsg] = useState('');
   const [shareFeedback, setShareFeedback] = useState('');
   const [sharingReport, setSharingReport] = useState(false);
+  const [sharePreviewPayload, setSharePreviewPayload] = useState(null);
   const [submittingAuthorReview, setSubmittingAuthorReview] = useState(false);
   const [submittingReviewId, setSubmittingReviewId] = useState(null);
   const [authorReviewFeedback, setAuthorReviewFeedback] = useState('');
@@ -1589,7 +1592,7 @@ export function PotholeDetailModal({
     }
   };
 
-  const handleShareReport = async () => {
+  const handleShareReport = () => {
     if (!pothole || sharingReport) return;
     hapticSelection();
     const typeMeta = getProblemTypeMeta(pothole.problemType);
@@ -1618,30 +1621,43 @@ export function PotholeDetailModal({
     const text = isFixed
       ? `✅ Problema resolvido no Olho na Via!\n${typeMeta.label} em ${addr} foi confirmado como resolvido pela comunidade.`
       : `⚠️ Alerta no Olho na Via (${sevMeta.label}): ${typeMeta.label} em ${addr}.\nConfira a localização e ajude a monitorar a via!`;
+
+    setSharePreviewPayload({
+      title: `Olho na Via — ${statusLabel}`,
+      message: text,
+      fileName: 'olho-na-via-relato.png',
+      cardData: {
+        kind: 'report',
+        statusKey,
+        statusLabel,
+        latitude: Number(pothole.latitude),
+        longitude: Number(pothole.longitude),
+        photoUrl: pothole.fullUri || pothole.thumbUri || pothole.remoteThumbUrl || null,
+        fallbackPhotoUrl: pothole.thumbUri || pothole.remoteThumbUrl || null,
+        address: addr,
+        comment: pothole.comment?.trim() || '',
+        categoryLabel: typeMeta.label,
+        severityKey: isFixed ? 'fixed' : pothole.severity || 'medium',
+        severityLabel: isFixed ? 'Reparo Confirmado' : `Gravidade ${sevMeta.label}`,
+        authorLabel,
+        dateLabel: pothole.createdAt || '',
+        confirmations: Number(pothole.confirmations || 1),
+      },
+    });
+  };
+
+  const handleConfirmShareReport = async (photoTransform) => {
+    if (!sharePreviewPayload || sharingReport) return;
     setSharingReport(true);
     try {
       const res = await shareAppContent({
-        title: `Olho na Via — ${statusLabel}`,
-        message: text,
-        fileName: 'olho-na-via-relato.png',
+        ...sharePreviewPayload,
         cardData: {
-          kind: 'report',
-          statusKey,
-          statusLabel,
-          latitude: Number(pothole.latitude),
-          longitude: Number(pothole.longitude),
-          photoUrl: pothole.fullUri || pothole.thumbUri || pothole.remoteThumbUrl || null,
-          fallbackPhotoUrl: pothole.thumbUri || pothole.remoteThumbUrl || null,
-          address: addr,
-          comment: pothole.comment?.trim() || '',
-          categoryLabel: typeMeta.label,
-          severityKey: isFixed ? 'fixed' : pothole.severity || 'medium',
-          severityLabel: isFixed ? 'Reparo Confirmado' : `Gravidade ${sevMeta.label}`,
-          authorLabel,
-          dateLabel: pothole.createdAt || '',
-          confirmations: Number(pothole.confirmations || 1),
+          ...sharePreviewPayload.cardData,
+          photoTransform: photoTransform || { zoom: 1, panNormX: 0, panNormY: 0 },
         },
       });
+      setSharePreviewPayload(null);
       if (res?.method === 'image-download') {
         setShareFeedback('Imagem do relato salva! Pronta para compartilhar.');
         setTimeout(() => setShareFeedback(''), 3000);
@@ -4385,6 +4401,16 @@ export function PotholeDetailModal({
         ) : null}
       </View>
     </Modal>
+
+    <ReportSharePreviewModal
+      visible={Boolean(sharePreviewPayload)}
+      reportCardData={sharePreviewPayload?.cardData || null}
+      sharing={sharingReport}
+      onClose={() => {
+        if (!sharingReport) setSharePreviewPayload(null);
+      }}
+      onConfirmShare={handleConfirmShareReport}
+    />
     </>
   );
 }
