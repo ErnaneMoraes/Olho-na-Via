@@ -494,7 +494,18 @@ export function ReportSharePreviewModal({
                 ))}
               </View>
 
-              {/* Status pill no canto superior esquerdo (safe zone Stories) */}
+              {/* Balão de convite no topo da imagem (safe zone Stories) */}
+              <View pointerEvents="none" style={styles.previewTopBalloonWrap}>
+                <View style={styles.previewTopBalloon}>
+                  <FontAwesome6 name="location-dot" size={8} color="#1A73E8" />
+                  <Text numberOfLines={1} style={styles.previewTopBalloonText}>
+                    Confira este relato no Olho na Via!
+                  </Text>
+                </View>
+                <View style={styles.previewTopBalloonTail} />
+              </View>
+
+              {/* Status pill no canto superior esquerdo logo abaixo do balão */}
               <View
                 pointerEvents="none"
                 style={[styles.previewStatusPill, { backgroundColor: statusUi.bg }]}
@@ -513,7 +524,7 @@ export function ReportSharePreviewModal({
                 pointerEvents="none"
                 style={[
                   styles.previewPinWrap,
-                  { top: Math.max(46, Math.round(finalPreviewH * 0.21)) },
+                  { top: Math.max(60, Math.round(finalPreviewH * 0.24)) },
                 ]}
               >
                 <View style={[styles.previewPinDot, { backgroundColor: statusUi.pin }]}>
@@ -529,14 +540,6 @@ export function ReportSharePreviewModal({
               {/* Modal flutuante no padrão do app */}
               <View style={styles.previewFloatingModal}>
                 <View style={styles.previewHandle} />
-
-                {/* Faixa de convite no topo (Sugestão 2) */}
-                <View style={styles.previewCtaBanner}>
-                  <FontAwesome6 name="location-dot" size={8} color="#1A73E8" />
-                  <Text numberOfLines={1} style={styles.previewCtaText}>
-                    Confira este relato no Olho na Via!
-                  </Text>
-                </View>
 
                 {/* Área interativa de enquadramento da foto */}
                 <View
@@ -838,9 +841,44 @@ const styles = StyleSheet.create({
     bottom: 0,
     backgroundColor: '#EFECE6',
   },
+  previewTopBalloonWrap: {
+    position: 'absolute',
+    top: '8.5%',
+    left: 10,
+    right: 10,
+    alignItems: 'center',
+  },
+  previewTopBalloon: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  previewTopBalloonText: {
+    fontSize: 7.8,
+    fontWeight: '800',
+    color: '#1E3A8A',
+    flexShrink: 1,
+  },
+  previewTopBalloonTail: {
+    width: 0,
+    height: 0,
+    marginTop: -1,
+    borderLeftWidth: 4,
+    borderRightWidth: 4,
+    borderTopWidth: 5,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: '#BFDBFE',
+  },
   previewStatusPill: {
     position: 'absolute',
-    top: '10.5%',
+    top: '15%',
     left: 10,
     flexDirection: 'row',
     alignItems: 'center',
@@ -894,23 +932,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#CBD5E1',
     alignSelf: 'center',
     marginBottom: 1,
-  },
-  previewCtaBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#EFF6FF',
-    borderColor: '#BFDBFE',
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 7,
-    paddingVertical: 4,
-  },
-  previewCtaText: {
-    fontSize: 7.5,
-    fontWeight: '800',
-    color: '#1E3A8A',
-    flexShrink: 1,
   },
   previewPhotoFrame: {
     width: '100%',

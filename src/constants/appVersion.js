@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.44';
-export const APP_BUILD_TAG = '2027.01.01-report-share-preview-and-cta';
+export const APP_VERSION = '1.9.45';
+export const APP_BUILD_TAG = '2027.01.01-report-share-top-cta-balloon';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.45',
+    date: '01/01/2027',
+    title: 'Balão "Confira este relato no Olho na Via!" no Topo do Print',
+    highlights: [
+      'Movido o balão "Confira este relato no Olho na Via!" para a parte superior da imagem 9:16 (acima do mapa/pino), mantendo a pílula de status logo abaixo e restaurando a altura maior da foto dentro do modal flutuante.',
+      'Prévia interativa sincronizada com o novo posicionamento do balão.',
+    ],
+  },
   {
     version: '1.9.44',
     date: '01/01/2027',

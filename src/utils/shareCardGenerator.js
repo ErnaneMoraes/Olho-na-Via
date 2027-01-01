@@ -610,8 +610,8 @@ function loadImageWithTimeoutWeb(src, timeoutMs) {
   });
 }
 
-export const REPORT_CARD_PHOTO_ASPECT_WITH_COMMENT = 952 / 364;
-export const REPORT_CARD_PHOTO_ASPECT_NO_COMMENT = 952 / 436;
+export const REPORT_CARD_PHOTO_ASPECT_WITH_COMMENT = 952 / 404;
+export const REPORT_CARD_PHOTO_ASPECT_NO_COMMENT = 952 / 476;
 
 function drawImageCover(ctx, img, x, y, w, h, photoTransform) {
   const iw = img.naturalWidth || img.width || 1;
@@ -780,9 +780,7 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
   const cardGap = 18;
   const modalBottom = 1680;
   const handleBlockH = 44;
-  const ctaBannerH = 60;
-  const ctaGap = 16;
-  const photoH = hasComment ? 364 : 436;
+  const photoH = hasComment ? 404 : 476;
 
   ctx.font = `700 31px ${fontFamily}`;
   const addrLines = wrapTextLines(ctx, address, innerW - 86, 2);
@@ -800,8 +798,6 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
   const brandCardH = 76;
   const modalH =
     handleBlockH +
-    ctaBannerH +
-    ctaGap +
     photoH +
     cardGap +
     metaCardH +
@@ -809,11 +805,11 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
     cardGap +
     brandCardH +
     modalPad;
-  const modalY = Math.max(540, modalBottom - modalH);
+  const modalY = Math.max(580, modalBottom - modalH);
 
   // Ponta do pino centralizada opticamente entre a pill de status e o topo do modal
   const pinX = W / 2;
-  const pinY = Math.round(Math.max(415, Math.min(540, (274 + modalY) / 2 + 28)));
+  const pinY = Math.round(Math.max(450, Math.min(565, (324 + modalY) / 2 + 26)));
 
   // Fundo mapa em tela cheia (0, 0, W, H)
   ctx.fillStyle = '#EFECE6';
@@ -890,23 +886,72 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
   // Pino moderno ancorado exatamente na coordenada real
   drawMapPinMarker(ctx, pinX, pinY, palette);
 
-  // Pill de status no canto superior esquerdo (safe zone Instagram Stories)
-  const pillH = 62;
+  // Balão de convite no topo da imagem (safe zone Instagram Stories)
+  const ctaText = 'Confira este relato no Olho na Via!';
+  ctx.font = `800 26px ${fontFamily}`;
+  const ctaBalloonH = 64;
+  const ctaBalloonW = Math.min(720, ctx.measureText(ctaText).width + 96);
+  const ctaBalloonX = Math.round((W - ctaBalloonW) / 2);
+  const ctaBalloonY = 176;
+  ctx.save();
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  drawRoundedRect(ctx, ctaBalloonX, ctaBalloonY, ctaBalloonW, ctaBalloonH, 32);
+  ctx.fillStyle = '#EFF6FF';
+  ctx.fill();
+  ctx.strokeStyle = '#BFDBFE';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Ponteiro discreto do balão apontando para baixo
+  const tailY = ctaBalloonY + ctaBalloonH;
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - 11, tailY - 2);
+  ctx.lineTo(W / 2, tailY + 10);
+  ctx.lineTo(W / 2 + 11, tailY - 2);
+  ctx.closePath();
+  ctx.fillStyle = '#EFF6FF';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.moveTo(W / 2 - 11, tailY - 1);
+  ctx.lineTo(W / 2, tailY + 10);
+  ctx.lineTo(W / 2 + 11, tailY - 1);
+  ctx.strokeStyle = '#BFDBFE';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  drawSmallPinIcon(ctx, ctaBalloonX + 38, ctaBalloonY + ctaBalloonH / 2, 28, '#1A73E8');
+  ctx.fillStyle = '#1E3A8A';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 26px ${fontFamily}`;
+  ctx.fillText(
+    fitText(ctx, ctaText, ctaBalloonW - 88),
+    ctaBalloonX + 64,
+    ctaBalloonY + ctaBalloonH / 2 + 1
+  );
+
+  // Pill de status no canto superior esquerdo logo abaixo do balão
+  const pillH = 58;
+  const pillY = 262;
   const pillDisplay = `${palette.prefix}${statusLabel}`;
-  ctx.font = `800 28px ${fontFamily}`;
-  const statusPillW = Math.min(560, ctx.measureText(pillDisplay).width + 52);
+  ctx.font = `800 26px ${fontFamily}`;
+  const statusPillW = Math.min(540, ctx.measureText(pillDisplay).width + 48);
   ctx.save();
   ctx.shadowColor = 'rgba(15, 23, 42, 0.20)';
   ctx.shadowBlur = 16;
   ctx.shadowOffsetY = 4;
-  drawRoundedRect(ctx, 44, 206, statusPillW, pillH, 31);
+  drawRoundedRect(ctx, 44, pillY, statusPillW, pillH, 29);
   ctx.fillStyle = palette.pillBg;
   ctx.fill();
   ctx.restore();
   ctx.fillStyle = palette.pillText;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(fitText(ctx, pillDisplay, statusPillW - 44), 70, 206 + pillH / 2 + 1);
+  ctx.fillText(fitText(ctx, pillDisplay, statusPillW - 40), 68, pillY + pillH / 2 + 1);
 
   // Modal flutuante no padrão exato do app (#F1F3F4 + sub-cards brancos)
   ctx.save();
@@ -929,27 +974,6 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
 
   const innerX = modalX + modalPad;
   let cy = modalY + handleBlockH;
-
-  // 1b. Faixa de convite no topo do modal (Sugestão 2)
-  drawRoundedRect(ctx, innerX, cy, innerW, ctaBannerH, 22);
-  ctx.fillStyle = '#EFF6FF';
-  ctx.fill();
-  ctx.strokeStyle = '#BFDBFE';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  drawSmallPinIcon(ctx, innerX + 34, cy + ctaBannerH / 2, 26, '#1A73E8');
-  ctx.fillStyle = '#1E3A8A';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = `800 24px ${fontFamily}`;
-  ctx.fillText(
-    fitText(ctx, 'Confira este relato no Olho na Via!', innerW - 84),
-    innerX + 58,
-    cy + ctaBannerH / 2 + 1
-  );
-
-  cy += ctaBannerH + ctaGap;
 
   // 2. Sub-card da Foto
   let photoImg = null;
@@ -1366,9 +1390,7 @@ export function buildReportShareCardHtml(reportData) {
           var cardGap = 18;
           var modalBottom = 1680;
           var handleBlockH = 44;
-          var ctaBannerH = 60;
-          var ctaGap = 16;
-          var photoH = hasComment ? 364 : 436;
+          var photoH = hasComment ? 404 : 476;
 
           ctx.font = '700 31px ' + fontFamily;
           var addrLines = wrapTextLines(ctx, address, innerW - 86, 2);
@@ -1386,8 +1408,6 @@ export function buildReportShareCardHtml(reportData) {
           var brandCardH = 76;
           var modalH =
             handleBlockH +
-            ctaBannerH +
-            ctaGap +
             photoH +
             cardGap +
             metaCardH +
@@ -1395,10 +1415,10 @@ export function buildReportShareCardHtml(reportData) {
             cardGap +
             brandCardH +
             modalPad;
-          var modalY = Math.max(540, modalBottom - modalH);
+          var modalY = Math.max(580, modalBottom - modalH);
 
           var pinX = W / 2;
-          var pinY = Math.round(Math.max(415, Math.min(540, (274 + modalY) / 2 + 28)));
+          var pinY = Math.round(Math.max(450, Math.min(565, (324 + modalY) / 2 + 26)));
 
           ctx.fillStyle = '#EFECE6';
           ctx.fillRect(0, 0, W, H);
@@ -1472,22 +1492,69 @@ export function buildReportShareCardHtml(reportData) {
 
           drawMapPinMarker(ctx, pinX, pinY, palette);
 
-          var pillH = 62;
+          var ctaText = 'Confira este relato no Olho na Via!';
+          ctx.font = '800 26px ' + fontFamily;
+          var ctaBalloonH = 64;
+          var ctaBalloonW = Math.min(720, ctx.measureText(ctaText).width + 96);
+          var ctaBalloonX = Math.round((W - ctaBalloonW) / 2);
+          var ctaBalloonY = 176;
+          ctx.save();
+          ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
+          ctx.shadowBlur = 18;
+          ctx.shadowOffsetY = 6;
+          drawRoundedRect(ctx, ctaBalloonX, ctaBalloonY, ctaBalloonW, ctaBalloonH, 32);
+          ctx.fillStyle = '#EFF6FF';
+          ctx.fill();
+          ctx.strokeStyle = '#BFDBFE';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          var tailY = ctaBalloonY + ctaBalloonH;
+          ctx.beginPath();
+          ctx.moveTo(W / 2 - 11, tailY - 2);
+          ctx.lineTo(W / 2, tailY + 10);
+          ctx.lineTo(W / 2 + 11, tailY - 2);
+          ctx.closePath();
+          ctx.fillStyle = '#EFF6FF';
+          ctx.fill();
+          ctx.restore();
+
+          ctx.beginPath();
+          ctx.moveTo(W / 2 - 11, tailY - 1);
+          ctx.lineTo(W / 2, tailY + 10);
+          ctx.lineTo(W / 2 + 11, tailY - 1);
+          ctx.strokeStyle = '#BFDBFE';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          drawSmallPinIcon(ctx, ctaBalloonX + 38, ctaBalloonY + ctaBalloonH / 2, 28, '#1A73E8');
+          ctx.fillStyle = '#1E3A8A';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.font = '800 26px ' + fontFamily;
+          ctx.fillText(
+            fitText(ctx, ctaText, ctaBalloonW - 88),
+            ctaBalloonX + 64,
+            ctaBalloonY + ctaBalloonH / 2 + 1
+          );
+
+          var pillH = 58;
+          var pillY = 262;
           var pillDisplay = palette.prefix + statusLabel;
-          ctx.font = '800 28px ' + fontFamily;
-          var statusPillW = Math.min(560, ctx.measureText(pillDisplay).width + 52);
+          ctx.font = '800 26px ' + fontFamily;
+          var statusPillW = Math.min(540, ctx.measureText(pillDisplay).width + 48);
           ctx.save();
           ctx.shadowColor = 'rgba(15, 23, 42, 0.20)';
           ctx.shadowBlur = 16;
           ctx.shadowOffsetY = 4;
-          drawRoundedRect(ctx, 44, 206, statusPillW, pillH, 31);
+          drawRoundedRect(ctx, 44, pillY, statusPillW, pillH, 29);
           ctx.fillStyle = palette.pillBg;
           ctx.fill();
           ctx.restore();
           ctx.fillStyle = palette.pillText;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(fitText(ctx, pillDisplay, statusPillW - 44), 70, 206 + pillH / 2 + 1);
+          ctx.fillText(fitText(ctx, pillDisplay, statusPillW - 40), 68, pillY + pillH / 2 + 1);
 
           ctx.save();
           ctx.shadowColor = 'rgba(15, 23, 42, 0.28)';
@@ -1508,26 +1575,6 @@ export function buildReportShareCardHtml(reportData) {
 
           var innerX = modalX + modalPad;
           var cy = modalY + handleBlockH;
-
-          drawRoundedRect(ctx, innerX, cy, innerW, ctaBannerH, 22);
-          ctx.fillStyle = '#EFF6FF';
-          ctx.fill();
-          ctx.strokeStyle = '#BFDBFE';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-
-          drawSmallPinIcon(ctx, innerX + 34, cy + ctaBannerH / 2, 26, '#1A73E8');
-          ctx.fillStyle = '#1E3A8A';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          ctx.font = '800 24px ' + fontFamily;
-          ctx.fillText(
-            fitText(ctx, 'Confira este relato no Olho na Via!', innerW - 84),
-            innerX + 58,
-            cy + ctaBannerH / 2 + 1
-          );
-
-          cy += ctaBannerH + ctaGap;
 
           var photoImg = data.photoUrl ? await loadImage(data.photoUrl, 5000) : null;
           if (!photoImg && data.fallbackPhotoUrl && data.fallbackPhotoUrl !== data.photoUrl) {
