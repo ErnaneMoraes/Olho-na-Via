@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.31';
-export const APP_BUILD_TAG = '2027.01.01-adaptive-heatmap-and-clean-street-pins';
+export const APP_VERSION = '1.9.32';
+export const APP_BUILD_TAG = '2027.01.01-street-photo-stacks-drawer';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.32',
+    date: '01/01/2027',
+    title: 'Pilhas de Fotos por Trecho com Gaveta Horizontal',
+    highlights: [
+      'No nível de rua (zoom >= 17), relatos próximos são agrupados em pilhas de fotos com selo de quantidade (×N), mantendo relatos isolados no ponto GPS exato.',
+      'Ao tocar em uma pilha, uma gaveta horizontal exibe as fotos daquele trecho no Web PC, Web Celular e App Android para abrir qualquer relato com um toque.',
+      'Tocar em uma área vazia do mapa, trocar a cidade ou mudar o filtro de status fecha a gaveta automaticamente.',
+    ],
+  },
   {
     version: '1.9.31',
     date: '01/01/2027',

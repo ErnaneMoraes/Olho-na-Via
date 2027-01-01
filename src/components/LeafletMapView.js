@@ -218,6 +218,56 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       top: -4px;
       right: -4px;
     }
+    .olho-stack-wrap {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      overflow: visible;
+      cursor: pointer;
+    }
+    .olho-stack-back {
+      position: absolute;
+      top: 1px;
+      left: 1px;
+      width: 46px;
+      height: 46px;
+      border-radius: 10px;
+      background: #E2E8F0;
+      border: 1.5px solid rgba(100, 116, 139, 0.55);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
+      pointer-events: none;
+    }
+    .olho-stack-back-1 {
+      transform: rotate(-7deg) translate(-2px, 2px);
+      z-index: 1;
+    }
+    .olho-stack-back-2 {
+      transform: rotate(8deg) translate(3px, -2px);
+      z-index: 2;
+      background: #F1F5F9;
+    }
+    .olho-stack-front {
+      position: relative;
+      z-index: 3;
+    }
+    .olho-stack-count-badge {
+      position: absolute;
+      bottom: -6px;
+      right: -6px;
+      min-width: 24px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 10px;
+      border: 2px solid #FFFFFF;
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 16px;
+      text-align: center;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+      pointer-events: none;
+      z-index: 8;
+    }
     .olho-seed-pill {
       padding: 1px 4px;
       border-radius: 4px;
@@ -336,7 +386,8 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       var INTERMEDIATE_CLUSTER_RADIUS_PX = 58;
       var CLOSE_CLUSTER_RADIUS_PX = 40;
       var STREET_DETAIL_ZOOM = 17;
-      var PIN_SEPARATION_PX = 54;
+      var STACK_RADIUS_PX = 56;
+      var STACK_CLOSE_RADIUS_PX = 46;
 
       function initHeatmapCanvas() {
         if (!map || !window.L || heatCanvas) return;
@@ -521,118 +572,92 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         return '<div class="' + wrapCls + '">' + pinHtml + commentBadge + '</div>';
       }
 
-      function computeStreetPinEntries(markersList, zoom) {
-        var count = markersList.length;
-        var nodes = [];
-        for (var i = 0; i < count; i++) {
-          var m = markersList[i];
-          var pt = map.project([m.latitude, m.longitude], zoom);
-          nodes.push({
-            marker: m,
-            origX: pt.x,
-            origY: pt.y,
-            x: pt.x,
-            y: pt.y,
-          });
-        }
-
-        // Ordena de forma determinística por ID para evitar saltos visuais
-        nodes.sort(function (a, b) {
-          return String(a.marker.id).localeCompare(String(b.marker.id));
+      function pickStackCoverItem(items) {
+        var sevRank = { high: 3, medium: 2, low: 1 };
+        var sorted = items.slice().sort(function (a, b) {
+          var aOpen = a.status === 'fixed' ? 0 : 1;
+          var bOpen = b.status === 'fixed' ? 0 : 1;
+          if (aOpen !== bOpen) return bOpen - aOpen;
+          var aThumb = a.thumbSrc ? 1 : 0;
+          var bThumb = b.thumbSrc ? 1 : 0;
+          if (aThumb !== bThumb) return bThumb - aThumb;
+          var aSev = sevRank[a.severity || 'medium'] || 2;
+          var bSev = sevRank[b.severity || 'medium'] || 2;
+          if (aSev !== bSev) return bSev - aSev;
+          return String(a.id).localeCompare(String(b.id));
         });
+        return sorted;
+      }
 
-        // Separação suave iterativa (sem linhas): mantém pontos isolados no local exato
-        // e afasta apenas o mínimo necessário para nenhuma foto sobrepor outra.
-        var minDist = PIN_SEPARATION_PX;
-        var minDistSq = minDist * minDist;
-        var iterations = count > 80 ? 8 : 16;
-
-        for (var iter = 0; iter < iterations; iter++) {
-          var movedAny = false;
-          for (var a = 0; a < count; a++) {
-            for (var b = a + 1; b < count; b++) {
-              var na = nodes[a];
-              var nb = nodes[b];
-              var dx = nb.x - na.x;
-              var dy = nb.y - na.y;
-              var dSq = dx * dx + dy * dy;
-
-              if (dSq >= minDistSq) continue;
-
-              var dist = Math.sqrt(dSq);
-              var nx = 1;
-              var ny = 0;
-              if (dist > 0.01) {
-                nx = dx / dist;
-                ny = dy / dist;
-              } else {
-                // Coordenadas idênticas: espalha em ângulo determinístico mínimo
-                var angle = ((a * 137.508 + b * 47.0) * Math.PI) / 180;
-                nx = Math.cos(angle);
-                ny = Math.sin(angle);
-                dist = 0;
-              }
-
-              var push = (minDist - dist) * 0.52;
-              na.x -= nx * push;
-              na.y -= ny * push;
-              nb.x += nx * push;
-              nb.y += ny * push;
-              movedAny = true;
-            }
-          }
-
-          // Puxão leve de volta à posição GPS original (mantém aderência ao local exato)
-          for (var k = 0; k < count; k++) {
-            var nd = nodes[k];
-            if (nd.x !== nd.origX || nd.y !== nd.origY) {
-              nd.x += (nd.origX - nd.x) * 0.08;
-              nd.y += (nd.origY - nd.y) * 0.08;
-            }
-          }
-
-          if (!movedAny) break;
-        }
-
-        // Passo final de segurança para garantir zero sobreposição em pares que se encostaram
-        for (var fa = 0; fa < count; fa++) {
-          for (var fb = fa + 1; fb < count; fb++) {
-            var pna = nodes[fa];
-            var pnb = nodes[fb];
-            var fdx = pnb.x - pna.x;
-            var fdy = pnb.y - pna.y;
-            var fdSq = fdx * fdx + fdy * fdy;
-            if (fdSq < minDistSq) {
-              var fd = Math.sqrt(fdSq);
-              var fnx = fd > 0.01 ? fdx / fd : 1;
-              var fny = fd > 0.01 ? fdy / fd : 0;
-              var fPush = (minDist - fd) * 0.5;
-              pna.x -= fnx * fPush;
-              pna.y -= fny * fPush;
-              pnb.x += fnx * fPush;
-              pnb.y += fny * fPush;
-            }
+      function createPhotoStackHtml(stack) {
+        var cover = stack.items[0];
+        var openCount = 0;
+        var hasComments = Boolean(stack.hasComments);
+        for (var i = 0; i < stack.items.length; i++) {
+          var item = stack.items[i];
+          if (item.status !== 'fixed') openCount += 1;
+          if (!hasComments && (item.hasComments || Number(item.commentsCount || item.comments_count || 0) > 0)) {
+            hasComments = true;
           }
         }
+        var color = openCount > 0 ? COLOR_OPEN : COLOR_FIXED;
+        var isPending = openCount > 0 && cover.status !== 'fixed' && Number(cover.pendingReviewCount || 0) > 0;
+        var badge = '<div class="olho-stack-count-badge" style="background:' + color + ';">&#215;' + stack.items.length + '</div>';
+        var commentBadge = hasComments
+          ? '<div class="olho-comment-badge">' + COMMENT_BUBBLE_SVG + '</div>'
+          : '';
 
-        var directEntries = [];
-        for (var r = 0; r < count; r++) {
-          var item = nodes[r];
-          var wasMoved =
-            Math.abs(item.x - item.origX) > 0.5 || Math.abs(item.y - item.origY) > 0.5;
-          var visualLatLng = wasMoved
-            ? map.unproject(window.L.point(item.x, item.y), zoom)
-            : { lat: item.marker.latitude, lng: item.marker.longitude };
-
-          directEntries.push({
-            type: 'single',
-            marker: item.marker,
-            displayLat: visualLatLng.lat,
-            displayLng: visualLatLng.lng,
-            isSpiderfied: false,
-          });
+        var frontInner = '';
+        if (cover.thumbSrc) {
+          frontInner =
+            '<div class="olho-thumb-card olho-stack-front" style="border:3px solid ' + color + ';">' +
+              '<img src="' + cover.thumbSrc + '" alt="" />' +
+              (isPending ? '<div class="olho-pending-pill">REVISÃO</div>' : '') +
+            '</div>';
+        } else {
+          var label = openCount > 0 ? 'EM ABERTO' : 'RESOLVIDO';
+          var symbol = openCount > 0 ? '!' : '&#10003;';
+          frontInner =
+            '<div class="olho-thumb-card olho-thumb-card-fallback olho-stack-front" style="border:3px solid ' + color + ';">' +
+              '<div style="color:' + color + ';font-size:15px;font-weight:800;line-height:1;">' + symbol + '</div>' +
+              '<div class="olho-seed-pill" style="background:' + color + ';">' + label + '</div>' +
+            '</div>';
         }
-        return directEntries;
+
+        return (
+          '<div class="olho-stack-wrap">' +
+            '<div class="olho-stack-back olho-stack-back-1"></div>' +
+            '<div class="olho-stack-back olho-stack-back-2"></div>' +
+            frontInner +
+            badge +
+            commentBadge +
+          '</div>'
+        );
+      }
+
+      function computePhotoStackEntries(markersList, zoom) {
+        var stackRadius = zoom >= 19 ? STACK_CLOSE_RADIUS_PX : STACK_RADIUS_PX;
+        var groups = buildClustersForRadius(markersList, zoom, stackRadius, 350);
+        var entries = [];
+        for (var i = 0; i < groups.length; i++) {
+          var group = groups[i];
+          if (!group.active) continue;
+          if (group.items.length === 1) {
+            var solo = group.items[0];
+            entries.push({
+              type: 'single',
+              marker: solo,
+              displayLat: solo.latitude,
+              displayLng: solo.longitude,
+              isSpiderfied: false,
+            });
+          } else {
+            group.items = pickStackCoverItem(group.items);
+            decorateGroupComments(group);
+            entries.push({ type: 'stack', stack: group });
+          }
+        }
+        return entries;
       }
 
       function buildClustersForRadius(markersList, zoom, radiusPx, gridThreshold) {
@@ -803,9 +828,9 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           return [];
         }
 
-        // Tier 1 — Modo Rua (zoom >= 17): 100% miniaturas individuais com separação suave sem linhas e sem sobreposição
+        // Tier 1 — Modo Rua (zoom >= 17): pilhas de fotos por trecho (sem muro de miniaturas sobrepostas)
         if (zoom >= STREET_DETAIL_ZOOM) {
-          return computeStreetPinEntries(markersList, zoom);
+          return computePhotoStackEntries(markersList, zoom);
         }
 
         // Tier 2 — Modo Mapa de Calor Macro (zoom <= 13): até 5 principais polos clicáveis sobre o heatmap
@@ -1008,6 +1033,72 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
                 marker: clMarker,
                 renderKey: renderKeyCluster,
                 clusterData: cl,
+              };
+              return;
+            }
+
+            if (entry.type === 'stack') {
+              var st = entry.stack;
+              var stSortedIds = st.items
+                .map(function (it) { return String(it.id); })
+                .sort();
+              var stackKey = 'stack:' + stSortedIds.join(',');
+              seenIds[stackKey] = true;
+
+              var stackHtml = createPhotoStackHtml(st);
+              var renderKeyStack = stackKey + '|' + stackHtml;
+
+              var existingStack = markerInstances[stackKey];
+              if (existingStack) {
+                existingStack.stackData = st;
+                var stLatLng = existingStack.marker.getLatLng();
+                if (stLatLng.lat !== st.lat || stLatLng.lng !== st.lng) {
+                  existingStack.marker.setLatLng([st.lat, st.lng]);
+                }
+                if (forceIconUpdate || zoomChanged || tierChanged || existingStack.renderKey !== renderKeyStack) {
+                  existingStack.marker.setIcon(
+                    window.L.divIcon({
+                      className: 'olho-div-marker',
+                      html: stackHtml,
+                      iconSize: [48, 48],
+                      iconAnchor: [24, 24],
+                    })
+                  );
+                  existingStack.marker.setZIndexOffset(360);
+                  existingStack.renderKey = renderKeyStack;
+                }
+                if (!markerLayer.hasLayer(existingStack.marker)) {
+                  markerLayer.addLayer(existingStack.marker);
+                }
+                return;
+              }
+
+              var stIcon = window.L.divIcon({
+                className: 'olho-div-marker',
+                html: stackHtml,
+                iconSize: [48, 48],
+                iconAnchor: [24, 24],
+              });
+              var stMarker = window.L.marker([st.lat, st.lng], {
+                icon: stIcon,
+                zIndexOffset: 360,
+              });
+              stMarker.on('click', function () {
+                var stInst = markerInstances[stackKey];
+                var targetStack = stInst ? stInst.stackData : st;
+                if (!targetStack || !targetStack.items) return;
+                postToNative({
+                  type: 'STACK_PRESS',
+                  ids: targetStack.items.map(function (it) { return it.id; }),
+                  lat: targetStack.lat,
+                  lng: targetStack.lng,
+                });
+              });
+              markerLayer.addLayer(stMarker);
+              markerInstances[stackKey] = {
+                marker: stMarker,
+                renderKey: renderKeyStack,
+                stackData: st,
               };
               return;
             }
@@ -1218,6 +1309,10 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           drawHeatmapLayer();
         });
 
+        map.on('click', function () {
+          postToNative({ type: 'MAP_EMPTY_PRESS' });
+        });
+
         updateUserLocation(INITIAL_LAT, INITIAL_LNG, false);
         if (currentMarkers.length > 0) {
           reconcileMarkers(true);
@@ -1285,6 +1380,8 @@ export const LeafletMapView = forwardRef(function LeafletMapView(
     markers = [],
     selectedId = null,
     onMarkerPress,
+    onStackPress,
+    onMapEmptyPress,
     onRegionChange,
   },
   ref
@@ -1414,11 +1511,15 @@ export const LeafletMapView = forwardRef(function LeafletMapView(
         setMapReady(true);
       } else if (msg.type === 'MARKER_PRESS' && msg.id) {
         onMarkerPress?.(msg.id);
+      } else if (msg.type === 'STACK_PRESS' && Array.isArray(msg.ids)) {
+        onStackPress?.(msg);
+      } else if (msg.type === 'MAP_EMPTY_PRESS') {
+        onMapEmptyPress?.();
       } else if (msg.type === 'REGION_CHANGE') {
         onRegionChange?.(msg);
       }
     },
-    [onMarkerPress, onRegionChange]
+    [onMarkerPress, onStackPress, onMapEmptyPress, onRegionChange]
   );
 
   useEffect(() => {
