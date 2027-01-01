@@ -145,12 +145,182 @@ export function PotholeDetailModal({
   stackNav = null,
 }) {
   const detailScrollRef = useRef(null);
+  const cardSwipeX = useRef(new Animated.Value(0)).current;
+  const stackNavRef = useRef(stackNav);
+  stackNavRef.current = stackNav;
+  const sheetWidthRef = useRef(520);
+  const sheetLeftXRef = useRef(0);
+  const isStackAnimatingRef = useRef(false);
 
   useEffect(() => {
-    if (visible && pothole?.id) {
-      detailScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+    if (!visible) {
+      cardSwipeX.setValue(0);
+      isStackAnimatingRef.current = false;
+      return;
     }
-  }, [visible, pothole?.id]);
+    if (pothole?.id) {
+      detailScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+      if (!isStackAnimatingRef.current) {
+        cardSwipeX.setValue(0);
+      }
+    }
+  }, [visible, pothole?.id, cardSwipeX]);
+
+  const reducedMotionForSwipe = useReducedMotion();
+
+  const triggerStackNavigate = useCallback(
+    (direction) => {
+      const nav = stackNavRef.current;
+      const fn = direction === 'next' ? nav?.onNext : nav?.onPrev;
+      if (!fn || isStackAnimatingRef.current) return;
+      hapticSelection();
+      if (reducedMotionForSwipe) {
+        cardSwipeX.setValue(0);
+        fn();
+        return;
+      }
+      isStackAnimatingRef.current = true;
+      const w = Math.max(280, sheetWidthRef.current || 360);
+      const exitX = direction === 'next' ? -Math.round(w * 0.34) : Math.round(w * 0.34);
+      const enterX = direction === 'next' ? Math.round(w * 0.26) : -Math.round(w * 0.26);
+      Animated.timing(cardSwipeX, {
+        toValue: exitX,
+        duration: 115,
+        useNativeDriver: USE_NATIVE_DRIVER,
+      }).start(() => {
+        fn();
+        cardSwipeX.setValue(enterX);
+        Animated.timing(cardSwipeX, {
+          toValue: 0,
+          duration: 185,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }).start(() => {
+          isStackAnimatingRef.current = false;
+        });
+      });
+    },
+    [cardSwipeX, reducedMotionForSwipe]
+  );
+
+  const edgeGesturePanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponderCapture: (_evt, gs) => {
+        const nav = stackNavRef.current;
+        if (!nav || nav.total <= 1 || isStackAnimatingRef.current) return false;
+        if (Math.abs(gs.dx) < 12 || Math.abs(gs.dx) <= Math.abs(gs.dy) * 1.25) return false;
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        const startRelX = gs.x0 - sheetLeftXRef.current;
+        const nearRightEdge = startRelX >= w - 46 && gs.dx < -12 && Boolean(nav.onNext);
+        const nearLeftEdge = startRelX <= 46 && gs.dx > 12 && Boolean(nav.onPrev);
+        return nearRightEdge || nearLeftEdge;
+      },
+      onPanResponderMove: (_evt, gs) => {
+        const nav = stackNavRef.current;
+        const maxDrag = Math.max(280, sheetWidthRef.current || 360) * 0.55;
+        let dx = gs.dx;
+        if (dx < 0 && !nav?.onNext) dx = 0;
+        if (dx > 0 && !nav?.onPrev) dx = 0;
+        const clamped = Math.max(-maxDrag, Math.min(maxDrag, dx));
+        cardSwipeX.setValue(clamped);
+      },
+      onPanResponderRelease: (_evt, gs) => {
+        const nav = stackNavRef.current;
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        const threshold = Math.min(82, Math.max(54, Math.round(w * 0.22)));
+        if ((gs.dx <= -threshold || gs.vx < -0.55) && nav?.onNext) {
+          triggerStackNavigate('next');
+        } else if ((gs.dx >= threshold || gs.vx > 0.55) && nav?.onPrev) {
+          triggerStackNavigate('prev');
+        } else {
+          Animated.spring(cardSwipeX, {
+            toValue: 0,
+            bounciness: 5,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(cardSwipeX, {
+          toValue: 0,
+          bounciness: 5,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }).start();
+      },
+    })
+  ).current;
+
+  const rightTabPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () =>
+        Boolean(stackNavRef.current?.onNext) && !isStackAnimatingRef.current,
+      onMoveShouldSetPanResponder: (_evt, gs) =>
+        Boolean(stackNavRef.current?.onNext) &&
+        !isStackAnimatingRef.current &&
+        Math.abs(gs.dx) > 4,
+      onPanResponderMove: (_evt, gs) => {
+        const maxDrag = Math.max(280, sheetWidthRef.current || 360) * 0.55;
+        cardSwipeX.setValue(Math.min(0, Math.max(-maxDrag, gs.dx)));
+      },
+      onPanResponderRelease: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        const threshold = Math.min(82, Math.max(54, Math.round(w * 0.22)));
+        const isTap = Math.abs(gs.dx) < 8 && Math.abs(gs.dy) < 8;
+        if (isTap || gs.dx <= -threshold || gs.vx < -0.55) {
+          triggerStackNavigate('next');
+        } else {
+          Animated.spring(cardSwipeX, {
+            toValue: 0,
+            bounciness: 5,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(cardSwipeX, {
+          toValue: 0,
+          bounciness: 5,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }).start();
+      },
+    })
+  ).current;
+
+  const leftTabPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () =>
+        Boolean(stackNavRef.current?.onPrev) && !isStackAnimatingRef.current,
+      onMoveShouldSetPanResponder: (_evt, gs) =>
+        Boolean(stackNavRef.current?.onPrev) &&
+        !isStackAnimatingRef.current &&
+        Math.abs(gs.dx) > 4,
+      onPanResponderMove: (_evt, gs) => {
+        const maxDrag = Math.max(280, sheetWidthRef.current || 360) * 0.55;
+        cardSwipeX.setValue(Math.max(0, Math.min(maxDrag, gs.dx)));
+      },
+      onPanResponderRelease: (_evt, gs) => {
+        const w = Math.max(280, sheetWidthRef.current || 360);
+        const threshold = Math.min(82, Math.max(54, Math.round(w * 0.22)));
+        const isTap = Math.abs(gs.dx) < 8 && Math.abs(gs.dy) < 8;
+        if (isTap || gs.dx >= threshold || gs.vx > 0.55) {
+          triggerStackNavigate('prev');
+        } else {
+          Animated.spring(cardSwipeX, {
+            toValue: 0,
+            bounciness: 5,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(cardSwipeX, {
+          toValue: 0,
+          bounciness: 5,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }).start();
+      },
+    })
+  ).current;
 
   useEffect(() => {
     if (Platform.OS !== 'web' || !visible || !stackNav || stackNav.total <= 1) return undefined;
@@ -160,15 +330,15 @@ export function PotholeDetailModal({
       if (tag === 'INPUT' || tag === 'TEXTAREA' || ev?.target?.isContentEditable) return;
       if (ev.key === 'ArrowLeft' && stackNav.onPrev) {
         ev.preventDefault();
-        stackNav.onPrev();
+        triggerStackNavigate('prev');
       } else if (ev.key === 'ArrowRight' && stackNav.onNext) {
         ev.preventDefault();
-        stackNav.onNext();
+        triggerStackNavigate('next');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [visible, stackNav]);
+  }, [visible, stackNav, triggerStackNavigate]);
   const insets = useSafeAreaInsets();
   const {
     colors,
@@ -1499,6 +1669,12 @@ export function PotholeDetailModal({
 
         {/* Bottom Sheet / Cartão adaptável ao conteúdo */}
         <Animated.View
+          onLayout={(e) => {
+            if (e.nativeEvent.layout.width > 0) {
+              sheetWidthRef.current = e.nativeEvent.layout.width;
+              sheetLeftXRef.current = e.nativeEvent.layout.x;
+            }
+          }}
           style={[
             styles.sheetContainer,
             cardShadow,
@@ -1512,10 +1688,17 @@ export function PotholeDetailModal({
             },
           ]}
         >
-          <KeyboardAvoidingView
-            style={styles.sheetInner}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          <Animated.View
+            {...edgeGesturePanResponder.panHandlers}
+            style={[
+              styles.sheetSwipeContent,
+              { transform: [{ translateX: cardSwipeX }] },
+            ]}
           >
+            <KeyboardAvoidingView
+              style={styles.sheetInner}
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            >
             {/* Zona exclusiva de arraste no topo (alça + cabeçalho) */}
             <View
               {...sheetPanResponder.panHandlers}
@@ -1585,11 +1768,7 @@ export function PotholeDetailModal({
                   ]}
                 >
                   <Pressable
-                    onPress={() => {
-                      if (!stackNav.onPrev) return;
-                      hapticSelection();
-                      stackNav.onPrev();
-                    }}
+                    onPress={() => triggerStackNavigate('prev')}
                     disabled={!stackNav.onPrev}
                     accessibilityRole="button"
                     accessibilityLabel="Relato anterior da pilha"
@@ -1616,11 +1795,7 @@ export function PotholeDetailModal({
                   </Text>
 
                   <Pressable
-                    onPress={() => {
-                      if (!stackNav.onNext) return;
-                      hapticSelection();
-                      stackNav.onNext();
-                    }}
+                    onPress={() => triggerStackNavigate('next')}
                     disabled={!stackNav.onNext}
                     accessibilityRole="button"
                     accessibilityLabel="Próximo relato da pilha"
@@ -3282,6 +3457,41 @@ export function PotholeDetailModal({
               ) : null}
             </ScrollView>
           </KeyboardAvoidingView>
+          </Animated.View>
+
+          {stackNav && stackNav.total > 1 && stackNav.onPrev ? (
+            <View
+              {...leftTabPanResponder.panHandlers}
+              accessibilityRole="button"
+              accessibilityLabel="Arraste ou toque para relato anterior"
+              style={[
+                styles.edgePullTab,
+                styles.edgePullTabLeft,
+                cardShadow,
+                Platform.OS === 'web' ? { cursor: 'pointer' } : null,
+                { backgroundColor: colors.primary },
+              ]}
+            >
+              <FontAwesome6 name="chevron-left" size={14} color={colors.primaryText} />
+            </View>
+          ) : null}
+
+          {stackNav && stackNav.total > 1 && stackNav.onNext ? (
+            <View
+              {...rightTabPanResponder.panHandlers}
+              accessibilityRole="button"
+              accessibilityLabel="Arraste ou toque para próximo relato"
+              style={[
+                styles.edgePullTab,
+                styles.edgePullTabRight,
+                cardShadow,
+                Platform.OS === 'web' ? { cursor: 'pointer' } : null,
+                { backgroundColor: colors.primary },
+              ]}
+            >
+              <FontAwesome6 name="chevron-right" size={14} color={colors.primaryText} />
+            </View>
+          ) : null}
         </Animated.View>
 
         <UndoSnackbar
@@ -3481,6 +3691,32 @@ const styles = StyleSheet.create({
   sheetInner: {
     flexShrink: 1,
     flexGrow: 0,
+  },
+  sheetSwipeContent: {
+    flexShrink: 1,
+    flexGrow: 0,
+    width: '100%',
+  },
+  edgePullTab: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -38,
+    width: 28,
+    height: 76,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 30,
+    opacity: 0.9,
+  },
+  edgePullTabLeft: {
+    left: 0,
+    borderTopRightRadius: 16,
+    borderBottomRightRadius: 16,
+  },
+  edgePullTabRight: {
+    right: 0,
+    borderTopLeftRadius: 16,
+    borderBottomLeftRadius: 16,
   },
   sheetScroll: {
     flexGrow: 0,

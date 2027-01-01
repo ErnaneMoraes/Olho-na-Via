@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.33';
-export const APP_BUILD_TAG = '2027.01.01-stack-drawer-desktop-and-modal-nav';
+export const APP_VERSION = '1.9.34';
+export const APP_BUILD_TAG = '2027.01.01-modal-edge-swipe-pull-tabs';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.34',
+    date: '01/01/2027',
+    title: 'Arraste pela Borda e Orelhas Puxáveis no Modal do Relato',
+    highlights: [
+      'Ao abrir um relato a partir de uma pilha de fotos, agora é possível arrastar pela borda direita/esquerda (faixa ativa de 46px) para avançar ou voltar entre os relatos do trecho, mantendo o centro da tela livre para rolagem vertical.',
+      'Adicionadas orelhas laterais discretas (‹ / ›) que podem ser tocadas ou puxadas no Web PC, Web Celular e App Android, com transição suave de slide lateral.',
+    ],
+  },
   {
     version: '1.9.33',
     date: '01/01/2027',
