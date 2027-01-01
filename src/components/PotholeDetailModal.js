@@ -1635,6 +1635,7 @@ export function PotholeDetailModal({
           address: addr,
           comment: pothole.comment?.trim() || '',
           categoryLabel: typeMeta.label,
+          severityKey: isFixed ? 'fixed' : pothole.severity || 'medium',
           severityLabel: isFixed ? 'Reparo Confirmado' : `Gravidade ${sevMeta.label}`,
           authorLabel,
           dateLabel: pothole.createdAt || '',

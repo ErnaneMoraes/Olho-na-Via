@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.42';
-export const APP_BUILD_TAG = '2027.01.01-report-share-card-9x16-instagram-pin';
+export const APP_VERSION = '1.9.43';
+export const APP_BUILD_TAG = '2027.01.01-report-share-card-floating-modal';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.43',
+    date: '01/01/2027',
+    title: 'Cartão 9:16 com Mapa Tela Cheia e Modal Flutuante do App',
+    highlights: [
+      'A imagem de compartilhamento agora exibe o mapa OpenStreetMap cobrindo 100% do fundo 9:16 com um modal flutuante idêntico ao Olho na Via (#F1F3F4 com sub-cards brancos, alça superior, foto, pills de tipo e gravidade, endereço, autor/confirmações, comentário opcional e rodapé da marca).',
+      'Pino posicionado dinamicamente no espaço livre entre a pílula de status e o topo do modal, mantendo todas as áreas seguras do Instagram Stories.',
+    ],
+  },
   {
     version: '1.9.42',
     date: '01/01/2027',

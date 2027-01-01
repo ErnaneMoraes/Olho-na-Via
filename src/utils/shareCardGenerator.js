@@ -704,15 +704,24 @@ function drawMapPinMarker(ctx, tipX, tipY, palette) {
   }
 }
 
+function getReportSeverityPalette(severityKey) {
+  if (severityKey === 'fixed' || severityKey === 'low') {
+    return { bg: '#DCFCE7', text: '#15803D' };
+  }
+  if (severityKey === 'high') {
+    return { bg: '#FEE2E2', text: '#B91C1C' };
+  }
+  return { bg: '#FEF3C7', text: '#92400E' };
+}
+
 /**
- * Gera PNG 1080x1920 (9:16 — otimizado para Instagram Stories / WhatsApp Status)
- * no navegador para Opção 1 — Cartão Dividido Clássico.
+ * Gera PNG 1080x1920 (9:16 — Instagram Stories / WhatsApp Status)
+ * no navegador para Opção A — Mapa Tela Cheia + Modal Flutuante do App.
  */
 export async function generateReportShareCardPngBlobWeb(reportData) {
   if (typeof document === 'undefined') return null;
   const W = 1080;
   const H = 1920;
-  const mapH = 850;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -734,6 +743,7 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
         ? 'rgba(217, 119, 6, 0.14)'
         : 'rgba(220, 38, 38, 0.14)';
 
+  const sevPalette = getReportSeverityPalette(data.severityKey);
   const statusLabel = String(data.statusLabel || palette.defaultLabel);
   const lat = Number(data.latitude);
   const lng = Number(data.longitude);
@@ -750,39 +760,65 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
   const footerUrl = 'ernanemoraes.github.io/Olho-na-Via';
   const fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 
-  // Base branca
-  ctx.fillStyle = '#FFFFFF';
+  // Pré-cálculo dinâmico da altura do modal flutuante para centralizar o pino acima dele
+  const modalX = 40;
+  const modalW = W - modalX * 2;
+  const modalPad = 24;
+  const innerW = modalW - modalPad * 2;
+  const cardGap = 18;
+  const modalBottom = 1680;
+  const handleBlockH = 44;
+  const photoH = hasComment ? 404 : 476;
+
+  ctx.font = `700 31px ${fontFamily}`;
+  const addrLines = wrapTextLines(ctx, address, innerW - 86, 2);
+  const addrLineCount = Math.max(1, addrLines.length);
+  const metaCardH = 24 + 44 + 18 + addrLineCount * 40 + 18 + 2 + 16 + 26 + 22;
+
+  let quoteLines = [];
+  let commentCardH = 0;
+  if (hasComment) {
+    ctx.font = `500 25px ${fontFamily}`;
+    quoteLines = wrapTextLines(ctx, `“${comment}”`, innerW - 44, 3);
+    commentCardH = 20 + quoteLines.length * 34 + 20;
+  }
+
+  const brandCardH = 76;
+  const modalH =
+    handleBlockH +
+    photoH +
+    cardGap +
+    metaCardH +
+    (hasComment ? cardGap + commentCardH : 0) +
+    cardGap +
+    brandCardH +
+    modalPad;
+  const modalY = Math.max(580, modalBottom - modalH);
+
+  // Ponta do pino centralizada opticamente entre a pill de status e o topo do modal
+  const pinX = W / 2;
+  const pinY = Math.round(Math.max(430, Math.min(550, (274 + modalY) / 2 + 30)));
+
+  // Fundo mapa em tela cheia (0, 0, W, H)
+  ctx.fillStyle = '#EFECE6';
   ctx.fillRect(0, 0, W, H);
 
-  // Metade superior: Mapa edge-to-edge (9:16 Instagram)
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, W, mapH);
-  ctx.clip();
-  ctx.fillStyle = '#EFECE6';
-  ctx.fillRect(0, 0, W, mapH);
-
-  // Malha sutil de vias atrás dos tiles
   ctx.strokeStyle = '#E2DDD3';
   ctx.lineWidth = 10;
   for (let gx = 90; gx < W; gx += 180) {
     ctx.beginPath();
     ctx.moveTo(gx, 0);
-    ctx.lineTo(gx - 34, mapH);
+    ctx.lineTo(gx - 56, H);
     ctx.stroke();
   }
-  for (let gy = 90; gy < mapH; gy += 150) {
+  for (let gy = 90; gy < H; gy += 160) {
     ctx.beginPath();
     ctx.moveTo(0, gy);
-    ctx.lineTo(W, gy - 26);
+    ctx.lineTo(W, gy - 32);
     ctx.stroke();
   }
 
-  // Ponta do pino posicionada no centro visual seguro do mapa
-  const pinX = W / 2;
-  const pinY = Math.round(mapH * 0.62);
-
-  // Tiles reais OpenStreetMap zoom 17
+  // Tiles reais OpenStreetMap zoom 17 cobrindo 100% da tela (inclusive atrás/abaixo do modal)
   if (hasCoords) {
     const zoom = 17;
     const n = Math.pow(2, zoom);
@@ -796,13 +832,13 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
     const jobs = [];
 
     for (let dx = -2; dx <= 2; dx += 1) {
-      for (let dy = -2; dy <= 2; dy += 1) {
+      for (let dy = -2; dy <= 3; dy += 1) {
         const tx = ((baseTileX + dx) % n + n) % n;
         const ty = baseTileY + dy;
         if (ty < 0 || ty >= n) continue;
         const drawX = pinX + (baseTileX + dx - exactX) * tileDraw;
         const drawY = pinY + (baseTileY + dy - exactY) * tileDraw;
-        if (drawX + tileDraw < 0 || drawX > W || drawY + tileDraw < 0 || drawY > mapH) continue;
+        if (drawX + tileDraw < 0 || drawX > W || drawY + tileDraw < 0 || drawY > H) continue;
         const primaryUrl = `https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`;
         const fallbackUrl = `https://a.tile.openstreetmap.fr/osmfr/${zoom}/${tx}/${ty}.png`;
         jobs.push(
@@ -822,65 +858,63 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
     }
   }
 
-  // Degradê suave no topo (contraste com a interface superior do Instagram)
+  // Scrims suaves no topo e na base para contraste com UI do Instagram Stories
   const topScrim = ctx.createLinearGradient(0, 0, 0, 220);
   topScrim.addColorStop(0, 'rgba(15, 23, 42, 0.24)');
   topScrim.addColorStop(1, 'rgba(15, 23, 42, 0)');
   ctx.fillStyle = topScrim;
   ctx.fillRect(0, 0, W, 220);
 
+  const bottomScrim = ctx.createLinearGradient(0, 1560, 0, H);
+  bottomScrim.addColorStop(0, 'rgba(15, 23, 42, 0)');
+  bottomScrim.addColorStop(1, 'rgba(15, 23, 42, 0.34)');
+  ctx.fillStyle = bottomScrim;
+  ctx.fillRect(0, 1560, W, H - 1560);
+
   // Pino moderno ancorado exatamente na coordenada real
   drawMapPinMarker(ctx, pinX, pinY, palette);
 
-  // Safe zone Instagram Stories: status pill no canto superior esquerdo (abaixo da seta de voltar)
-  const padX = 44;
+  // Pill de status no canto superior esquerdo (safe zone Instagram Stories)
   const pillH = 62;
   const pillDisplay = `${palette.prefix}${statusLabel}`;
   ctx.font = `800 28px ${fontFamily}`;
-  const statusPillW = Math.min(540, ctx.measureText(pillDisplay).width + 52);
+  const statusPillW = Math.min(560, ctx.measureText(pillDisplay).width + 52);
   ctx.save();
-  ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.20)';
   ctx.shadowBlur = 16;
   ctx.shadowOffsetY = 4;
-  drawRoundedRect(ctx, padX, 206, statusPillW, pillH, 31);
+  drawRoundedRect(ctx, 44, 206, statusPillW, pillH, 31);
   ctx.fillStyle = palette.pillBg;
   ctx.fill();
   ctx.restore();
   ctx.fillStyle = palette.pillText;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(fitText(ctx, pillDisplay, statusPillW - 44), padX + 26, 206 + pillH / 2 + 1);
+  ctx.fillText(fitText(ctx, pillDisplay, statusPillW - 44), 70, 206 + pillH / 2 + 1);
 
-  // Selo Olho na Via na base esquerda do mapa (livre dos ícones direitos do Instagram)
-  const brandLabel = 'Olho na Via';
-  ctx.font = `800 26px ${fontFamily}`;
-  const brandH = 56;
-  const brandW = ctx.measureText(brandLabel).width + 82;
-  const brandY = mapH - brandH - 26;
+  // Modal flutuante no padrão exato do app (#F1F3F4 + sub-cards brancos)
   ctx.save();
-  ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetY = 4;
-  drawRoundedRect(ctx, padX, brandY, brandW, brandH, 28);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.28)';
+  ctx.shadowBlur = 34;
+  ctx.shadowOffsetY = 12;
+  drawRoundedRect(ctx, modalX, modalY, modalW, modalH, 42);
+  ctx.fillStyle = '#F1F3F4';
   ctx.fill();
   ctx.restore();
-  drawSmallPinIcon(ctx, padX + 34, brandY + brandH / 2, 28, '#1A73E8');
-  ctx.fillStyle = '#0F172A';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(brandLabel, padX + 58, brandY + brandH / 2 + 1);
-  ctx.restore();
+  drawRoundedRect(ctx, modalX, modalY, modalW, modalH, 42);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.90)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
 
-  // Divisor limpo
-  ctx.fillStyle = '#E2E8F0';
-  ctx.fillRect(0, mapH, W, 6);
+  // 1. Alça superior (drag handle)
+  drawRoundedRect(ctx, W / 2 - 48, modalY + 17, 96, 10, 5);
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fill();
 
-  // Metade inferior: Foto em alta qualidade
-  const contentW = W - padX * 2;
-  const photoY = mapH + 40;
-  const photoH = hasComment ? 496 : 610;
+  const innerX = modalX + modalPad;
+  let cy = modalY + handleBlockH;
 
+  // 2. Sub-card da Foto
   let photoImg = null;
   if (data.photoUrl) {
     photoImg = await loadImageWithTimeoutWeb(data.photoUrl, 5000);
@@ -890,108 +924,130 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
   }
 
   ctx.save();
-  drawRoundedRect(ctx, padX, photoY, contentW, photoH, 32);
+  drawRoundedRect(ctx, innerX, cy, innerW, photoH, 28);
   ctx.clip();
   if (photoImg) {
-    drawImageCover(ctx, photoImg, padX, photoY, contentW, photoH);
+    drawImageCover(ctx, photoImg, innerX, cy, innerW, photoH);
   } else {
-    ctx.fillStyle = '#F1F5F9';
-    ctx.fillRect(padX, photoY, contentW, photoH);
-    ctx.fillStyle = '#64748B';
+    ctx.fillStyle = '#E8EAED';
+    ctx.fillRect(innerX, cy, innerW, photoH);
+    ctx.fillStyle = '#5F6368';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `600 30px ${fontFamily}`;
-    ctx.fillText('Foto indisponível', W / 2, photoY + photoH / 2);
+    ctx.font = `600 28px ${fontFamily}`;
+    ctx.fillText('Foto indisponível', W / 2, cy + photoH / 2);
   }
-
-  // Pill de categoria + gravidade dentro da foto
-  const catText = `${categoryLabel} • ${severityLabel}`;
-  ctx.font = `700 25px ${fontFamily}`;
-  const catPillW = Math.min(contentW - 48, ctx.measureText(catText).width + 44);
-  const catPillH = 52;
-  const catPillX = padX + 22;
-  const catPillY = photoY + photoH - 22 - catPillH;
-  drawRoundedRect(ctx, catPillX, catPillY, catPillW, catPillH, 26);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-  ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(fitText(ctx, catText, catPillW - 36), catPillX + 22, catPillY + catPillH / 2 + 1);
   ctx.restore();
 
-  // Borda arredondada da foto
-  drawRoundedRect(ctx, padX, photoY, contentW, photoH, 32);
-  ctx.strokeStyle = '#E2E8F0';
+  drawRoundedRect(ctx, innerX, cy, innerW, photoH, 28);
+  ctx.strokeStyle = '#DADCE0';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Endereço geolocalizado
-  let cursorY = photoY + photoH + 38;
-  drawSmallPinIcon(ctx, padX + 16, cursorY + 18, 32, '#1A73E8');
-  ctx.fillStyle = '#0F172A';
+  cy += photoH + cardGap;
+
+  // 3. Sub-card de Metadados (pills + endereço + autor/confirmações)
+  drawRoundedRect(ctx, innerX, cy, innerW, metaCardH, 28);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.strokeStyle = '#DADCE0';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Linha 1: Pills de Categoria e Gravidade
+  const pillRowY = cy + 24;
+  ctx.font = `700 22px ${fontFamily}`;
+  const catW = Math.min(400, ctx.measureText(categoryLabel).width + 40);
+  drawRoundedRect(ctx, innerX + 24, pillRowY, catW, 44, 22);
+  ctx.fillStyle = '#E8EAED';
+  ctx.fill();
+  ctx.fillStyle = '#202124';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(fitText(ctx, categoryLabel, catW - 32), innerX + 44, pillRowY + 23);
+
+  const sevX = innerX + 24 + catW + 12;
+  const sevW = Math.min(innerW - 48 - catW - 12, ctx.measureText(severityLabel).width + 40);
+  if (sevW > 60) {
+    drawRoundedRect(ctx, sevX, pillRowY, sevW, 44, 22);
+    ctx.fillStyle = sevPalette.bg;
+    ctx.fill();
+    ctx.fillStyle = sevPalette.text;
+    ctx.fillText(fitText(ctx, severityLabel, sevW - 32), sevX + 20, pillRowY + 23);
+  }
+
+  // Linha 2: Endereço geolocalizado
+  const addrY = pillRowY + 44 + 18;
+  drawSmallPinIcon(ctx, innerX + 38, addrY + 18, 30, '#1A73E8');
+  ctx.fillStyle = '#202124';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.font = `700 34px ${fontFamily}`;
-  const addrLines = wrapTextLines(ctx, address, contentW - 48, 2);
+  ctx.font = `700 31px ${fontFamily}`;
   for (let a = 0; a < addrLines.length; a += 1) {
-    ctx.fillText(addrLines[a], padX + 44, cursorY + a * 44);
+    ctx.fillText(addrLines[a], innerX + 64, addrY + a * 40);
   }
-  cursorY += Math.max(1, addrLines.length) * 44 + 20;
 
-  // Comentário opcional do autor ou linha simples de metadados
-  const metaText = dateLabel ? `${authorLabel} • ${dateLabel}` : authorLabel;
+  // Linha 3: Divisor + Autor/Data + Confirmações
+  const divY = addrY + addrLineCount * 40 + 18;
+  ctx.fillStyle = '#E8EAED';
+  ctx.fillRect(innerX + 24, divY, innerW - 48, 2);
+
+  const metaRowY = divY + 16;
+  const metaLeft = dateLabel ? `${authorLabel} • ${dateLabel}` : authorLabel;
+  ctx.textBaseline = 'top';
+  ctx.font = `600 23px ${fontFamily}`;
+  ctx.fillStyle = '#5F6368';
+  ctx.textAlign = 'left';
+  ctx.fillText(fitText(ctx, metaLeft, innerW - 280), innerX + 24, metaRowY);
+
+  ctx.font = `700 23px ${fontFamily}`;
+  ctx.fillStyle = '#1A73E8';
+  ctx.textAlign = 'right';
+  ctx.fillText(confText, innerX + innerW - 24, metaRowY);
+
+  cy += metaCardH + cardGap;
+
+  // 4. Sub-card Opcional de Comentário
   if (hasComment) {
-    ctx.font = `500 27px ${fontFamily}`;
-    const maxQuoteW = contentW - 48;
-    const quoteLines = wrapTextLines(ctx, `“${comment}”`, maxQuoteW, 3);
-    const boxH = 22 + quoteLines.length * 36 + 14 + 28 + 20;
-    const maxBoxH = Math.max(100, 1630 - cursorY);
-    const finalBoxH = Math.min(boxH, maxBoxH);
-
-    drawRoundedRect(ctx, padX, cursorY, contentW, finalBoxH, 24);
-    ctx.fillStyle = '#F8FAFC';
+    drawRoundedRect(ctx, innerX, cy, innerW, commentCardH, 26);
+    ctx.fillStyle = '#FFFFFF';
     ctx.fill();
-    ctx.strokeStyle = '#E2E8F0';
+    ctx.strokeStyle = '#DADCE0';
     ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.fillStyle = '#334155';
-    ctx.font = `500 27px ${fontFamily}`;
+    ctx.font = `500 25px ${fontFamily}`;
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    let qy = cursorY + 20;
+    let qy = cy + 20;
     for (let q = 0; q < quoteLines.length; q += 1) {
-      if (qy + 34 > cursorY + finalBoxH - 40) break;
-      ctx.fillText(quoteLines[q], padX + 24, qy);
-      qy += 36;
+      ctx.fillText(quoteLines[q], innerX + 22, qy);
+      qy += 34;
     }
-
-    ctx.fillStyle = '#64748B';
-    ctx.font = `600 23px ${fontFamily}`;
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(fitText(ctx, `— ${metaText}`, maxQuoteW), padX + 24, cursorY + finalBoxH - 18);
-  } else {
-    ctx.fillStyle = '#64748B';
-    ctx.font = `600 26px ${fontFamily}`;
-    ctx.textBaseline = 'top';
-    ctx.fillText(fitText(ctx, metaText, contentW - 48), padX + 44, cursorY);
+    cy += commentCardH + cardGap;
   }
 
-  // Rodapé na safe zone superior aos botões do Instagram Stories
-  const footerLineY = 1650;
-  ctx.fillStyle = '#E2E8F0';
-  ctx.fillRect(padX, footerLineY, contentW, 2);
+  // 5. Sub-card Rodapé da Marca
+  drawRoundedRect(ctx, innerX, cy, innerW, brandCardH, 26);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.strokeStyle = '#DADCE0';
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
-  ctx.textBaseline = 'middle';
-  ctx.font = `600 25px ${fontFamily}`;
-  ctx.fillStyle = '#64748B';
+  const brandMidY = cy + brandCardH / 2;
+  drawSmallPinIcon(ctx, innerX + 40, brandMidY, 30, '#1A73E8');
+  ctx.fillStyle = '#202124';
   ctx.textAlign = 'left';
-  ctx.fillText(confText, padX, footerLineY + 46);
+  ctx.textBaseline = 'middle';
+  ctx.font = `800 26px ${fontFamily}`;
+  ctx.fillText('Olho na Via', innerX + 66, brandMidY + 1);
 
-  ctx.font = `700 25px ${fontFamily}`;
   ctx.fillStyle = '#1A73E8';
   ctx.textAlign = 'right';
-  ctx.fillText(footerUrl, W - padX, footerLineY + 46);
+  ctx.font = `700 23px ${fontFamily}`;
+  ctx.fillText(footerUrl, innerX + innerW - 26, brandMidY + 1);
 
   try {
     return await new Promise((resolve) => {
@@ -1004,7 +1060,7 @@ export async function generateReportShareCardPngBlobWeb(reportData) {
 
 /**
  * Gera HTML autossuficiente (sem depender de Function.toString no Hermes) para renderizar
- * o cartão de relato Opção 1 (1080x1920 — 9:16 Instagram Stories) dentro do WebView nativo.
+ * o cartão de relato Opção A (1080x1920 — Mapa Tela Cheia + Modal Flutuante) no WebView nativo.
  */
 export function buildReportShareCardHtml(reportData) {
   const safeJson = JSON.stringify(reportData || {}).replace(/</g, '\\u003c');
@@ -1219,15 +1275,25 @@ export function buildReportShareCardHtml(reportData) {
         };
       }
 
+      function getSeverityPalette(severityKey) {
+        if (severityKey === 'fixed' || severityKey === 'low') {
+          return { bg: '#DCFCE7', text: '#15803D' };
+        }
+        if (severityKey === 'high') {
+          return { bg: '#FEE2E2', text: '#B91C1C' };
+        }
+        return { bg: '#FEF3C7', text: '#92400E' };
+      }
+
       (async function () {
         try {
           var data = ${safeJson};
           var W = 1080;
           var H = 1920;
-          var mapH = 850;
           var canvas = document.getElementById('c');
           var ctx = canvas.getContext('2d');
           var palette = getPalette(data.statusKey);
+          var sevPalette = getSeverityPalette(data.severityKey);
           var statusLabel = String(data.statusLabel || palette.defaultLabel);
           var lat = Number(data.latitude);
           var lng = Number(data.longitude);
@@ -1244,33 +1310,60 @@ export function buildReportShareCardHtml(reportData) {
           var footerUrl = 'ernanemoraes.github.io/Olho-na-Via';
           var fontFamily = 'sans-serif';
 
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, W, H);
+          var modalX = 40;
+          var modalW = W - modalX * 2;
+          var modalPad = 24;
+          var innerW = modalW - modalPad * 2;
+          var cardGap = 18;
+          var modalBottom = 1680;
+          var handleBlockH = 44;
+          var photoH = hasComment ? 404 : 476;
 
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(0, 0, W, mapH);
-          ctx.clip();
+          ctx.font = '700 31px ' + fontFamily;
+          var addrLines = wrapTextLines(ctx, address, innerW - 86, 2);
+          var addrLineCount = Math.max(1, addrLines.length);
+          var metaCardH = 24 + 44 + 18 + addrLineCount * 40 + 18 + 2 + 16 + 26 + 22;
+
+          var quoteLines = [];
+          var commentCardH = 0;
+          if (hasComment) {
+            ctx.font = '500 25px ' + fontFamily;
+            quoteLines = wrapTextLines(ctx, '“' + comment + '”', innerW - 44, 3);
+            commentCardH = 20 + quoteLines.length * 34 + 20;
+          }
+
+          var brandCardH = 76;
+          var modalH =
+            handleBlockH +
+            photoH +
+            cardGap +
+            metaCardH +
+            (hasComment ? cardGap + commentCardH : 0) +
+            cardGap +
+            brandCardH +
+            modalPad;
+          var modalY = Math.max(580, modalBottom - modalH);
+
+          var pinX = W / 2;
+          var pinY = Math.round(Math.max(430, Math.min(550, (274 + modalY) / 2 + 30)));
+
           ctx.fillStyle = '#EFECE6';
-          ctx.fillRect(0, 0, W, mapH);
+          ctx.fillRect(0, 0, W, H);
 
           ctx.strokeStyle = '#E2DDD3';
           ctx.lineWidth = 10;
           for (var gx = 90; gx < W; gx += 180) {
             ctx.beginPath();
             ctx.moveTo(gx, 0);
-            ctx.lineTo(gx - 34, mapH);
+            ctx.lineTo(gx - 56, H);
             ctx.stroke();
           }
-          for (var gy = 90; gy < mapH; gy += 150) {
+          for (var gy = 90; gy < H; gy += 160) {
             ctx.beginPath();
             ctx.moveTo(0, gy);
-            ctx.lineTo(W, gy - 26);
+            ctx.lineTo(W, gy - 32);
             ctx.stroke();
           }
-
-          var pinX = W / 2;
-          var pinY = Math.round(mapH * 0.62);
 
           if (hasCoords) {
             var zoom = 17;
@@ -1284,13 +1377,13 @@ export function buildReportShareCardHtml(reportData) {
             var jobs = [];
 
             for (var dx = -2; dx <= 2; dx++) {
-              for (var dy = -2; dy <= 2; dy++) {
+              for (var dy = -2; dy <= 3; dy++) {
                 var tx = ((baseTileX + dx) % n + n) % n;
                 var ty = baseTileY + dy;
                 if (ty < 0 || ty >= n) continue;
                 var drawX = pinX + (baseTileX + dx - exactX) * tileDraw;
                 var drawY = pinY + (baseTileY + dy - exactY) * tileDraw;
-                if (drawX + tileDraw < 0 || drawX > W || drawY + tileDraw < 0 || drawY > mapH) continue;
+                if (drawX + tileDraw < 0 || drawX > W || drawY + tileDraw < 0 || drawY > H) continue;
                 (function (ux, uy, px, py) {
                   var primaryUrl = 'https://tile.openstreetmap.org/' + zoom + '/' + ux + '/' + uy + '.png';
                   var fallbackUrl = 'https://a.tile.openstreetmap.fr/osmfr/' + zoom + '/' + ux + '/' + uy + '.png';
@@ -1318,52 +1411,50 @@ export function buildReportShareCardHtml(reportData) {
           ctx.fillStyle = topScrim;
           ctx.fillRect(0, 0, W, 220);
 
+          var bottomScrim = ctx.createLinearGradient(0, 1560, 0, H);
+          bottomScrim.addColorStop(0, 'rgba(15, 23, 42, 0)');
+          bottomScrim.addColorStop(1, 'rgba(15, 23, 42, 0.34)');
+          ctx.fillStyle = bottomScrim;
+          ctx.fillRect(0, 1560, W, H - 1560);
+
           drawMapPinMarker(ctx, pinX, pinY, palette);
 
-          var padX = 44;
           var pillH = 62;
           var pillDisplay = palette.prefix + statusLabel;
           ctx.font = '800 28px ' + fontFamily;
-          var statusPillW = Math.min(540, ctx.measureText(pillDisplay).width + 52);
+          var statusPillW = Math.min(560, ctx.measureText(pillDisplay).width + 52);
           ctx.save();
-          ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+          ctx.shadowColor = 'rgba(15, 23, 42, 0.20)';
           ctx.shadowBlur = 16;
           ctx.shadowOffsetY = 4;
-          drawRoundedRect(ctx, padX, 206, statusPillW, pillH, 31);
+          drawRoundedRect(ctx, 44, 206, statusPillW, pillH, 31);
           ctx.fillStyle = palette.pillBg;
           ctx.fill();
           ctx.restore();
           ctx.fillStyle = palette.pillText;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(fitText(ctx, pillDisplay, statusPillW - 44), padX + 26, 206 + pillH / 2 + 1);
+          ctx.fillText(fitText(ctx, pillDisplay, statusPillW - 44), 70, 206 + pillH / 2 + 1);
 
-          var brandLabel = 'Olho na Via';
-          ctx.font = '800 26px ' + fontFamily;
-          var brandH = 56;
-          var brandW = ctx.measureText(brandLabel).width + 82;
-          var brandY = mapH - brandH - 26;
           ctx.save();
-          ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
-          ctx.shadowBlur = 14;
-          ctx.shadowOffsetY = 4;
-          drawRoundedRect(ctx, padX, brandY, brandW, brandH, 28);
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+          ctx.shadowColor = 'rgba(15, 23, 42, 0.28)';
+          ctx.shadowBlur = 34;
+          ctx.shadowOffsetY = 12;
+          drawRoundedRect(ctx, modalX, modalY, modalW, modalH, 42);
+          ctx.fillStyle = '#F1F3F4';
           ctx.fill();
           ctx.restore();
-          drawSmallPinIcon(ctx, padX + 34, brandY + brandH / 2, 28, '#1A73E8');
-          ctx.fillStyle = '#0F172A';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(brandLabel, padX + 58, brandY + brandH / 2 + 1);
-          ctx.restore();
+          drawRoundedRect(ctx, modalX, modalY, modalW, modalH, 42);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.90)';
+          ctx.lineWidth = 3;
+          ctx.stroke();
 
-          ctx.fillStyle = '#E2E8F0';
-          ctx.fillRect(0, mapH, W, 6);
+          drawRoundedRect(ctx, W / 2 - 48, modalY + 17, 96, 10, 5);
+          ctx.fillStyle = '#CBD5E1';
+          ctx.fill();
 
-          var contentW = W - padX * 2;
-          var photoY = mapH + 40;
-          var photoH = hasComment ? 496 : 610;
+          var innerX = modalX + modalPad;
+          var cy = modalY + handleBlockH;
 
           var photoImg = data.photoUrl ? await loadImage(data.photoUrl, 5000) : null;
           if (!photoImg && data.fallbackPhotoUrl && data.fallbackPhotoUrl !== data.photoUrl) {
@@ -1371,103 +1462,124 @@ export function buildReportShareCardHtml(reportData) {
           }
 
           ctx.save();
-          drawRoundedRect(ctx, padX, photoY, contentW, photoH, 32);
+          drawRoundedRect(ctx, innerX, cy, innerW, photoH, 28);
           ctx.clip();
           if (photoImg) {
-            drawImageCover(ctx, photoImg, padX, photoY, contentW, photoH);
+            drawImageCover(ctx, photoImg, innerX, cy, innerW, photoH);
           } else {
-            ctx.fillStyle = '#F1F5F9';
-            ctx.fillRect(padX, photoY, contentW, photoH);
-            ctx.fillStyle = '#64748B';
+            ctx.fillStyle = '#E8EAED';
+            ctx.fillRect(innerX, cy, innerW, photoH);
+            ctx.fillStyle = '#5F6368';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.font = '600 30px ' + fontFamily;
-            ctx.fillText('Foto indisponível', W / 2, photoY + photoH / 2);
+            ctx.font = '600 28px ' + fontFamily;
+            ctx.fillText('Foto indisponível', W / 2, cy + photoH / 2);
           }
-
-          var catText = categoryLabel + ' • ' + severityLabel;
-          ctx.font = '700 25px ' + fontFamily;
-          var catPillW = Math.min(contentW - 48, ctx.measureText(catText).width + 44);
-          var catPillH = 52;
-          var catPillX = padX + 22;
-          var catPillY = photoY + photoH - 22 - catPillH;
-          drawRoundedRect(ctx, catPillX, catPillY, catPillW, catPillH, 26);
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-          ctx.fill();
-          ctx.fillStyle = '#FFFFFF';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(fitText(ctx, catText, catPillW - 36), catPillX + 22, catPillY + catPillH / 2 + 1);
           ctx.restore();
 
-          drawRoundedRect(ctx, padX, photoY, contentW, photoH, 32);
-          ctx.strokeStyle = '#E2E8F0';
+          drawRoundedRect(ctx, innerX, cy, innerW, photoH, 28);
+          ctx.strokeStyle = '#DADCE0';
           ctx.lineWidth = 2;
           ctx.stroke();
 
-          var cursorY = photoY + photoH + 38;
-          drawSmallPinIcon(ctx, padX + 16, cursorY + 18, 32, '#1A73E8');
-          ctx.fillStyle = '#0F172A';
+          cy += photoH + cardGap;
+
+          drawRoundedRect(ctx, innerX, cy, innerW, metaCardH, 28);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.strokeStyle = '#DADCE0';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          var pillRowY = cy + 24;
+          ctx.font = '700 22px ' + fontFamily;
+          var catW = Math.min(400, ctx.measureText(categoryLabel).width + 40);
+          drawRoundedRect(ctx, innerX + 24, pillRowY, catW, 44, 22);
+          ctx.fillStyle = '#E8EAED';
+          ctx.fill();
+          ctx.fillStyle = '#202124';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(fitText(ctx, categoryLabel, catW - 32), innerX + 44, pillRowY + 23);
+
+          var sevX = innerX + 24 + catW + 12;
+          var sevW = Math.min(innerW - 48 - catW - 12, ctx.measureText(severityLabel).width + 40);
+          if (sevW > 60) {
+            drawRoundedRect(ctx, sevX, pillRowY, sevW, 44, 22);
+            ctx.fillStyle = sevPalette.bg;
+            ctx.fill();
+            ctx.fillStyle = sevPalette.text;
+            ctx.fillText(fitText(ctx, severityLabel, sevW - 32), sevX + 20, pillRowY + 23);
+          }
+
+          var addrY = pillRowY + 44 + 18;
+          drawSmallPinIcon(ctx, innerX + 38, addrY + 18, 30, '#1A73E8');
+          ctx.fillStyle = '#202124';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'top';
-          ctx.font = '700 34px ' + fontFamily;
-          var addrLines = wrapTextLines(ctx, address, contentW - 48, 2);
+          ctx.font = '700 31px ' + fontFamily;
           for (var a = 0; a < addrLines.length; a++) {
-            ctx.fillText(addrLines[a], padX + 44, cursorY + a * 44);
+            ctx.fillText(addrLines[a], innerX + 64, addrY + a * 40);
           }
-          cursorY += Math.max(1, addrLines.length) * 44 + 20;
 
-          var metaText = dateLabel ? authorLabel + ' • ' + dateLabel : authorLabel;
+          var divY = addrY + addrLineCount * 40 + 18;
+          ctx.fillStyle = '#E8EAED';
+          ctx.fillRect(innerX + 24, divY, innerW - 48, 2);
+
+          var metaRowY = divY + 16;
+          var metaLeft = dateLabel ? authorLabel + ' • ' + dateLabel : authorLabel;
+          ctx.textBaseline = 'top';
+          ctx.font = '600 23px ' + fontFamily;
+          ctx.fillStyle = '#5F6368';
+          ctx.textAlign = 'left';
+          ctx.fillText(fitText(ctx, metaLeft, innerW - 280), innerX + 24, metaRowY);
+
+          ctx.font = '700 23px ' + fontFamily;
+          ctx.fillStyle = '#1A73E8';
+          ctx.textAlign = 'right';
+          ctx.fillText(confText, innerX + innerW - 24, metaRowY);
+
+          cy += metaCardH + cardGap;
+
           if (hasComment) {
-            ctx.font = '500 27px ' + fontFamily;
-            var maxQuoteW = contentW - 48;
-            var quoteLines = wrapTextLines(ctx, '“' + comment + '”', maxQuoteW, 3);
-            var boxH = 22 + quoteLines.length * 36 + 14 + 28 + 20;
-            var maxBoxH = Math.max(100, 1630 - cursorY);
-            var finalBoxH = Math.min(boxH, maxBoxH);
-
-            drawRoundedRect(ctx, padX, cursorY, contentW, finalBoxH, 24);
-            ctx.fillStyle = '#F8FAFC';
+            drawRoundedRect(ctx, innerX, cy, innerW, commentCardH, 26);
+            ctx.fillStyle = '#FFFFFF';
             ctx.fill();
-            ctx.strokeStyle = '#E2E8F0';
+            ctx.strokeStyle = '#DADCE0';
             ctx.lineWidth = 2;
             ctx.stroke();
 
             ctx.fillStyle = '#334155';
-            ctx.font = '500 27px ' + fontFamily;
+            ctx.font = '500 25px ' + fontFamily;
+            ctx.textAlign = 'left';
             ctx.textBaseline = 'top';
-            var qy = cursorY + 20;
+            var qy = cy + 20;
             for (var q = 0; q < quoteLines.length; q++) {
-              if (qy + 34 > cursorY + finalBoxH - 40) break;
-              ctx.fillText(quoteLines[q], padX + 24, qy);
-              qy += 36;
+              ctx.fillText(quoteLines[q], innerX + 22, qy);
+              qy += 34;
             }
-
-            ctx.fillStyle = '#64748B';
-            ctx.font = '600 23px ' + fontFamily;
-            ctx.textBaseline = 'bottom';
-            ctx.fillText(fitText(ctx, '— ' + metaText, maxQuoteW), padX + 24, cursorY + finalBoxH - 18);
-          } else {
-            ctx.fillStyle = '#64748B';
-            ctx.font = '600 26px ' + fontFamily;
-            ctx.textBaseline = 'top';
-            ctx.fillText(fitText(ctx, metaText, contentW - 48), padX + 44, cursorY);
+            cy += commentCardH + cardGap;
           }
 
-          var footerLineY = 1650;
-          ctx.fillStyle = '#E2E8F0';
-          ctx.fillRect(padX, footerLineY, contentW, 2);
+          drawRoundedRect(ctx, innerX, cy, innerW, brandCardH, 26);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.strokeStyle = '#DADCE0';
+          ctx.lineWidth = 2;
+          ctx.stroke();
 
-          ctx.textBaseline = 'middle';
-          ctx.font = '600 25px ' + fontFamily;
-          ctx.fillStyle = '#64748B';
+          var brandMidY = cy + brandCardH / 2;
+          drawSmallPinIcon(ctx, innerX + 40, brandMidY, 30, '#1A73E8');
+          ctx.fillStyle = '#202124';
           ctx.textAlign = 'left';
-          ctx.fillText(confText, padX, footerLineY + 46);
+          ctx.textBaseline = 'middle';
+          ctx.font = '800 26px ' + fontFamily;
+          ctx.fillText('Olho na Via', innerX + 66, brandMidY + 1);
 
-          ctx.font = '700 25px ' + fontFamily;
           ctx.fillStyle = '#1A73E8';
           ctx.textAlign = 'right';
-          ctx.fillText(footerUrl, W - padX, footerLineY + 46);
+          ctx.font = '700 23px ' + fontFamily;
+          ctx.fillText(footerUrl, innerX + innerW - 26, brandMidY + 1);
 
           postResult(canvas.toDataURL('image/png', 1.0));
         } catch (e) {
