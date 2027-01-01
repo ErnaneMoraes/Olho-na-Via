@@ -157,7 +157,6 @@ export function PotholeDetailModal({
   const sheetWidthRef = useRef(520);
   const sheetLeftXRef = useRef(0);
   const [sheetWidth, setSheetWidth] = useState(520);
-  const [isStackSwipeActive, setIsStackSwipeActive] = useState(false);
   const isStackAnimatingRef = useRef(false);
 
   const pulseEdgeTabs = useCallback(
@@ -189,7 +188,6 @@ export function PotholeDetailModal({
     if (!visible) {
       cardSwipeX.setValue(0);
       isStackAnimatingRef.current = false;
-      setIsStackSwipeActive(false);
       hasPulsedForOpenRef.current = false;
       return;
     }
@@ -219,7 +217,6 @@ export function PotholeDetailModal({
         return;
       }
       isStackAnimatingRef.current = true;
-      setIsStackSwipeActive(true);
       const w = Math.max(280, sheetWidthRef.current || 360);
       const targetX = direction === 'next' ? -w : w;
       Animated.timing(cardSwipeX, {
@@ -231,7 +228,6 @@ export function PotholeDetailModal({
         requestAnimationFrame(() => {
           cardSwipeX.setValue(0);
           isStackAnimatingRef.current = false;
-          setIsStackSwipeActive(false);
         });
       });
     },
@@ -243,29 +239,21 @@ export function PotholeDetailModal({
     if (!nav || nav.total <= 1 || isStackAnimatingRef.current) return false;
     const absDx = Math.abs(gs.dx);
     const absDy = Math.abs(gs.dy);
-    if (absDx < 6 || absDx <= absDy * 1.15) return false;
-    const w = Math.max(280, sheetWidthRef.current || 360);
-    const startRelX = gs.x0 - sheetLeftXRef.current;
-    const edgeZone = Math.min(140, Math.max(96, Math.round(w * 0.32)));
-    const nearRightEdge = startRelX >= w - edgeZone && gs.dx < -6 && Boolean(nav.onNext);
-    const nearLeftEdge = startRelX <= edgeZone && gs.dx > 6 && Boolean(nav.onPrev);
-    const strongSwipeAnywhere =
-      absDx >= 16 &&
-      absDx > absDy * 1.4 &&
-      ((gs.dx < 0 && Boolean(nav.onNext)) || (gs.dx > 0 && Boolean(nav.onPrev)));
-    if (nearRightEdge || nearLeftEdge || strongSwipeAnywhere) {
-      edgeTabOpacity.setValue(0.88);
-      setIsStackSwipeActive(true);
-      return true;
-    }
-    return false;
+    if (absDx < 8 || absDx <= absDy * 1.15) return false;
+    const canGoNext = gs.dx < 0 && Boolean(nav.onNext);
+    const canGoPrev = gs.dx > 0 && Boolean(nav.onPrev);
+    if (!canGoNext && !canGoPrev) return false;
+    edgeTabOpacity.setValue(0.88);
+    return true;
   };
 
   const edgeGesturePanResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
+      onStartShouldSetPanResponderCapture: () => false,
       onMoveShouldSetPanResponderCapture: (_evt, gs) => shouldClaimEdgeGesture(gs),
       onMoveShouldSetPanResponder: (_evt, gs) => shouldClaimEdgeGesture(gs),
+      onShouldBlockNativeResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_evt, gs) => {
         const nav = stackNavRef.current;
@@ -289,9 +277,7 @@ export function PotholeDetailModal({
             toValue: 0,
             bounciness: 4,
             useNativeDriver: USE_NATIVE_DRIVER,
-          }).start(() => {
-            if (!isStackAnimatingRef.current) setIsStackSwipeActive(false);
-          });
+          }).start();
         }
         pulseEdgeTabs(350);
       },
@@ -300,9 +286,7 @@ export function PotholeDetailModal({
           toValue: 0,
           bounciness: 4,
           useNativeDriver: USE_NATIVE_DRIVER,
-        }).start(() => {
-          if (!isStackAnimatingRef.current) setIsStackSwipeActive(false);
-        });
+        }).start();
         pulseEdgeTabs(250);
       },
     })
@@ -321,9 +305,9 @@ export function PotholeDetailModal({
         !isStackAnimatingRef.current &&
         gs.dx < -5 &&
         Math.abs(gs.dx) > Math.abs(gs.dy) * 1.1,
+      onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: () => {
         edgeTabOpacity.setValue(0.88);
-        setIsStackSwipeActive(true);
       },
       onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_evt, gs) => {
@@ -340,9 +324,7 @@ export function PotholeDetailModal({
             toValue: 0,
             bounciness: 4,
             useNativeDriver: USE_NATIVE_DRIVER,
-          }).start(() => {
-            if (!isStackAnimatingRef.current) setIsStackSwipeActive(false);
-          });
+          }).start();
         }
         pulseEdgeTabs(350);
       },
@@ -351,9 +333,7 @@ export function PotholeDetailModal({
           toValue: 0,
           bounciness: 4,
           useNativeDriver: USE_NATIVE_DRIVER,
-        }).start(() => {
-          if (!isStackAnimatingRef.current) setIsStackSwipeActive(false);
-        });
+        }).start();
         pulseEdgeTabs(250);
       },
     })
@@ -372,9 +352,9 @@ export function PotholeDetailModal({
         !isStackAnimatingRef.current &&
         gs.dx > 5 &&
         Math.abs(gs.dx) > Math.abs(gs.dy) * 1.1,
+      onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: () => {
         edgeTabOpacity.setValue(0.88);
-        setIsStackSwipeActive(true);
       },
       onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_evt, gs) => {
@@ -391,9 +371,7 @@ export function PotholeDetailModal({
             toValue: 0,
             bounciness: 4,
             useNativeDriver: USE_NATIVE_DRIVER,
-          }).start(() => {
-            if (!isStackAnimatingRef.current) setIsStackSwipeActive(false);
-          });
+          }).start();
         }
         pulseEdgeTabs(350);
       },
@@ -402,9 +380,7 @@ export function PotholeDetailModal({
           toValue: 0,
           bounciness: 4,
           useNativeDriver: USE_NATIVE_DRIVER,
-        }).start(() => {
-          if (!isStackAnimatingRef.current) setIsStackSwipeActive(false);
-        });
+        }).start();
         pulseEdgeTabs(250);
       },
     })
@@ -416,7 +392,6 @@ export function PotholeDetailModal({
         Boolean(stackNavRef.current?.onNext) && !isStackAnimatingRef.current,
       onPanResponderGrant: () => {
         edgeTabOpacity.setValue(0.92);
-        setIsStackSwipeActive(true);
       },
       onMoveShouldSetPanResponder: (_evt, gs) =>
         Boolean(stackNavRef.current?.onNext) &&
@@ -438,9 +413,7 @@ export function PotholeDetailModal({
             toValue: 0,
             bounciness: 4,
             useNativeDriver: USE_NATIVE_DRIVER,
-          }).start(() => {
-            if (!isStackAnimatingRef.current) setIsStackSwipeActive(false);
-          });
+          }).start();
         }
         pulseEdgeTabs(350);
       },
@@ -449,9 +422,7 @@ export function PotholeDetailModal({
           toValue: 0,
           bounciness: 4,
           useNativeDriver: USE_NATIVE_DRIVER,
-        }).start(() => {
-          if (!isStackAnimatingRef.current) setIsStackSwipeActive(false);
-        });
+        }).start();
         pulseEdgeTabs(250);
       },
     })
@@ -463,7 +434,6 @@ export function PotholeDetailModal({
         Boolean(stackNavRef.current?.onPrev) && !isStackAnimatingRef.current,
       onPanResponderGrant: () => {
         edgeTabOpacity.setValue(0.92);
-        setIsStackSwipeActive(true);
       },
       onMoveShouldSetPanResponder: (_evt, gs) =>
         Boolean(stackNavRef.current?.onPrev) &&
@@ -485,9 +455,7 @@ export function PotholeDetailModal({
             toValue: 0,
             bounciness: 4,
             useNativeDriver: USE_NATIVE_DRIVER,
-          }).start(() => {
-            if (!isStackAnimatingRef.current) setIsStackSwipeActive(false);
-          });
+          }).start();
         }
         pulseEdgeTabs(350);
       },
@@ -496,9 +464,7 @@ export function PotholeDetailModal({
           toValue: 0,
           bounciness: 4,
           useNativeDriver: USE_NATIVE_DRIVER,
-        }).start(() => {
-          if (!isStackAnimatingRef.current) setIsStackSwipeActive(false);
-        });
+        }).start();
         pulseEdgeTabs(250);
       },
     })
@@ -4106,7 +4072,7 @@ export function PotholeDetailModal({
           </Animated.View>
           </View>
 
-          {(isWeb || isStackSwipeActive) && stackNav && stackNav.prevReport
+          {stackNav && stackNav.prevReport
             ? renderAdjacentReportPreview(
                 stackNav.prevReport,
                 stackNav.index - 1,
@@ -4118,7 +4084,7 @@ export function PotholeDetailModal({
               )
             : null}
 
-          {(isWeb || isStackSwipeActive) && stackNav && stackNav.nextReport
+          {stackNav && stackNav.nextReport
             ? renderAdjacentReportPreview(
                 stackNav.nextReport,
                 stackNav.index + 1,
@@ -4374,7 +4340,11 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
     backgroundColor: 'rgba(0, 0, 0, 0.45)',
   },
   sheetContainer: {
@@ -4399,7 +4369,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 76,
     bottom: 0,
-    width: 28,
+    width: 36,
     zIndex: 25,
   },
   edgeSwipeStripLeft: {
@@ -4437,7 +4407,11 @@ const styles = StyleSheet.create({
     right: 10,
   },
   adjacentPreviewOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
     zIndex: 12,
   },
   sheetScroll: {

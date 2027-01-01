@@ -1,8 +1,18 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.38';
-export const APP_BUILD_TAG = '2027.01.01-close-drawer-on-modal-and-android-clip-fix';
+export const APP_VERSION = '1.9.39';
+export const APP_BUILD_TAG = '2027.01.01-fix-rn088-absolute-fill-and-android-swipe';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.39',
+    date: '01/01/2027',
+    title: 'Correção de Sobreposição no RN 0.88 e Swipe em Toda a Tela no Android',
+    highlights: [
+      'Corrigida a incompatibilidade de StyleSheet.absoluteFillObject (removido no React Native 0.88.1) que posicionava a prévia do próximo relato abaixo do conteúdo no Android e causava a faixa em branco inferior.',
+      'Aplicada a mesma correção preventiva nos overlays de AdminPanelModal, AdminPromoteUpdateModal e PotholeCameraModal.',
+      'Simplificado o gesto horizontal no App Android/iOS para permitir arrastar o dedo para os lados a partir de qualquer área do card do relato (e não apenas no botão circular).',
+    ],
+  },
   {
     version: '1.9.38',
     date: '01/01/2027',

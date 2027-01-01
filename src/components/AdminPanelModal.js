@@ -3047,7 +3047,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   zoomOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
     zIndex: 60,
     elevation: 30,
     paddingHorizontal: 16,
