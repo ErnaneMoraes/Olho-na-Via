@@ -241,6 +241,7 @@ export function MapHomeScreen({
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [expandCommentsOnOpen, setExpandCommentsOnOpen] = useState(false);
   const [activeStackIds, setActiveStackIds] = useState(null);
+  const [stackDrawerOpen, setStackDrawerOpen] = useState(false);
   const [detailFromStack, setDetailFromStack] = useState(false);
   const stackScrollRef = useRef(null);
   const stackScrollXRef = useRef(0);
@@ -736,6 +737,7 @@ export function MapHomeScreen({
       setCityMenuOpen(false);
       setCitySearchQuery('');
       setCitySearchResults([]);
+      setStackDrawerOpen(false);
       setActiveStackIds(null);
       if (autoGps && detectedCity) {
         isAutoCityRef.current = true;
@@ -1469,7 +1471,12 @@ export function MapHomeScreen({
     (markerId, options = null) => {
       const found = potholes.find((item) => item.id === markerId);
       if (!found) return;
-      setDetailFromStack(Boolean(options?.fromStack));
+      const fromStack = Boolean(options?.fromStack);
+      setStackDrawerOpen(false);
+      if (!fromStack) {
+        setActiveStackIds(null);
+      }
+      setDetailFromStack(fromStack);
       setSelectedPothole(found);
       setPendingVerificationDraft(null);
       setExpandCommentsOnOpen(false);
@@ -1515,12 +1522,17 @@ export function MapHomeScreen({
     };
   }, [detailFromStack, detailModalVisible, selectedPothole, activeStackItems, handleMarkerPressById]);
 
+  const closeStackDrawer = useCallback(() => {
+    setStackDrawerOpen(false);
+    setActiveStackIds(null);
+  }, []);
+
   const handleStackPress = useCallback(
     (payload) => {
       hapticSelection();
       const nextIds = Array.isArray(payload?.ids) ? payload.ids.filter(Boolean) : [];
       if (nextIds.length === 0) {
-        setActiveStackIds(null);
+        closeStackDrawer();
         return;
       }
       const currentIds = Array.isArray(activeStackIds) ? activeStackIds : [];
@@ -1528,21 +1540,30 @@ export function MapHomeScreen({
         currentIds.length > 0 &&
         currentIds.length === nextIds.length &&
         nextIds.every((id) => currentIds.includes(id));
-      if (isSameStack && !detailModalVisible) {
+      if (stackDrawerOpen && isSameStack && !detailModalVisible) {
         const firstId = activeStackItems[0]?.id || nextIds[0];
         if (firstId) {
+          setStackDrawerOpen(false);
           handleMarkerPressById(firstId, { fromStack: true });
           return;
         }
       }
       setActiveStackIds(nextIds);
+      setStackDrawerOpen(true);
     },
-    [activeStackIds, activeStackItems, detailModalVisible, handleMarkerPressById]
+    [
+      activeStackIds,
+      activeStackItems,
+      closeStackDrawer,
+      detailModalVisible,
+      handleMarkerPressById,
+      stackDrawerOpen,
+    ]
   );
 
   const handleMapEmptyPress = useCallback(() => {
-    setActiveStackIds(null);
-  }, []);
+    closeStackDrawer();
+  }, [closeStackDrawer]);
 
   const handleOpenReportCamera = useCallback(() => {
     if (isDemoRef.current) return;
@@ -2375,7 +2396,7 @@ export function MapHomeScreen({
               onPress={() => {
                 if (statusFilter !== opt.id) hapticSelection();
                 setStatusFilter(opt.id);
-                setActiveStackIds(null);
+                closeStackDrawer();
               }}
               style={({ pressed, hovered }) => [
                 styles.filterPill,
@@ -2826,7 +2847,7 @@ export function MapHomeScreen({
       )}
 
       {/* Gaveta horizontal de fotos da pilha selecionada */}
-      {activeStackItems.length > 0 ? (
+      {stackDrawerOpen && !detailModalVisible && activeStackItems.length > 0 ? (
         <View
           pointerEvents="box-none"
           style={[
@@ -2908,7 +2929,7 @@ export function MapHomeScreen({
                 <Pressable
                   onPress={() => {
                     hapticSelection();
-                    setActiveStackIds(null);
+                    closeStackDrawer();
                   }}
                   accessibilityRole="button"
                   accessibilityLabel="Fechar lista do trecho"
@@ -3203,6 +3224,7 @@ export function MapHomeScreen({
         onClose={() => {
           setDetailModalVisible(false);
           setDetailFromStack(false);
+          closeStackDrawer();
           setPendingVerificationDraft(null);
           setExpandCommentsOnOpen(false);
         }}

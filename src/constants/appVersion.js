@@ -1,8 +1,17 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.37';
-export const APP_BUILD_TAG = '2027.01.01-unified-modal-card-and-full-swipe-preview';
+export const APP_VERSION = '1.9.38';
+export const APP_BUILD_TAG = '2027.01.01-close-drawer-on-modal-and-android-clip-fix';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.38',
+    date: '01/01/2027',
+    title: 'Fechamento Automático da Gaveta e Correção da Área Inferior no Android',
+    highlights: [
+      'A gaveta horizontal de fotos agora fecha automaticamente ao abrir qualquer relato (da própria gaveta ou de um pino isolado no mapa) e não reaparece aberta ao fechar o modal.',
+      'Corrigida a faixa em branco na parte inferior do modal de relato de pilha no Android (Expo Go), removendo camadas com elevação sobrepostas em repouso e mantendo a transição suave durante o arraste lateral.',
+    ],
+  },
   {
     version: '1.9.37',
     date: '01/01/2027',
