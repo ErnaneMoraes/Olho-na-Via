@@ -1,8 +1,19 @@
 export const APP_NAME = 'Olho na Via';
-export const APP_VERSION = '1.9.30';
-export const APP_BUILD_TAG = '2027.01.01-heatmap-and-progressive-clusters';
+export const APP_VERSION = '1.9.31';
+export const APP_BUILD_TAG = '2027.01.01-adaptive-heatmap-and-clean-street-pins';
 
 export const APP_CHANGELOG = [
+  {
+    version: '1.9.31',
+    date: '01/01/2027',
+    title: 'Mapa de Calor Adaptativo e Pinos Limpos no Nível de Rua',
+    highlights: [
+      'Mapa de calor agora acompanha também zooms intermediários (14 a 16) com raio e opacidade adaptativos por nível de zoom.',
+      'Legenda compactada para "Mapa de calor", sem sobrepor o botão "+ Novo Registro" em telas menores.',
+      'Removidas as linhas tracejadas entre fotos no nível de rua (>= 17); relatos próximos agora são separados suavemente sem sobreposição, mantendo os isolados no ponto GPS exato.',
+      'Ajustada a ordem de camadas para que o ponto azul do GPS não cubra números dos clusters.',
+    ],
+  },
   {
     version: '1.9.30',
     date: '01/01/2027',

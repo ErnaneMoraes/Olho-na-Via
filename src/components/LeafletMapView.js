@@ -304,7 +304,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
 <body>
   <div id="map"></div>
   <div class="olho-attribution">© OpenStreetMap</div>
-  <div id="heatLegend" class="olho-heat-legend"><span class="olho-heat-swatch"></span><span>Mapa de calor • Aproxime para detalhes</span></div>
+  <div id="heatLegend" class="olho-heat-legend"><span class="olho-heat-swatch"></span><span>Mapa de calor</span></div>
 
   <script>
     (function () {
@@ -329,15 +329,14 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
       var lastIsCloseZoom = null;
       var lastModeTier = null;
       var lastZoom = null;
-      var HEATMAP_MAX_ZOOM = 13;
+      var HEATMAP_MAX_ZOOM = 16;
+      var HEATMAP_MACRO_ZOOM = 13;
       var HEATMAP_HOTSPOT_RADIUS_PX = 96;
       var HEATMAP_MAX_HOTSPOTS = 5;
-      var INTERMEDIATE_CLUSTER_RADIUS_PX = 56;
+      var INTERMEDIATE_CLUSTER_RADIUS_PX = 58;
       var CLOSE_CLUSTER_RADIUS_PX = 40;
       var STREET_DETAIL_ZOOM = 17;
-      var SPIDERFY_COLLISION_PX = 44;
-      var SPIDERFY_BASE_RADIUS_PX = 52;
-      var SPIDERFY_SPIRAL_SEPARATION_PX = 60;
+      var PIN_SEPARATION_PX = 54;
 
       function initHeatmapCanvas() {
         if (!map || !window.L || heatCanvas) return;
@@ -385,13 +384,18 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         heatCtx.clearRect(0, 0, size.x, size.y);
 
         var totalPts = currentMarkers.length;
-        var baseRadius = totalPts > 600 ? 30 : totalPts > 180 ? 36 : 42;
+        var zoomBoost = zoom <= HEATMAP_MACRO_ZOOM ? 1.0 : zoom === 14 ? 1.25 : zoom === 15 ? 1.38 : 1.5;
+        var zoomOpacity = zoom <= HEATMAP_MACRO_ZOOM ? 1.0 : zoom === 14 ? 0.85 : zoom === 15 ? 0.65 : 0.42;
+        var baseRadius = (totalPts > 600 ? 30 : totalPts > 180 ? 36 : 42) * zoomBoost;
         var alphaBase = totalPts > 600 ? 0.09 : totalPts > 180 ? 0.16 : totalPts > 40 ? 0.26 : 0.36;
+
+        heatCanvas.style.opacity = String(zoomOpacity);
 
         for (var i = 0; i < totalPts; i++) {
           var m = currentMarkers[i];
           var pt = map.latLngToContainerPoint([m.latitude, m.longitude]);
-          if (pt.x < -60 || pt.x > size.x + 60 || pt.y < -60 || pt.y > size.y + 60) continue;
+          var margin = Math.ceil(baseRadius) + 20;
+          if (pt.x < -margin || pt.x > size.x + margin || pt.y < -margin || pt.y > size.y + margin) continue;
 
           var sev = m.severity || 'medium';
           var weight = sev === 'high' ? 1.3 : sev === 'low' ? 0.75 : 1.0;
@@ -517,136 +521,117 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         return '<div class="' + wrapCls + '">' + pinHtml + commentBadge + '</div>';
       }
 
-      function computeSpiderfyEntries(markersList, zoom) {
+      function computeStreetPinEntries(markersList, zoom) {
         var count = markersList.length;
-        var pts = [];
+        var nodes = [];
         for (var i = 0; i < count; i++) {
-          pts.push(map.project([markersList[i].latitude, markersList[i].longitude], zoom));
-        }
-
-        var visited = [];
-        var collisionDistSq = SPIDERFY_COLLISION_PX * SPIDERFY_COLLISION_PX;
-        var directEntries = [];
-
-        for (var start = 0; start < count; start++) {
-          if (visited[start]) continue;
-          visited[start] = true;
-          var queue = [start];
-          var compIndices = [];
-
-          while (queue.length > 0) {
-            var curr = queue.shift();
-            compIndices.push(curr);
-            for (var cand = 0; cand < count; cand++) {
-              if (visited[cand]) continue;
-              var dx = pts[curr].x - pts[cand].x;
-              var dy = pts[curr].y - pts[cand].y;
-              if (dx * dx + dy * dy < collisionDistSq) {
-                visited[cand] = true;
-                queue.push(cand);
-              }
-            }
-          }
-
-          if (compIndices.length === 1) {
-            var isolated = markersList[compIndices[0]];
-            directEntries.push({
-              type: 'single',
-              marker: isolated,
-              displayLat: isolated.latitude,
-              displayLng: isolated.longitude,
-              isSpiderfied: false,
-            });
-            continue;
-          }
-
-          var sumLat = 0;
-          var sumLng = 0;
-          for (var g = 0; g < compIndices.length; g++) {
-            var gm = markersList[compIndices[g]];
-            sumLat += gm.latitude;
-            sumLng += gm.longitude;
-          }
-          var n = compIndices.length;
-          var centerLat = sumLat / n;
-          var centerLng = sumLng / n;
-          var anchorPt = map.project([centerLat, centerLng], zoom);
-
-          var groupMembers = [];
-          for (var s = 0; s < n; s++) {
-            var memberIdx = compIndices[s];
-            var memberPt = pts[memberIdx];
-            var adx = memberPt.x - anchorPt.x;
-            var ady = memberPt.y - anchorPt.y;
-            groupMembers.push({
-              marker: markersList[memberIdx],
-              pt: memberPt,
-              distSq: adx * adx + ady * ady,
-              angle: Math.atan2(ady, adx),
-            });
-          }
-
-          groupMembers.sort(function (a, b) {
-            if (a.distSq > 1 && b.distSq > 1 && Math.abs(a.angle - b.angle) > 0.0001) {
-              return a.angle - b.angle;
-            }
-            return String(a.marker.id).localeCompare(String(b.marker.id));
+          var m = markersList[i];
+          var pt = map.project([m.latitude, m.longitude], zoom);
+          nodes.push({
+            marker: m,
+            origX: pt.x,
+            origY: pt.y,
+            x: pt.x,
+            y: pt.y,
           });
+        }
 
-          if (n <= 6) {
-            var radiusPx = Math.max(
-              SPIDERFY_BASE_RADIUS_PX,
-              Math.ceil(58 / (2 * Math.sin(Math.PI / n)))
-            );
-            var startAngle = -Math.PI;
-            if (n === 2) {
-              var dxPair = groupMembers[0].pt.x - groupMembers[1].pt.x;
-              var dyPair = groupMembers[0].pt.y - groupMembers[1].pt.y;
-              startAngle = dxPair * dxPair + dyPair * dyPair > 4
-                ? Math.atan2(groupMembers[0].pt.y - anchorPt.y, groupMembers[0].pt.x - anchorPt.x)
-                : 0;
-            }
+        // Ordena de forma determinística por ID para evitar saltos visuais
+        nodes.sort(function (a, b) {
+          return String(a.marker.id).localeCompare(String(b.marker.id));
+        });
 
-            for (var pIdx = 0; pIdx < n; pIdx++) {
-              var theta = n === 2
-                ? startAngle + pIdx * Math.PI
-                : startAngle + (2 * Math.PI * pIdx) / n;
-              var vx = anchorPt.x + radiusPx * Math.cos(theta);
-              var vy = anchorPt.y + radiusPx * Math.sin(theta);
-              var visualLatLng = map.unproject(window.L.point(vx, vy), zoom);
-              directEntries.push({
-                type: 'single',
-                marker: groupMembers[pIdx].marker,
-                displayLat: visualLatLng.lat,
-                displayLng: visualLatLng.lng,
-                anchorLat: centerLat,
-                anchorLng: centerLng,
-                isSpiderfied: true,
-              });
+        // Separação suave iterativa (sem linhas): mantém pontos isolados no local exato
+        // e afasta apenas o mínimo necessário para nenhuma foto sobrepor outra.
+        var minDist = PIN_SEPARATION_PX;
+        var minDistSq = minDist * minDist;
+        var iterations = count > 80 ? 8 : 16;
+
+        for (var iter = 0; iter < iterations; iter++) {
+          var movedAny = false;
+          for (var a = 0; a < count; a++) {
+            for (var b = a + 1; b < count; b++) {
+              var na = nodes[a];
+              var nb = nodes[b];
+              var dx = nb.x - na.x;
+              var dy = nb.y - na.y;
+              var dSq = dx * dx + dy * dy;
+
+              if (dSq >= minDistSq) continue;
+
+              var dist = Math.sqrt(dSq);
+              var nx = 1;
+              var ny = 0;
+              if (dist > 0.01) {
+                nx = dx / dist;
+                ny = dy / dist;
+              } else {
+                // Coordenadas idênticas: espalha em ângulo determinístico mínimo
+                var angle = ((a * 137.508 + b * 47.0) * Math.PI) / 180;
+                nx = Math.cos(angle);
+                ny = Math.sin(angle);
+                dist = 0;
+              }
+
+              var push = (minDist - dist) * 0.52;
+              na.x -= nx * push;
+              na.y -= ny * push;
+              nb.x += nx * push;
+              nb.y += ny * push;
+              movedAny = true;
             }
-          } else {
-            var rSpiral = 54;
-            var thetaSpiral = -Math.PI / 2;
-            for (var spIdx = 0; spIdx < n; spIdx++) {
-              var svx = anchorPt.x + rSpiral * Math.cos(thetaSpiral);
-              var svy = anchorPt.y + rSpiral * Math.sin(thetaSpiral);
-              var spiralLatLng = map.unproject(window.L.point(svx, svy), zoom);
-              directEntries.push({
-                type: 'single',
-                marker: groupMembers[spIdx].marker,
-                displayLat: spiralLatLng.lat,
-                displayLng: spiralLatLng.lng,
-                anchorLat: centerLat,
-                anchorLng: centerLng,
-                isSpiderfied: true,
-              });
-              var dTheta = SPIDERFY_SPIRAL_SEPARATION_PX / rSpiral;
-              thetaSpiral += dTheta;
-              rSpiral += (SPIDERFY_SPIRAL_SEPARATION_PX / (2 * Math.PI)) * dTheta;
+          }
+
+          // Puxão leve de volta à posição GPS original (mantém aderência ao local exato)
+          for (var k = 0; k < count; k++) {
+            var nd = nodes[k];
+            if (nd.x !== nd.origX || nd.y !== nd.origY) {
+              nd.x += (nd.origX - nd.x) * 0.08;
+              nd.y += (nd.origY - nd.y) * 0.08;
+            }
+          }
+
+          if (!movedAny) break;
+        }
+
+        // Passo final de segurança para garantir zero sobreposição em pares que se encostaram
+        for (var fa = 0; fa < count; fa++) {
+          for (var fb = fa + 1; fb < count; fb++) {
+            var pna = nodes[fa];
+            var pnb = nodes[fb];
+            var fdx = pnb.x - pna.x;
+            var fdy = pnb.y - pna.y;
+            var fdSq = fdx * fdx + fdy * fdy;
+            if (fdSq < minDistSq) {
+              var fd = Math.sqrt(fdSq);
+              var fnx = fd > 0.01 ? fdx / fd : 1;
+              var fny = fd > 0.01 ? fdy / fd : 0;
+              var fPush = (minDist - fd) * 0.5;
+              pna.x -= fnx * fPush;
+              pna.y -= fny * fPush;
+              pnb.x += fnx * fPush;
+              pnb.y += fny * fPush;
             }
           }
         }
 
+        var directEntries = [];
+        for (var r = 0; r < count; r++) {
+          var item = nodes[r];
+          var wasMoved =
+            Math.abs(item.x - item.origX) > 0.5 || Math.abs(item.y - item.origY) > 0.5;
+          var visualLatLng = wasMoved
+            ? map.unproject(window.L.point(item.x, item.y), zoom)
+            : { lat: item.marker.latitude, lng: item.marker.longitude };
+
+          directEntries.push({
+            type: 'single',
+            marker: item.marker,
+            displayLat: visualLatLng.lat,
+            displayLng: visualLatLng.lng,
+            isSpiderfied: false,
+          });
+        }
         return directEntries;
       }
 
@@ -818,13 +803,13 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           return [];
         }
 
-        // Tier 1 — Modo Rua (zoom >= 17): 100% miniaturas individuais com spiderfy em colisões (< 44px)
+        // Tier 1 — Modo Rua (zoom >= 17): 100% miniaturas individuais com separação suave sem linhas e sem sobreposição
         if (zoom >= STREET_DETAIL_ZOOM) {
-          return computeSpiderfyEntries(markersList, zoom);
+          return computeStreetPinEntries(markersList, zoom);
         }
 
-        // Tier 2 — Modo Mapa de Calor (zoom <= 13): até 5 principais polos clicáveis sobre o heatmap
-        if (zoom <= HEATMAP_MAX_ZOOM) {
+        // Tier 2 — Modo Mapa de Calor Macro (zoom <= 13): até 5 principais polos clicáveis sobre o heatmap
+        if (zoom <= HEATMAP_MACRO_ZOOM) {
           var macroRaw = buildClustersForRadius(
             markersList,
             zoom,
@@ -886,9 +871,9 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         var latSpan = Math.abs(ne.lat - sw.lat);
         var lngSpan = Math.abs(ne.lng - sw.lng);
 
-        // Relatos no mesmo ponto (ou quase idênticos): avança direto para zoom 18 para o Spiderfy abrir em leque
+        // Relatos no mesmo ponto (ou quase idênticos): avança direto para zoom 19 para máximo espaçamento real
         if (latSpan < 0.0003 && lngSpan < 0.0003) {
-          map.flyTo([cluster.lat, cluster.lng], Math.min(19, Math.max(18, currentZoom + 1)), {
+          map.flyTo([cluster.lat, cluster.lng], 19, {
             duration: 0.35,
           });
           return;
@@ -908,7 +893,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         }
 
         if (firstSplitZoom !== null) {
-          var minCascade = currentZoom <= HEATMAP_MAX_ZOOM ? HEATMAP_MAX_ZOOM + 1 : firstSplitZoom;
+          var minCascade = currentZoom <= HEATMAP_MACRO_ZOOM ? HEATMAP_MACRO_ZOOM + 1 : firstSplitZoom;
           var cascadeZoom = Math.min(
             STREET_DETAIL_ZOOM - 1,
             Math.max(minCascade, firstSplitZoom, Math.min(Math.floor(currentZoom) + 2, fitZoom))
@@ -921,8 +906,8 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           return;
         }
 
-        if (currentZoom <= HEATMAP_MAX_ZOOM) {
-          map.flyTo([cluster.lat, cluster.lng], Math.min(STREET_DETAIL_ZOOM - 1, HEATMAP_MAX_ZOOM + 1), {
+        if (currentZoom <= HEATMAP_MACRO_ZOOM) {
+          map.flyTo([cluster.lat, cluster.lng], Math.min(STREET_DETAIL_ZOOM - 1, HEATMAP_MACRO_ZOOM + 1), {
             duration: 0.35,
           });
           return;
@@ -944,7 +929,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         }
         var zoom = map.getZoom();
         var isClose = zoom >= STREET_DETAIL_ZOOM;
-        var modeTier = isClose ? 'street' : zoom <= HEATMAP_MAX_ZOOM ? 'heatmap' : 'cluster';
+        var modeTier = isClose ? 'street' : zoom <= HEATMAP_MACRO_ZOOM ? 'heatmap' : 'cluster';
         var tierChanged = lastModeTier !== modeTier || lastIsCloseZoom !== isClose;
         var zoomChanged = lastZoom !== zoom;
         lastIsCloseZoom = isClose;
@@ -1064,7 +1049,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
             var idKey = 'pin:' + String(m.id);
             seenIds[idKey] = true;
             var isPending = m.status !== 'fixed' && Number(m.pendingReviewCount || 0) > 0;
-            var zOffset = m.isSelected ? 500 : isPending ? 200 : 100;
+            var zOffset = m.isSelected ? 500 : isPending ? 280 : 220;
             var renderKey = [
               m.status,
               Number(m.pendingReviewCount || 0),
@@ -1137,7 +1122,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
           userMarker = window.L.marker([lat, lng], {
             icon: userIcon,
             interactive: false,
-            zIndexOffset: 1000,
+            zIndexOffset: 150,
           }).addTo(map);
         } else {
           userMarker.setLatLng([lat, lng]);
@@ -1205,7 +1190,7 @@ function buildLeafletHtml(initialLat, initialLng, palette) {
         markerLayer = window.L.layerGroup().addTo(map);
         var initZoom = map.getZoom();
         lastIsCloseZoom = initZoom >= STREET_DETAIL_ZOOM;
-        lastModeTier = lastIsCloseZoom ? 'street' : initZoom <= HEATMAP_MAX_ZOOM ? 'heatmap' : 'cluster';
+        lastModeTier = lastIsCloseZoom ? 'street' : initZoom <= HEATMAP_MACRO_ZOOM ? 'heatmap' : 'cluster';
         lastZoom = initZoom;
 
         map.on('zoomstart', function () {
